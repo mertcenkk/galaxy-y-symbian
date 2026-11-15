@@ -1,0 +1,17 @@
+// totoro SD card media driver (SDIO3, polled PIO, read-only). Original code (MIT).
+#include <variant.mmh>
+#include "kernel/kern_ext.mmh"
+
+TARGET			VariantTarget(medsd,pdd)
+TARGETTYPE		pdd
+ROMTARGET		medsd.pdd
+SYMBIAN_BASE_SYSTEMINCLUDE(drivers)
+SYSTEMINCLUDE	AsspNKernIncludePath
+SOURCEPATH		.
+SOURCE			totoro_medsd.cpp
+LIBRARY			PlatformLib
+LIBRARY			elocd.lib
+epocallowdlldata
+UID				0x100039cf 0x100000db
+VENDORID        0x70000001
+CAPABILITY		all

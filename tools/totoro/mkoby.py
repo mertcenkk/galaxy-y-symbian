@@ -36,6 +36,11 @@ def convert(lines, var):
         if low.startswith("bootbinary="):
             out.append(line.replace("_syborg_bootloader", "_totoro_bootloader"))
             continue
+        if "_syborg_medint.pdd" in low:
+            out.append(line.replace("_syborg_", "_totoro_"))
+            # totoro SD card media driver (local drive 1), right after the RAM drive
+            out.append(line.replace("_syborg_medint.pdd", "_totoro_medsd.pdd").replace("MEDINT.PDD", "MEDSD.PDD"))
+            continue
         if "_syborg_lcd.dll" in low:
             out.append(line.replace("_syborg_", "_totoro_"))
             # totoro-only extension, right after the display driver

@@ -1,0 +1,418 @@
+/*
+ * totoro (Samsung GT-S5360, BCM21553) SD card media driver: SDIO3, polled PIO,
+ * READ-ONLY. Original code (MIT), part of symbian-s5360.
+ *
+ * The SD protocol code is assp-bcm21553/src/sd.c (verified on the handset:
+ * capacity, MBR, FAT32 and root directory all matched Linux), moved to the
+ * kernel's linear I/O slots. Standard SDHCI 2.0 core (Arasan, v0x8101).
+ *
+ * Read-only by construction: the media reports KMediaAttWriteProtected, and
+ * the driver rejects write/format requests. It only ever sends CMD0/2/3/7/8/
+ * 9/17/55 and ACMD6/41 to the card. The card holds the user's data.
+ *
+ * Reports the first MBR partition, so F32 mounts it as a FAT drive.
+ */
+
+#include <drivers/locmedia.h>
+#include <platform.h>
+#include <variantmediadef.h>
+#include <syborg.h>
+
+_LIT(KPddName, "Media.MEDSD");
+_LIT(KSdDriveName, "SD");
+
+const TInt KSdLocalDrive = NVMEM1_DRIVELIST;		// local drive 1 (Syborg's NVMem slot)
+static const TInt SdDriveNumbers[1] = { KSdLocalDrive };
+
+// ---- SDHCI on SDIO3 -----------------------------------------------------
+const TUint KHoClkPwrSdio3Enable	= 0x1CC;
+const TUint KHoSysCfgSdio3AhbClkEn	= 0x154;
+
+enum
+	{
+	ESdhcBlockSize = 0x04, ESdhcBlockCount = 0x06, ESdhcArgument = 0x08,
+	ESdhcTransferMode = 0x0C, ESdhcCommand = 0x0E, ESdhcResp0 = 0x10,
+	ESdhcBuffer = 0x20, ESdhcPresentState = 0x24, ESdhcHostControl = 0x28,
+	ESdhcPowerControl = 0x29, ESdhcClockControl = 0x2C, ESdhcTimeout = 0x2E,
+	ESdhcSoftReset = 0x2F, ESdhcIntStatus = 0x30, ESdhcIntEnable = 0x34,
+	ESdhcIntSignal = 0x38, ESdhcCapabilities = 0x40
+	};
+const TUint32 KStateCmdInhibit = 1u << 0, KStateDatInhibit = 1u << 1, KStateCardInserted = 1u << 16;
+const TUint32 KIntCmdComplete = 1u << 0, KIntXferComplete = 1u << 1, KIntBufReadReady = 1u << 5;
+const TUint32 KIntError = 1u << 15, KIntErrMask = 0xFFFF0000u;
+const TUint8 KResetCmd = 1 << 1, KResetDat = 1 << 2;
+const TUint16 KClkIntEn = 1 << 0, KClkIntStable = 1 << 1, KClkSdEn = 1 << 2;
+const TUint KRspNone = 0, KRsp136 = 1, KRsp48 = 2, KRsp48B = 3;
+const TUint KCmdCrc = 1 << 3, KCmdIdx = 1 << 4, KCmdData = 1 << 5;
+const TUint KR1 = KRsp48 | KCmdCrc | KCmdIdx, KR1B = KRsp48B | KCmdCrc | KCmdIdx;
+const TUint KR2 = KRsp136 | KCmdCrc, KR3 = KRsp48, KR6 = KR1, KR7 = KR1;
+const TInt KSdSpinMax = 2000000;
+
+static inline TUint32 Sd32(TUint aOff)            { return Reg32(KHwBaseSdio3 + aOff); }
+static inline void SetSd32(TUint aOff, TUint32 v) { SetReg32(KHwBaseSdio3 + aOff, v); }
+static inline TUint16 Sd16(TUint aOff)            { return *(volatile TUint16*)(KHwBaseSdio3 + aOff); }
+static inline void SetSd16(TUint aOff, TUint16 v) { *(volatile TUint16*)(KHwBaseSdio3 + aOff) = v; }
+static inline TUint8 Sd8(TUint aOff)              { return Reg8(KHwBaseSdio3 + aOff); }
+static inline void SetSd8(TUint aOff, TUint8 v)   { SetReg8(KHwBaseSdio3 + aOff, v); }
+
+class TSdCard
+	{
+public:
+	TInt Init();
+	TInt ReadBlock(TUint32 aLba, TUint32* aBuf);
+private:
+	TInt Fail(TInt aStep, TUint32 aStatus);
+	TInt WaitInt(TUint32 aMask, TInt aStep);
+	TInt Cmd(TUint aIndex, TUint32 aArg, TUint aFlags, TInt aStep);
+	TInt ACmd(TUint aIndex, TUint32 aArg, TUint aFlags, TInt aStep);
+	void SetClock(TUint32 aField);
+public:
+	TUint32 iSectors;
+	TUint32 iHighCapacity;
+	TUint16 iRca;
+	TUint32 iErr;
+	};
+
+TInt TSdCard::Fail(TInt aStep, TUint32 aStatus)
+	{
+	iErr = (aStep << 24) | (aStatus >> 16);
+	SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
+	SetSd8(ESdhcSoftReset, KResetCmd | KResetDat);
+	return KErrGeneral;
+	}
+
+TInt TSdCard::WaitInt(TUint32 aMask, TInt aStep)
+	{
+	for (TInt i = 0; i < KSdSpinMax; i++)
+		{
+		TUint32 st = Sd32(ESdhcIntStatus);
+		if (st & (KIntError | KIntErrMask))
+			return Fail(aStep, st);
+		if (st & aMask)
+			{
+			SetSd32(ESdhcIntStatus, st & aMask);
+			return KErrNone;
+			}
+		}
+	return Fail(aStep, 0xEEEE0000u);
+	}
+
+TInt TSdCard::Cmd(TUint aIndex, TUint32 aArg, TUint aFlags, TInt aStep)
+	{
+	TUint32 inhibit = KStateCmdInhibit | ((aFlags & KCmdData) ? KStateDatInhibit : 0);
+	TInt i;
+	for (i = 0; i < KSdSpinMax && (Sd32(ESdhcPresentState) & inhibit); i++)
+		{}
+	if (i == KSdSpinMax)
+		return Fail(aStep, 0xDDDD0000u);
+	SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
+	SetSd32(ESdhcArgument, aArg);
+	SetSd16(ESdhcCommand, (TUint16)(((aIndex & 0x3F) << 8) | (aFlags & 0xFF)));
+	return WaitInt(KIntCmdComplete, aStep);
+	}
+
+TInt TSdCard::ACmd(TUint aIndex, TUint32 aArg, TUint aFlags, TInt aStep)
+	{
+	TInt r = Cmd(55, (TUint32)iRca << 16, KR1, aStep);
+	return r ? r : Cmd(aIndex, aArg, aFlags, aStep);
+	}
+
+void TSdCard::SetClock(TUint32 aField)
+	{
+	SetSd16(ESdhcClockControl, 0);
+	SetSd16(ESdhcClockControl, (TUint16)((aField << 8) | KClkIntEn));
+	for (TInt i = 0; i < KSdSpinMax && !(Sd16(ESdhcClockControl) & KClkIntStable); i++)
+		{}
+	SetSd16(ESdhcClockControl, Sd16(ESdhcClockControl) | KClkSdEn);
+	}
+
+static TUint32 ClockField(TUint32 aBaseHz, TUint32 aTargetHz)
+	{
+	if (aTargetHz >= aBaseHz)
+		return 0;
+	for (TUint32 div = 1; div < 256; div <<= 1)
+		if (aBaseHz / (2 * div) <= aTargetHz)
+			return div;
+	return 128;
+	}
+
+TInt TSdCard::Init()
+	{
+	iErr = 0;
+	iRca = 0;
+	SetReg32(KHwBaseSysCfg + KHoSysCfgSdio3AhbClkEn, 1);
+	SetReg32(KHwBaseClkPwr + KHoClkPwrSdio3Enable, 1);
+	Kern::NanoWait(2000000);
+	if (!(Sd32(ESdhcPresentState) & KStateCardInserted))
+		return Fail(0x02, 0);
+
+	// CMD/DAT reset only: a full reset would clear the power register
+	SetSd8(ESdhcSoftReset, KResetCmd | KResetDat);
+	for (TInt i = 0; i < KSdSpinMax && (Sd8(ESdhcSoftReset) & (KResetCmd | KResetDat)); i++)
+		{}
+	SetSd8(ESdhcPowerControl, 0x0F);			// 3.3 V, bus power (as Linux left it)
+	SetSd8(ESdhcHostControl, 0);
+	SetSd8(ESdhcTimeout, 0x0E);
+	SetSd32(ESdhcIntSignal, 0);				// polled
+	SetSd32(ESdhcIntEnable, 0x01FF00F7u);
+	SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
+
+	TUint32 baseHz = ((Sd32(ESdhcCapabilities) >> 8) & 0x3F) * 1000000u;
+	if (!baseHz)
+		baseHz = 50000000u;
+	SetClock(ClockField(baseHz, 400000u));
+	Kern::NanoWait(2000000);
+
+	TInt r = Cmd(0, 0, KRspNone, 0x10);
+	if (r) return r;
+	Kern::NanoWait(2000000);
+	if ((r = Cmd(8, 0x1AAu, KR7, 0x11)) != KErrNone) return r;
+	if ((Sd32(ESdhcResp0) & 0xFFFu) != 0x1AAu) return Fail(0x12, 0);
+	TUint32 ocr = 0;
+	for (TInt t = 0; t < 1000; t++)
+		{
+		if ((r = ACmd(41, 0x40FF8000u, KR3, 0x13)) != KErrNone) return r;
+		ocr = Sd32(ESdhcResp0);
+		if (ocr & 0x80000000u) break;
+		Kern::NanoWait(1000000);
+		}
+	if (!(ocr & 0x80000000u)) return Fail(0x14, 0);
+	iHighCapacity = (ocr >> 30) & 1;
+	if ((r = Cmd(2, 0, KR2, 0x15)) != KErrNone) return r;
+	if ((r = Cmd(3, 0, KR6, 0x16)) != KErrNone) return r;
+	iRca = (TUint16)(Sd32(ESdhcResp0) >> 16);
+	if ((r = Cmd(9, (TUint32)iRca << 16, KR2, 0x17)) != KErrNone) return r;
+	TUint32 csd[4] = { Sd32(ESdhcResp0), Sd32(ESdhcResp0 + 4), Sd32(ESdhcResp0 + 8), Sd32(ESdhcResp0 + 12) };
+	if (((csd[3] >> 22) & 3) == 1)
+		iSectors = (((csd[1] >> 8) & 0x3FFFFF) + 1) * 1024;	// CSD v2
+	else
+		{
+		TUint32 bl = (csd[2] >> 8) & 0xF, cs = ((csd[2] & 3) << 10) | (csd[1] >> 22), m = (csd[1] >> 7) & 7;
+		iSectors = ((cs + 1) << (m + 2)) << (bl > 9 ? bl - 9 : 0);
+		}
+	if ((r = Cmd(7, (TUint32)iRca << 16, KR1B, 0x18)) != KErrNone) return r;
+	for (TInt i = 0; i < KSdSpinMax && (Sd32(ESdhcPresentState) & KStateDatInhibit); i++)
+		{}
+	SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
+	if ((r = ACmd(6, 2, KR1, 0x1A)) != KErrNone) return r;		// 4-bit bus
+	SetSd8(ESdhcHostControl, 1 << 1);
+	SetClock(ClockField(baseHz, 13000000u));
+	return KErrNone;
+	}
+
+TInt TSdCard::ReadBlock(TUint32 aLba, TUint32* aBuf)
+	{
+	SetSd16(ESdhcBlockSize, 512);
+	SetSd16(ESdhcBlockCount, 1);
+	SetSd16(ESdhcTransferMode, (1 << 4) | (1 << 1));	// read, block count enable, no DMA
+	TInt r = Cmd(17, iHighCapacity ? aLba : aLba * 512, KR1 | KCmdData, 0x20);
+	if (r) return r;
+	if ((r = WaitInt(KIntBufReadReady, 0x21)) != KErrNone) return r;
+	for (TInt i = 0; i < 128; i++)
+		aBuf[i] = Sd32(ESdhcBuffer);
+	return WaitInt(KIntXferComplete, 0x22);
+	}
+
+// ---- media driver -------------------------------------------------------
+class DPhysicalDeviceMediaSd : public DPhysicalDevice
+	{
+public:
+	DPhysicalDeviceMediaSd();
+	virtual TInt Install();
+	virtual void GetCaps(TDes8& aDes) const;
+	virtual TInt Create(DBase*& aChannel, TInt aMediaId, const TDesC8* anInfo, const TVersion& aVer);
+	virtual TInt Validate(TInt aDeviceType, const TDesC8* anInfo, const TVersion& aVer);
+	virtual TInt Info(TInt aFunction, TAny* a1);
+	};
+
+class DMediaDriverSd : public DMediaDriver
+	{
+public:
+	DMediaDriverSd(TInt aMediaId) : DMediaDriver(aMediaId) {}
+	TInt DoCreate();
+	virtual TInt Request(TLocDrvRequest& aRequest);
+	virtual void Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg);
+	virtual TInt PartitionInfo(TPartitionInfo& anInfo);
+	virtual void NotifyPowerDown() {}
+	virtual void NotifyEmergencyPowerDown() {}
+private:
+	TInt Caps(TLocDrvRequest& m);
+	TInt Read(TLocDrvRequest& m);
+public:
+	TSdCard iCard;
+	TUint32 iPartLba, iPartSectors, iPartType;
+	TUint32 iSector[128];
+	TUint32 iReads;
+	};
+
+DPhysicalDeviceMediaSd::DPhysicalDeviceMediaSd()
+	{
+	iUnitsMask = 0x1;
+	iVersion = TVersion(KMediaDriverInterfaceMajorVersion, KMediaDriverInterfaceMinorVersion, KMediaDriverInterfaceBuildVersion);
+	}
+
+TInt DPhysicalDeviceMediaSd::Install()			{ return SetName(&KPddName); }
+void DPhysicalDeviceMediaSd::GetCaps(TDes8&) const	{}
+TInt DPhysicalDeviceMediaSd::Info(TInt aFunction, TAny*)
+	{
+	return aFunction == EPriority ? KMediaDriverPriorityNormal : KErrNotSupported;
+	}
+
+TInt DPhysicalDeviceMediaSd::Validate(TInt aDeviceType, const TDesC8*, const TVersion& aVer)
+	{
+	if (!Kern::QueryVersionSupported(iVersion, aVer) || aDeviceType != EFixedMedia1)
+		return KErrNotSupported;
+	return KErrNone;
+	}
+
+TInt DPhysicalDeviceMediaSd::Create(DBase*& aChannel, TInt aMediaId, const TDesC8*, const TVersion& aVer)
+	{
+	if (!Kern::QueryVersionSupported(iVersion, aVer))
+		return KErrNotSupported;
+	DMediaDriverSd* d = new DMediaDriverSd(aMediaId);
+	aChannel = d;
+	TInt r = d ? d->DoCreate() : KErrNoMemory;
+	if (r == KErrNone)
+		d->OpenMediaDriverComplete(KErrNone);
+	return r;
+	}
+
+static inline TUint32 Le32(const TUint8* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
+
+TInt DMediaDriverSd::DoCreate()
+	{
+	TInt r = iCard.Init();
+	if (r != KErrNone)
+		{
+		Kern::Printf("totoro SD: init failed, step/status %08x", iCard.iErr);
+		VarCrumb(49, 0xE0000000u | iCard.iErr);	// breadcrumb word 49: SD init error
+		return KErrNotReady;
+		}
+	SetTotalSizeInBytes((Int64)iCard.iSectors * 512);
+	if ((r = iCard.ReadBlock(0, iSector)) != KErrNone)
+		return KErrNotReady;
+	const TUint8* s = (const TUint8*)iSector;
+	iPartLba = 0;
+	iPartSectors = iCard.iSectors;
+	iPartType = 0;
+	if (s[510] == 0x55 && s[511] == 0xAA)
+		for (TInt i = 0; i < 4; i++)
+			{
+			const TUint8* e = s + 446 + 16 * i;
+			if (e[4] && Le32(e + 8))
+				{
+				iPartType = e[4];
+				iPartLba = Le32(e + 8);
+				iPartSectors = Le32(e + 12);
+				break;
+				}
+			}
+	Kern::Printf("totoro SD: %d sectors (%s), partition type %02x at LBA %d, %d sectors; READ-ONLY",
+		iCard.iSectors, iCard.iHighCapacity ? "SDHC" : "SDSC", iPartType, iPartLba, iPartSectors);
+	return iPartType ? KErrNone : KErrNotReady;
+	}
+
+TInt DMediaDriverSd::PartitionInfo(TPartitionInfo& anInfo)
+	{
+	anInfo.iMediaSizeInBytes = TotalSizeInBytes();
+	anInfo.iPartitionCount = 1;
+	anInfo.iEntry[0].iPartitionBaseAddr = (Int64)iPartLba * 512;
+	anInfo.iEntry[0].iPartitionLen = (Int64)iPartSectors * 512;
+	anInfo.iEntry[0].iPartitionType = iPartType;
+	return KErrCompletion;
+	}
+
+TInt DMediaDriverSd::Caps(TLocDrvRequest& m)
+	{
+	TLocalDriveCapsV6& caps = *(TLocalDriveCapsV6*)m.RemoteDes();
+	caps.iType = EMediaHardDisk;
+	caps.iConnectionBusType = EConnectionBusInternal;
+	caps.iDriveAtt = KDriveAttLocal | KDriveAttRemovable;
+	caps.iMediaAtt = KMediaAttWriteProtected;		// read-only: the card holds user data
+	caps.iFileSystemId = KDriveFileSysFAT;
+	caps.iPartitionType = (TUint16)iPartType;
+	caps.iSize = m.Drive()->iPartitionLen;
+	caps.iHiddenSectors = iPartLba;
+	caps.iEraseBlockSize = 512;
+	caps.iBlockSize = 512;
+	caps.iSectorSizeInBytes = 512;
+	caps.iNumberOfSectors = (TUint32)(m.Drive()->iPartitionLen >> 9);
+	caps.iMaxBytesPerFormat = 0;
+	SetTotalSizeInBytes(caps);
+	return KErrCompletion;
+	}
+
+TInt DMediaDriverSd::Read(TLocDrvRequest& m)
+	{
+	Int64 pos = m.Pos();
+	Int64 len = m.Length();
+	if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
+		return KErrArgument;
+	TInt done = 0;
+	while (len > 0)
+		{
+		TUint32 lba = (TUint32)(pos >> 9);
+		TInt off = (TInt)(pos & 511);
+		TInt n = 512 - off;
+		if (n > len) n = (TInt)len;
+		TInt r = iCard.ReadBlock(lba, iSector);
+		if (r != KErrNone)
+			{
+			Kern::Printf("totoro SD: read LBA %d failed %08x", lba, iCard.iErr);
+			return KErrCorrupt;
+			}
+		TPtrC8 des((const TUint8*)iSector + off, n);
+		r = m.WriteRemote(&des, done);
+		if (r != KErrNone)
+			return r;
+		done += n;
+		pos += n;
+		len -= n;
+		VarCrumb(48, ++iReads);	// breadcrumb word 48: SD block reads
+		}
+	return KErrCompletion;
+	}
+
+TInt DMediaDriverSd::Request(TLocDrvRequest& m)
+	{
+	switch (m.Id())
+		{
+		case DLocalDrive::ECaps:
+			return Caps(m);
+		case DLocalDrive::ERead:
+			return Read(m);
+		case DLocalDrive::EWrite:
+		case DLocalDrive::EFormat:
+		case DLocalDrive::EEnlarge:
+		case DLocalDrive::EReduce:
+			return KErrAccessDenied;			// read-only bring-up
+		default:
+			return KErrNotSupported;
+		}
+	}
+
+void DMediaDriverSd::Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg)
+	{
+	DMediaDriver::Disconnect(aLocalDrive, aMsg);
+	}
+
+DECLARE_EXTENSION_PDD()
+	{
+	return new DPhysicalDeviceMediaSd;
+	}
+
+DECLARE_STANDARD_EXTENSION()
+	{
+	DPrimaryMediaBase* pM = new DPrimaryMediaBase;
+	if (!pM)
+		return KErrNoMemory;
+	TDynamicDfcQue* q;
+	TInt r = Kern::DynamicDfcQCreate(q, 24, KSdDriveName);
+	if (r != KErrNone)
+		return r;
+	pM->iDfcQ = q;
+	r = LocDrv::RegisterMediaDevice(EFixedMedia1, 1, &SdDriveNumbers[0], pM, 1, KSdDriveName);
+	pM->iMsgQ.Receive();
+	Kern::Printf("totoro SD: media registered on local drive %d (%d)", KSdLocalDrive, r);
+	return r;
+	}

@@ -7,3 +7,4 @@
 #
 
 C:  0  ELOCAL  FAT   0       FS_FORMAT_COLD,FS_SYNC_DRIVE       # IRAM
+E:  1  ELOCAL  FAT   0       FS_SYNC_DRIVE                      # SD card, READ-ONLY (MEDSD.PDD); never a format flag here

@@ -45,6 +45,7 @@ monitor/monap					// Crash debugger output -> log ring + UART-A
 estart/estart					// ESTART without hostfs (E3)
 fb/fb							// LCD.DLL: framebuffer + LCDC PIO refresh (E4)
 input/input						// EINPUT.DLL: keypad + F760 touch
+medsd/medsd						// MEDSD.PDD: SD card media driver, read-only (E5)
 
 PRJ_EXTENSIONS
 start		extension		base/config

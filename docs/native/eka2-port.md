@@ -74,7 +74,7 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 | E2 crash monitor + reboot ✅ | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
 | E3 file server ✅ | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
 | E4 screen ✅ | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
-| E5 SD as a drive | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
+| E5 SD as a drive ✅ (read-only) | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
 | E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
 | E7 cold boot | stub flashed as `boot`, ROM loaded from SD, PMU + pinmux init without Linux |
 
@@ -167,3 +167,22 @@ coordinates. 4,741 controller reads, **0 I2C errors**, 38 key and 314 pointer ev
 
 Open: power key (PMU interrupt), interrupt-driven touch instead of 50 Hz polling,
 calibration and orientation checked against the S60 UI.
+
+## E5 result (2026-11-15): the SD card is drive E: (read-only)
+
+`baseport/totoro/medsd` (MEDSD.PDD, original code): the verified `sd.c` protocol in a local
+media driver on the kernel's linear I/O slots: polled PIO, CMD17, 4-bit at 13 MHz. It reports
+the first MBR partition and registers as local drive 1 (`EFixedMedia1`, Syborg's NVMem slot).
+**Read-only by construction**: `KMediaAttWriteProtected`, write/format/enlarge/reduce return
+`KErrAccessDenied`, and only CMD0/2/3/7/8/9/17/55 and ACMD6/41 are ever sent. `estart.txt` mounts it as
+`E:  1  ELOCAL  FAT  0  FS_SYNC_DRIVE` (never a format flag on this line).
+
+Run (`docs/boot/logs/e5-run2-sd.log`): card 30,320,640 sectors (SDHC), partition 0x0C at
+LBA 2048; F32 mounted E: (15,505,293,312 bytes); ESTART listed the 39 root entries, the
+same as Linux, file sizes exact (e.g. `PA-v1.5-stable-1.0-20230408.zip` 115,987,925).
+First run: ESTART's listing code left with no trap handler (E32USER-CBase 69); fixed
+with `CTrapCleanup` + `TRAP`.
+
+**Writes are a decision for the user**: this card holds their files and the only backup
+copies of the NAND dumps (also kept on the PC). Options: a dedicated second card, or a
+separate partition, before any write path is enabled.

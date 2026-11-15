@@ -1,0 +1,34 @@
+totoro SD: 30320640 sectors (SDHC), partition type 0c at LBA 2048, 30316544 sectors; READ-ONLY
+totoro estart: drive E: volume r=0 size 15505293312 free 0
+totoro estart: E:\ has 39 entries (r=0)
+totoro estart:   .adc\ 0
+totoro estart:   .android_secure\ 0
+totoro estart:   .beintoo\ 0
+totoro estart:   .estrongs\ 0
+totoro estart:   Alarms\ 0
+totoro estart:   Android\ 0
+totoro estart:   APKs\ 0
+totoro estart:   backups\ 0
+totoro estart:   cacerts.bks 142331
+totoro estart:   cacerts.bks.bak 141644
+totoro estart:   clockworkmod\ 0
+totoro estart:   DCIM\ 0
+totoro estart:   Download\ 0
+totoro estart:   GAMELOFT\ 0
+totoro estart:   GangstarWestCoastHustle-320x240.apk 4621925
+totoro estart:   GetuX_CM11_Totoro_v1_BETA2.zip 4784197
+totoro estart:   Halfbrick\ 0
+totoro estart:   image_cache\ 0
+totoro estart:   Ipax\ 0
+totoro estart:   IPAX.ZIP 138144149
+totoro estart:   ipaxMini.zip 123591040
+totoro estart:   LOST.DIR\ 0
+totoro estart:   Movies\ 0
+totoro estart:   Music\ 0
+totoro estart:   Notifications\ 0
+totoro estart:   notPipe\ 0
+totoro estart:   PA-v1.5-stable-1.0-20230408.zip 115987925
+totoro estart:   Pictures\ 0
+totoro estart:   Podcasts\ 0
+totoro estart:   rawbackup\ 0
+totoro E1: 122880 ticks, stopping watchdog kicks -> reset
