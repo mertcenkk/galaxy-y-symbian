@@ -1,13 +1,17 @@
 /*
- * BCM21553 native ASSP support: UART console, INTC, GPT tick, LCDC bars.
+ * BCM21553 native ASSP support: UART console, INTC, GPT tick, LCDC bars,
+ * soft reset and a scratch-RAM breadcrumb for headless diagnostics.
  *
  * Original code (MIT). Register facts checked against the GPL Galaxy Y
  * kernel (androidarmv6/android_kernel_samsung_bcm21553-common, cm-11.0):
- *   mach-bcm215xx/include/mach/{hardware.h,irqs.h,reg_irq.h,uncompress.h}
+ *   mach-bcm215xx/include/mach/{hardware.h,irqs.h,reg_irq.h,uncompress.h,system.h}
  *   plat-bcmap/gpt.c
  *   drivers/video/broadcom/dss/bcm215xx/{lcdc.c,reg_lcdc.h}
  *   plat-bcmap/csl/csl_lcdc.c, plat-bcmap/include/plat/rdb/brcm_rdb_lcdc.h
  *   drivers/video/broadcom/displays/lcd_ili9341_boe_rev05.h
+ *
+ * Every hardware wait is bounded: on first silicon a gated clock must not
+ * hang the stub silently. Timeouts set bits in bcm_diag_flags.
  *
  * Mirrors the host models in s5360/ (uart.py, intc.py, gpt.py, lcdc.py).
  */
@@ -26,11 +30,7 @@
 
 static const uint32_t INTC_IMR[3] = { INTC_IMR0, INTC_IMR1, INTC_IMR2 };
 
-/*
- * UART-A: 8250 with a 4-byte stride, byte accesses (uncompress.h:
- * uart_base[UART_LSR << 2]). The bootloader has already set the baud
- * rate; we only poll THRE and write THR.
- */
+/* UART-A: 8250, 4-byte stride, byte accesses (uncompress.h). */
 #define UART_THR      (0u << 2)
 #define UART_LSR      (5u << 2)
 #define UART_LSR_THRE 0x20u
@@ -53,6 +53,18 @@ static const uint32_t INTC_IMR[3] = { INTC_IMR0, INTC_IMR1, INTC_IMR2 };
 #define DCS_SET_PAGE     0x2Bu
 #define DCS_WRITE_MEMORY 0x2Cu
 
+/* Poll budgets (uncached MMIO reads; each is well under 1 us). */
+#define UART_SPIN_MAX    200000u
+#define LCDC_SPIN_MAX    200000u
+
+/* Soft reset (mach/system.h arch_reset). */
+#define BCM21553_SOFTRST_BASE  0x088E0000u
+#define SOFTRST_SOFTRST        0x00000008u
+#define BCM215XX_INFORM3       0x28004010u
+#define REBOOT_PREFIX          0x12345670u
+
+uint32_t bcm_diag_flags;
+
 volatile uint32_t *bcm_reg(uint32_t phys, uint32_t off)
 {
     /* MMU off: physical == virtual. */
@@ -64,12 +76,41 @@ static volatile uint8_t *uart_reg8(uint32_t off)
     return (volatile uint8_t *)(BCM21553_UART_A_BASE + off);
 }
 
+/* ---- breadcrumb ---------------------------------------------------- */
+
+void bcm_crumb(unsigned idx, uint32_t value)
+{
+    volatile uint32_t *c = (volatile uint32_t *)BCM_CRUMB_ADDR;
+
+    if (idx < BCM_CRUMB_WORDS) {
+        c[idx] = value;
+    }
+}
+
+void bcm_crumb_clear(void)
+{
+    unsigned i;
+
+    for (i = 0; i < BCM_CRUMB_WORDS; i++) {
+        bcm_crumb(i, 0);
+    }
+    bcm_crumb(CRUMB_MAGIC, BCM_CRUMB_MAGIC);
+}
+
 /* ---- UART ---------------------------------------------------------- */
 
 void bcm_uart_putc(char c)
 {
+    unsigned spins = 0;
+
+    if (bcm_diag_flags & DIAG_UART_TIMEOUT) {
+        return;  /* UART is dead; don't stall every character */
+    }
     while (!(*uart_reg8(UART_LSR) & UART_LSR_THRE)) {
-        /* spin until the transmit holding register drains */
+        if (++spins >= UART_SPIN_MAX) {
+            bcm_diag_flags |= DIAG_UART_TIMEOUT;
+            return;
+        }
     }
     *uart_reg8(UART_THR) = (uint8_t)c;
 }
@@ -98,6 +139,11 @@ void bcm_uart_puthex(uint32_t v)
 void bcm_uart_hello(void)
 {
     bcm_uart_puts("totoro eka2\n");
+}
+
+uint32_t bcm_uart_lsr(void)
+{
+    return *uart_reg8(UART_LSR);
 }
 
 /* ---- INTC ---------------------------------------------------------- */
@@ -143,39 +189,69 @@ int bcm_gpt_poll_tick(void)
     return 1;
 }
 
+uint32_t bcm_gpt_wait_ticks(uint32_t ticks, uint32_t max_polls)
+{
+    uint32_t got = 0, polls = 0;
+
+    while (got < ticks && polls < max_polls) {
+        got += (uint32_t)bcm_gpt_poll_tick();
+        polls++;
+    }
+    return got;
+}
+
 /* ---- LCDC ---------------------------------------------------------- */
 
-static void lcdc_wait_not_full(void)
+static int lcdc_wait_not_full(void)
 {
+    unsigned spins = 0;
+
     while (*bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS) & LCDC_STATUS_FIFO_FULL) {
+        if (++spins >= LCDC_SPIN_MAX) {
+            bcm_diag_flags |= DIAG_LCDC_TIMEOUT;
+            return 0;
+        }
     }
+    return 1;
 }
 
-static void lcdc_cmd(uint32_t c)
+static int lcdc_cmd(uint32_t c)
 {
-    lcdc_wait_not_full();
+    if (!lcdc_wait_not_full()) {
+        return 0;
+    }
     *bcm_reg(BCM21553_LCDC_BASE, LCDC_CMDR) = c;
+    return 1;
 }
 
-static void lcdc_data(uint32_t d)
+static int lcdc_data(uint32_t d)
 {
-    lcdc_wait_not_full();
+    if (!lcdc_wait_not_full()) {
+        return 0;
+    }
     *bcm_reg(BCM21553_LCDC_BASE, LCDC_DATR) = d;
+    return 1;
 }
 
-static void lcdc_window(unsigned x0, unsigned y0, unsigned x1, unsigned y1)
+static int lcdc_window(unsigned x0, unsigned y0, unsigned x1, unsigned y1)
 {
-    lcdc_cmd(DCS_SET_COLUMN);
-    lcdc_data(x0 >> 8);
-    lcdc_data(x0 & 0xFFu);
-    lcdc_data(x1 >> 8);
-    lcdc_data(x1 & 0xFFu);
-    lcdc_cmd(DCS_SET_PAGE);
-    lcdc_data(y0 >> 8);
-    lcdc_data(y0 & 0xFFu);
-    lcdc_data(y1 >> 8);
-    lcdc_data(y1 & 0xFFu);
-    lcdc_cmd(DCS_WRITE_MEMORY);
+    return lcdc_cmd(DCS_SET_COLUMN) &&
+           lcdc_data(x0 >> 8) && lcdc_data(x0 & 0xFFu) &&
+           lcdc_data(x1 >> 8) && lcdc_data(x1 & 0xFFu) &&
+           lcdc_cmd(DCS_SET_PAGE) &&
+           lcdc_data(y0 >> 8) && lcdc_data(y0 & 0xFFu) &&
+           lcdc_data(y1 >> 8) && lcdc_data(y1 & 0xFFu) &&
+           lcdc_cmd(DCS_WRITE_MEMORY);
+}
+
+uint32_t bcm_lcdc_cr(void)
+{
+    return *bcm_reg(BCM21553_LCDC_BASE, LCDC_CR);
+}
+
+uint32_t bcm_lcdc_status(void)
+{
+    return *bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS);
 }
 
 void bcm_lcdc_test_bars(void)
@@ -186,26 +262,46 @@ void bcm_lcdc_test_bars(void)
     };
     volatile uint32_t *cr = bcm_reg(BCM21553_LCDC_BASE, LCDC_CR);
     unsigned band = SCREEN_W / 4u;
-    unsigned x, y;
+    unsigned x, y, spins = 0;
 
     /*
-     * The bootloader has already powered and initialised the panel
-     * (Samsung logo). We only open the AHB clock, set a full-screen
-     * window and push pixels through the FIFO by PIO, as Linux does in
+     * The bootloader (or Linux, under kexec) has already powered and
+     * initialised the panel. Open the AHB clock, set a full-screen window
+     * and push pixels through the FIFO by PIO, as Linux does in
      * lcd_update_column() for 32 bpp.
      */
     *(volatile uint32_t *)BCM21553_LCDC_AHB_CLK = 1u;
 
-    lcdc_window(0, 0, SCREEN_W - 1u, SCREEN_H - 1u);
+    if (!lcdc_window(0, 0, SCREEN_W - 1u, SCREEN_H - 1u)) {
+        return;
+    }
 
     *cr |= LCDC_CR_UNPACKED_888;
     for (y = 0; y < SCREEN_H; y++) {
         for (x = 0; x < SCREEN_W; x++) {
             unsigned c = x / band;
-            lcdc_data(colours[c > 3u ? 3u : c]);
+            if (!lcdc_data(colours[c > 3u ? 3u : c])) {
+                *cr &= ~LCDC_CR_UNPACKED_888;
+                return;
+            }
         }
     }
     while (!(*bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS) & LCDC_STATUS_FIFO_EMPTY)) {
+        if (++spins >= LCDC_SPIN_MAX) {
+            bcm_diag_flags |= DIAG_LCDC_TIMEOUT;
+            break;
+        }
     }
     *cr &= ~LCDC_CR_UNPACKED_888;
+}
+
+/* ---- reset --------------------------------------------------------- */
+
+void bcm_soft_reset(uint32_t reboot_mode)
+{
+    /* As arch_reset(): tell the bootloader the mode, then pulse SOFTRST. */
+    *(volatile uint32_t *)BCM215XX_INFORM3 = REBOOT_PREFIX | reboot_mode;
+    *bcm_reg(BCM21553_SOFTRST_BASE, 0) = SOFTRST_SOFTRST;
+    for (;;) {
+    }
 }

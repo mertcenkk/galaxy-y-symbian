@@ -54,6 +54,26 @@ static long sys4(long n, long a, long b, long c, long d)
     return r0;
 }
 
+#define NR_mmap2       192
+#define CRUMB_ADDR     0x2800FF00ul   /* BCM_CRUMB_ADDR in bcm21553.h */
+#define CRUMB_WORDS    16
+
+static long sys6(long n, long a, long b, long c, long d, long e, long f)
+{
+    register long r0 __asm__("r0") = a;
+    register long r1 __asm__("r1") = b;
+    register long r2 __asm__("r2") = c;
+    register long r3 __asm__("r3") = d;
+    register long r4 __asm__("r4") = e;
+    register long r5 __asm__("r5") = f;
+    register long r7 __asm__("r7") = n;
+    __asm__ volatile("svc #0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r3), "r"(r4), "r"(r5), "r"(r7)
+                     : "memory");
+    return r0;
+}
+
 static unsigned char image[MAX_IMAGE] __attribute__((aligned(4096)));
 static struct kexec_segment seg;
 
@@ -168,8 +188,63 @@ static int do_exec(void)
     return 1;
 }
 
+static void say_hex(ulong v)
+{
+    static const char hex[] = "0123456789abcdef";
+    char buf[11];
+    int i;
+
+    buf[0] = '0';
+    buf[1] = 'x';
+    for (i = 0; i < 8; i++) {
+        buf[2 + i] = hex[(v >> (28 - 4 * i)) & 0xFu];
+    }
+    buf[10] = 0;
+    say(buf);
+}
+
+static int do_peek(void)
+{
+    static const char *names[CRUMB_WORDS] = {
+        "magic", "stage", "flags", "ticks", "machine", "atags", "cpsr",
+        "sctlr", "uart_lsr", "lcdc_cr", "lcdc_status", "gpt_csr",
+        "w12", "w13", "w14", "w15"
+    };
+    long fd = sys4(NR_open, (long)"/dev/mem", 0x101000 /* O_RDONLY|O_SYNC */,
+                   0, 0);
+    volatile unsigned int *p;
+    long m;
+    int i;
+
+    if (fd < 0) {
+        say("open /dev/mem failed: ");
+        say_num(fd);
+        say("\n");
+        return 1;
+    }
+    m = sys6(NR_mmap2, 0, (long)PAGE, 1 /* PROT_READ */, 1 /* MAP_SHARED */,
+             fd, (long)((CRUMB_ADDR & ~(PAGE - 1)) >> 12));
+    if (m < 0 && m > -4096) {
+        say("mmap failed: ");
+        say_num(m);
+        say("\n");
+        return 1;
+    }
+    p = (volatile unsigned int *)(m + (long)(CRUMB_ADDR & (PAGE - 1)));
+    for (i = 0; i < CRUMB_WORDS; i++) {
+        say(names[i]);
+        say(" = ");
+        say_hex(p[i]);
+        say("\n");
+    }
+    return 0;
+}
+
 static int main_c(int argc, char **argv)
 {
+    if (argc == 2 && streq(argv[1], "peek")) {
+        return do_peek();
+    }
     if (argc == 3 && streq(argv[1], "load")) {
         return do_load(argv[2]);
     }
@@ -179,7 +254,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | unload | exec\n");
+    say("usage: kexec_stub load <file> | unload | exec | peek\n");
     return 2;
 }
 

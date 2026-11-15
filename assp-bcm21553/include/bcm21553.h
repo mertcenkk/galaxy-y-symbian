@@ -59,19 +59,69 @@
 #define GPIO_WLAN_BT_REG_ON   24
 #define GPIO_SD_CD            16
 
+/*
+ * Breadcrumb in on-chip scratch RAM: survives a soft reset, readable from
+ * Linux via /dev/mem (tools/kexec-stub "peek"). Linux uses scratch +0x0
+ * (CRC code), +0x4000/+0x4010 (INFORM), +0x7000 (V3D sync); 0xFF00 is free.
+ */
+#define BCM_CRUMB_ADDR   0x2800FF00u
+#define BCM_CRUMB_WORDS  16u
+#define BCM_CRUMB_MAGIC  0xE4A20002u
+enum {
+    CRUMB_MAGIC = 0,     /* BCM_CRUMB_MAGIC once the stub ran */
+    CRUMB_STAGE,         /* last stage reached (STAGE_*) */
+    CRUMB_FLAGS,         /* DIAG_* timeouts */
+    CRUMB_TICKS,         /* GPT ticks counted in the 1 s check */
+    CRUMB_MACHINE,
+    CRUMB_ATAGS,
+    CRUMB_CPSR,
+    CRUMB_SCTLR,         /* CP15 c1 control register at entry */
+    CRUMB_UART_LSR,
+    CRUMB_LCDC_CR,
+    CRUMB_LCDC_STATUS,
+    CRUMB_GPT_CSR,
+};
+enum {
+    STAGE_ENTRY = 1,
+    STAGE_UART,
+    STAGE_VARIANT,
+    STAGE_INTC,
+    STAGE_GPT,
+    STAGE_LCDC,
+    STAGE_HOLD_DONE,
+};
+#define DIAG_UART_TIMEOUT  (1u << 0)
+#define DIAG_GPT_TIMEOUT   (1u << 1)
+#define DIAG_LCDC_TIMEOUT  (1u << 2)
+
+/* mach/system.h reboot modes for bcm_soft_reset(). */
+#define REBOOT_MODE_NONE      0u
+#define REBOOT_MODE_RECOVERY  4u
+
+extern uint32_t bcm_diag_flags;
+
 volatile uint32_t *bcm_reg(uint32_t phys, uint32_t off);
+
+void bcm_crumb(unsigned idx, uint32_t value);
+void bcm_crumb_clear(void);
 
 void bcm_uart_putc(char c);
 void bcm_uart_puts(const char *s);
 void bcm_uart_puthex(uint32_t v);
 void bcm_uart_hello(void);
+uint32_t bcm_uart_lsr(void);
 
 void bcm_intc_enable(unsigned irq);
 
 void bcm_gpt_start_1khz(void);
 int  bcm_gpt_poll_tick(void);   /* 1 if a tick expired (and was acked) */
+uint32_t bcm_gpt_wait_ticks(uint32_t ticks, uint32_t max_polls);
 
 void bcm_lcdc_test_bars(void);
+uint32_t bcm_lcdc_cr(void);
+uint32_t bcm_lcdc_status(void);
+
+void bcm_soft_reset(uint32_t reboot_mode) __attribute__((noreturn));
 
 /* Board-variant hook (weak; the totoro variant overrides it). */
 void totoro_init(void);
