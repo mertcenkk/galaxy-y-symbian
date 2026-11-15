@@ -1,0 +1,225 @@
+--- log: 241754 chars written ---
+f020e8 state 2 plugin 0x0
+thread id 0x9 GetDriveThread(25) r -21 id=0x0 *aDrvThread=0x0
+thread id 0x9 CFsDispatchObject::Close() 0xf02398
+thread id 0x9 CFsDispatchObject::Close() 0xf02398
+thread id 0x9 FsThreadManager::LockDrive(25)
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsSync=1
+thread id 0x9 FsThreadManager::UnlockDrive(25)
+thread id 0x9 CFsObject::DoClose()
+CFileCB::PromoteShare - FileSequential mode is enabled
+thread id 0x9 CFsDispatchObject::Close() 0xf02188
+thread id 0x9 FsThreadManager::LockDrive(25)
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsSync=1
+thread id 0x9 FsThreadManager::UnlockDrive(25)
+thread id 0x9 CFsObject::DoClose()
+thread id 0x9 CFsDispatchObject::Close() 0xf01958
+thread id 0x9 CFsDispatchObject::~CFsDispatchObject()
+CFsObject::~CFsObject() 0xf02188
+thread id 0x9 CFsDispatchObject::~CFsDispatchObject()
+CFsObject::~CFsObject() 0xf02398
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f020e8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+epv=0, fep=8016a998, codesize=29b0, textsize=29b0, uid3=100000d8
+attr=10000009, gExeAttr=10000009
+CodeSeg create
+E32Image::ProcessImports Z:\sys\bin\MEDINT.PDD
+DepCount=1
+>E32Image::AlwaysLoaded 8016a920
+<E32Image::AlwaysLoaded 0
+>TFileNameInfo::Set Z:\sys\bin\MEDINT.PDD 00000000
+<TFileNameInfo::Set OK
+D=Z: P=\sys\bin\ B=MEDINT V= U= E=.PDD
+E32Image::LoadDlls
+Importing from ROM XIP 80005f88
+Not in array, add it
+E32Image Constructor
+E32Image::DoLoadCodeSeg ROM XIP @80005f88
+E32Image::Construct ROM 80005f88
+>E32Image::AlwaysLoaded 80005f88
+<E32Image::AlwaysLoaded 0
+ROM XIP 80005f88 CheckAlreadyLoaded
+ROM XIP c800e948 already loaded
+ROM XIP CheckAlreadyLoaded returns 0
+Add to the array
+Check EXE->EXE
+Check Global Attribute
+Check RAM Global
+E32Image::LoadDlls OK
+E32Image::FixupDlls
+Dll number 0 z:\sys\bin\ekern.exe
+Has no imports to fixup
+Dll number 1 Z:\sys\bin\MEDINT.PDD
+Has no imports to fixup
+E32Image::FixupDlls OK
+E32Image::FinaliseDlls
+E32Image::FinaliseDlls returns 0
+CleanupDlls
+E32Image Destructor
+E32Image::Reset
+iHeader
+iImportFixupTable
+iCodePageOffsets
+iCodeBlockMapEntries
+iCodeRelocSection
+iDataRelocSection
+iRestOfFileData
+iCurrentImportList
+iFixups
+iFileData
+iFile
+iFileClamp,0,0
+Reset done
+E32Image::ProcessImports returns 0
+<DoLoadCodeSeg, r=0, iIsDll=1
+E32Image Destructor
+E32Image::Reset
+iHeader
+iImportFixupTable
+iCodePageOffsets
+iCodeBlockMapEntries
+iCodeRelocSection
+iDataRelocSection
+iRestOfFileData
+iCurrentImportList
+iFixups
+iFileData
+iFile
+iFileClamp,0,0
+Reset done
+EndHeapFail: 0
+***** Received Message sess 00f00dc0 req 00f020e8 func 0x3a - EFsResourceCountMarkEnd
+thread id 0x9 CFsMessageRequest::Dispatch() req 00f020e8
+thread id 0x9 FsPluginManager::DispatchSync
+thread id 0x9 CFsMessageRequest::Process() req 00f020e8 state 2 plugin 0x0
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f020e8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+Loader: msg complete 0
+User::LoadPhysicalDevice(mdName) returns 0
+***** Received Message sess 00f01cf0 req 00f00fd8 func 0x1b - EFsDirSubClose
+thread id 0x9 CFsMessageRequest::Dispatch() req 00f00fd8
+thread id 0x9 FsPluginManager::DispatchSync
+thread id 0x9 CFsMessageRequest::Process() req 00f00fd8 state 2 plugin 0x0
+thread id 0x9 CFsDispatchObject::Close() 0xf01e60
+thread id 0x9 FsThreadManager::LockDrive(25)
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsAvailable=1
+thread id 0x9 drive thread 25 iIsSync=1
+thread id 0x9 FsThreadManager::UnlockDrive(25)
+thread id 0x9 CFsObject::DoClose()
+thread id 0x9 CFsDispatchObject::Close() 0xf01958
+thread id 0x9 CFsDispatchObject::~CFsDispatchObject()
+CFsObject::~CFsObject() 0xf01e60
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f00fd8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+thread id 0x9 CSessionFs::Disconnect() 0xf01cf0
+CFsObjectIx::CloseThreadObjects()
+thread id 0x9 CFsDisconnectRequest::Dispatch()
+thread id 0x9 Deliver req 00f01a78 to threadId a aIsFront=0 iIsWaiting=1
+thread id 0xa received req 0xf01a78, func 0x7ffffffd
+thread id 0xa CFsDisconnectRequest::Process()
+TFsSessionDisconnect::DoRequestL()
+FsPluginManager::CompleteSessionRequests(00f01cf0, -3)
+FsPluginManager::CompleteSessionRequests(Machine startup - EStartupColdReset
+00f01cf0, -3)
+thread id 0xa FsThreadManager::LockDrive(0)
+thread id 0xa drive thread 0 iIsAvailable=0
+thread id 0xa FsThreadManager::UnlockDrive(0)
+thread id 0xa FsThreadManager::LockDrive(1)
+thread id 0xa drive thread 1 iIsAvailablLoader: RX msg 1
+***** Received Message sess 00f00dc0 req 00f00fd8 func 0x39 - EFsResourceCountMarkStart
+thread id 0x9 CFsMessageRequest::Dispatch() req 00f00fd8
+thread id 0x9 FsPluginManager::DispatchSync
+thread id 0x9 CFsMessageRequest::Process() req 00f00fd8 state 2 plugin 0x0
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f00fd8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+Filename: Z:\Sys\Bin\ESTART.EXE
+***** Received Message sess 00f00dc0 req 00f00fd8 func 0x6 - EFsDrive
+thread id 0x9 CFsMessageRequest::Dispatch() req 00f00fd8
+thread id 0x9 FsPluginManager::DispatchSync
+thread id 0x9 CFsMessageRequest::Process() req 00f00fd8 state 2 plugin 0x0
+thread id 0x9 GetDriveThread(25) r -21 id=0x0 *aDrvThread=0x0
+thread id 0x9 FsThreadManager::LockDrive(25)
+thread id 0x9 FsThreadManager::UnlockDrive(25)
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f00fd8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+Post-subst filename: Z:\Sys\Bin\ESTART.EXE
+SetupRFsFail: 0,0
+SetupHeapFail: 0,0
+>TFileNameInfo::Set Z:\Sys\Bin\ESTART.EXE 00000004
+<TFileNameInfo::Set OK
+D=Z: P=\Sys\Bin\ B=ESTART V= U= E=.EXE
+LoadProcess:
+iFileName=Z:\Sys\Bin\ESTART.EXE
+SID 00000000 Caps 00000000 00000000
+REQ UIDs 00000000 00000000 00000000 REQ VER fffffffe
+D=Z: P=\Sys\Bin\ B=ESTART V= U= E=.EXE
+E32Image Constructor
+E32Image::LoadProcess
+iFileName=Z:\Sys\Bin\ESTART.EXE
+SID 00000000 Caps 00000000 00000000
+REQ UIDs 1000007a 00000000 00000000 REQ VER fffffffe
+D=Z: P=\Sys\Bin\ B=ESTART V= U= E=.EXE
+>RImageFinder::Search
+iFileName=Z:\Sys\Bin\ESTART.EXE
+SID 00000000 Caps 00000000 00000000
+REQ UIDs 1000007a 00000000 00000000 REQ VER fffffffe
+D=Z: P=\Sys\Bin\ B=ESTART V= U= E=.EXE
+>Path Z:\Sys\Bin\ Drive 00
+SearchSingleDir \Sys\Bin\ drive 25
+Normalised path Sys\Bin
+TPathListRecord::FindPathNameInList Sys\Bin
+>GetDirCache Z:\Sys\Bin\
+<GetDirCache already exists 01f007b8
+Search directory for ESTART.EXE
+Search record ESTART.EXE
+First -1 Last -1
+<Path Z:\Sys\Bin\ Drive 5a
+<RImageFinder::Search
+r=-1
+No suitable image found
+#NM=0 #UidFail=0 #CapFail=0 #MajVFail=0 #ImpFail=0
+E32Image Destructor
+E32Image::Reset
+iHeader
+iImportFixupTable
+iCodePageOffsets
+iCodeBlockMapEntries
+iCodeRelocSection
+iDataRelocSection
+iRestOfFileData
+iCurrentImportList
+iFixups
+iFileData
+iFile
+iFileClamp,0,0
+Reset done
+EndHeapFail: -1
+e=0
+thread id 0xa FsThreadManager::UnlockDrive(1)
+thread id 0xa FsThreadManager::LockDrive(2)
+thread id 0xa drive thread 2 iIsAvailable=0
+thread id 0xa FsThreadManager::UnlockDrive(2)
+thread id 0xa FsThreadManager::LockDrive(3)
+th***** Received Message sess 00f00dc0 req 00f00fd8 func 0x3a - EFsResourceCountMarkEnd
+thread id 0x9 CFsMessageRequest::Dispatch() req 00f00fd8
+thread id 0x9 FsPluginManager::DispatchSync
+thread id 0x9 CFsMessageRequest::Process() req 00f00fd8 state 2 plugin 0x0
+thread id 0x9 ----- CFsMessageRequest::Complete() req 00f00fd8 with 0
+----- CFsMessageRequest::DoNotify() with 0
+thread id 0x9 CFsClientMessageRequest::Free()
+Loader: msg complete -1
+FAULT: TFsFault 11
+Thread efile.exe::StartupThread Panic Fserv fault 11
+FAULT: KERN 0x00000004 (4)                    
+Password: 
+--- end ---

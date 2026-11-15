@@ -70,21 +70,37 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 
 | | Exit criterion (read with `kexec_stub log` / `peek`) |
 |---|---|
-| **E1 boot to supervisor** | bootstrap banner, `Variant installed`, `MM::Init1`, `NTimerQ::Init1`, `K::Init3`, extension loading in the ring log; tick IRQs counting |
-| E2 crash monitor + reboot | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
+| **E1 boot to supervisor** ✅ | bootstrap banner, `Variant installed`, `MM::Init1`, `NTimerQ::Init1`, `K::Init3`, extension loading in the ring log; tick IRQs counting |
+| E2 crash monitor + reboot ✅ | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
 | E3 file server | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
 | E4 screen | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
 | E5 SD as a drive | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
 | E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
 | E7 cold boot | stub flashed as `boot`, ROM loaded from SD, PMU + pinmux init without Linux |
 
-## E1 work list
+## E1 result (2026-11-15): done, and E2 with it
 
-- [ ] `kexec_stub`: multi-segment load (stub + ROM + chain descriptor), large buffers (mmap)
-- [ ] boot stub: chain mode (descriptor at `0x816FF000`), log ring, MMU/caches off, jump
-- [ ] `baseport/totoro`: bootstrap `totoro.{s,inc}` (banks above, DoWriteC → UART-A + ring,
-      RestartEntry → soft reset)
-- [ ] `specific/`: `TotoroInterrupt` (BCM INTC), GPT ch1 1 ms tick, WDT kick, CP15 WFI idle,
-      debug output, `StartupReason`, `VariantHal`
-- [ ] kernel-only ROM (`header.iby`/`kernel.iby` trimmed: EKERN, KATOTORO, EXMON, KDEBUG)
-- [ ] build with `SYBORG_BASEPORT=totoro scripts/build-syborg.sh udeb`, then kexec it on the phone
+First run on the handset (`docs/boot/logs/e1-run1-tail.log`, the last 8 KB of the
+241,754 characters written):
+
+- Bootstrap → EKA2 kernel → kernel extensions → **file server (EFILE) running**: Z: (ROM)
+  mounted, `MEDINT.PDD` loaded from Z:, the loader searching `Z:\Sys\Bin\ESTART.EXE`.
+- ESTART is missing (Syborg's custom e32strt was dropped with hostfs), so `Fserv fault 11` →
+  `FAULT: KERN 0x4` → the **crash monitor** (EXMON) printed its `Password:` prompt to the
+  log ring and UART-A → nothing kicked the watchdog → **reset into CWM**, with the log intact.
+
+So E2 (crash monitor + reboot) works as well. Built by `tools/totoro/build.sh`
+(installs `baseport/totoro` into qembian's epocroot, `mkoby.py` derives the ROM from
+Syborg's tshell .oby). Loaded with `kexec_stub chain boot_stub.bin totoro_e1_ARMV5_udeb.img`.
+
+What was done:
+- [x] `kexec_stub chain` / `log`, stub chain mode, log ring, MMU/caches off and jump
+- [x] `baseport/totoro`: bootstrap (RAM `0x82000000` + 352 MB, ROM bank at `0x81800000`, BCM
+      HW banks, DoWriteC → ring + UART-A, restart → INFORM3 + SOFTRST, fast counter GPT0)
+- [x] `specific/`: INTC dispatch (3 banks, 96 lines), GPT1 tick (977 µs), WDT kick (stops after
+      60 s in E1 so a good boot also ends in a reset), debug output → ring + UART-A,
+      crash monitor → ring + UART-A
+- [x] kernel ROM: EKERN, variant, BTRACEX, EXMON, MEDINT, EUSER, HAL + the shared user side
+
+Next (E3): put a generic ESTART (and an `estart.txt` without hostfs) in the ROM, cut F32's
+udeb trace (it fills the 8 KB ring), and see the user side start.
