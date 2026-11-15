@@ -25,7 +25,9 @@ OBJS    = startup.o bcm21553.o boot_stub.o totoro.o
 
 all: boot_stub.elf boot_stub.bin
 
-boot_stub.elf: $(OBJS)
+$(OBJS): include/bcm21553.h Makefile
+
+boot_stub.elf: $(OBJS) src/link.ld
 	$(LD) $(LDFLAGS) -o $@ $(OBJS)
 
 boot_stub.bin: boot_stub.elf

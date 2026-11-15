@@ -63,3 +63,27 @@ Stage and unstage were checked on the device: `kexec_loaded` went 0 → 1 → 0.
 After `exec`, pull the battery to get back to the untouched boot
 partition. Note: kexec starts with the hardware in Linux's state, not
 the bootloader's. A cold boot from NAND remains the final test.
+
+## First native run (kexec, 2026-11-15)
+
+`boot_stub.bin` v2 via `tools/kexec-stub`. The test bars appeared, and after
+~5 s the stub soft-reset the phone into CWM. Breadcrumb (`kexec_stub peek`):
+
+| Word | Value | Meaning |
+|---|---|---|
+| stage | 7 | every stage completed, including the hold and the reset |
+| flags | 0x1 | **UART timeout**: UART-A THRE never set (LSR = 0 at entry) |
+| ticks | 1024 | GPT channel 1 ticks at ~1 kHz from the 32 kHz clock |
+| machine / atags | 0x1dd / 0x81601000 | as passed by ARM kexec |
+| cpsr | 0x800000d3 | SVC mode, IRQ/FIQ masked |
+| sctlr | 0x00c52879 | MMU, D-cache and I-cache off |
+| lcdc_cr / status | 0x800 / 0xa9898000 | DMA off, FIFO empty after the bars |
+| gpt_csr | 0x89000000 | EN, INT_EN and PWRON set; flag acked |
+
+UART-A is clock-gated when Linux doesn't use it (no JIG attached):
+`ADDR_CLKPWR_CLK_UARTA_ENABLE` bit 0 (`mach-bcm215xx/clock-21553.c`). The
+first run hung in the unbounded THRE wait; v2 times out instead.
+
+Scratch RAM after a soft reset: `+0x8000..+0xFFFF` is zeroed by the
+bootloader, `+0x1000..+0x6FFF` is preserved, and `INFORM3` (`+0x4010`)
+carries the reboot mode.

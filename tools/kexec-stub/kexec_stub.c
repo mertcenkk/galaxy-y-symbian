@@ -55,7 +55,7 @@ static long sys4(long n, long a, long b, long c, long d)
 }
 
 #define NR_mmap2       192
-#define CRUMB_ADDR     0x2800FF00ul   /* BCM_CRUMB_ADDR in bcm21553.h */
+#define CRUMB_ADDR     0x28005000ul   /* BCM_CRUMB_ADDR in bcm21553.h */
 #define CRUMB_WORDS    16
 
 static long sys6(long n, long a, long b, long c, long d, long e, long f)
@@ -203,7 +203,28 @@ static void say_hex(ulong v)
     say(buf);
 }
 
-static int do_peek(void)
+static ulong parse_hex(const char *s)
+{
+    ulong v = 0;
+
+    if (s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        s += 2;
+    }
+    for (; *s; s++) {
+        char c = *s;
+        v <<= 4;
+        if (c >= '0' && c <= '9') {
+            v |= (ulong)(c - '0');
+        } else if (c >= 'a' && c <= 'f') {
+            v |= (ulong)(c - 'a' + 10);
+        } else if (c >= 'A' && c <= 'F') {
+            v |= (ulong)(c - 'A' + 10);
+        }
+    }
+    return v;
+}
+
+static int do_peek(ulong addr, int raw)
 {
     static const char *names[CRUMB_WORDS] = {
         "magic", "stage", "flags", "ticks", "machine", "atags", "cpsr",
@@ -216,6 +237,11 @@ static int do_peek(void)
     long m;
     int i;
 
+    addr &= ~3ul;
+    if ((addr & (PAGE - 1)) + CRUMB_WORDS * 4 > PAGE) {
+        addr = (addr & ~(PAGE - 1)) + PAGE - CRUMB_WORDS * 4;
+    }
+
     if (fd < 0) {
         say("open /dev/mem failed: ");
         say_num(fd);
@@ -223,16 +249,20 @@ static int do_peek(void)
         return 1;
     }
     m = sys6(NR_mmap2, 0, (long)PAGE, 1 /* PROT_READ */, 1 /* MAP_SHARED */,
-             fd, (long)((CRUMB_ADDR & ~(PAGE - 1)) >> 12));
+             fd, (long)((addr & ~(PAGE - 1)) >> 12));
     if (m < 0 && m > -4096) {
         say("mmap failed: ");
         say_num(m);
         say("\n");
         return 1;
     }
-    p = (volatile unsigned int *)(m + (long)(CRUMB_ADDR & (PAGE - 1)));
+    p = (volatile unsigned int *)(m + (long)(addr & (PAGE - 1)));
     for (i = 0; i < CRUMB_WORDS; i++) {
-        say(names[i]);
+        if (raw) {
+            say_hex(addr + 4u * (ulong)i);
+        } else {
+            say(names[i]);
+        }
         say(" = ");
         say_hex(p[i]);
         say("\n");
@@ -243,7 +273,10 @@ static int do_peek(void)
 static int main_c(int argc, char **argv)
 {
     if (argc == 2 && streq(argv[1], "peek")) {
-        return do_peek();
+        return do_peek(CRUMB_ADDR, 0);
+    }
+    if (argc == 3 && streq(argv[1], "peek")) {
+        return do_peek(parse_hex(argv[2]), 1);
     }
     if (argc == 3 && streq(argv[1], "load")) {
         return do_load(argv[2]);
@@ -254,7 +287,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | unload | exec | peek\n");
+    say("usage: kexec_stub load <file> | unload | exec | peek [hexaddr]\n");
     return 2;
 }
 

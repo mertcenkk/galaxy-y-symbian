@@ -62,9 +62,11 @@
 /*
  * Breadcrumb in on-chip scratch RAM: survives a soft reset, readable from
  * Linux via /dev/mem (tools/kexec-stub "peek"). Linux uses scratch +0x0
- * (CRC code), +0x4000/+0x4010 (INFORM), +0x7000 (V3D sync); 0xFF00 is free.
+ * (CRC code), +0x4000/+0x4010 (INFORM), +0x7000 (V3D sync). The bootloader
+ * zeroes +0x8000..+0xFFFF on reset; +0x1000..+0x6FFF keeps power-on noise
+ * across resets (checked on device), so +0x5000 is used.
  */
-#define BCM_CRUMB_ADDR   0x2800FF00u
+#define BCM_CRUMB_ADDR   0x28005000u
 #define BCM_CRUMB_WORDS  16u
 #define BCM_CRUMB_MAGIC  0xE4A20002u
 enum {
