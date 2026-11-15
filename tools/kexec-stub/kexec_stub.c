@@ -56,7 +56,7 @@ static long sys4(long n, long a, long b, long c, long d)
 
 #define NR_mmap2       192
 #define CRUMB_ADDR     0x28005000ul   /* BCM_CRUMB_ADDR in bcm21553.h */
-#define CRUMB_WORDS    32
+#define CRUMB_WORDS    48
 
 static long sys6(long n, long a, long b, long c, long d, long e, long f)
 {
@@ -233,7 +233,10 @@ static int do_peek(ulong addr, int raw)
         "irq_ticks", "irq_count", "irq_spurious", "last_spurious_irq",
         "svc_number", "svc_result", "fault_type", "fault_lr", "fault_spsr",
         "fault_fsr", "fault_far", "wdt_cr", "loops_uncached", "loops_cached",
-        "sctlr_cache", "w31"
+        "sctlr_cache", "sd_err", "sd_ocr", "sd_rca", "sd_sectors",
+        "sd_mbr", "sd_part_lba", "sd_fat_geom", "sd_fs_type_hi", "sd_fs_type_lo",
+        "sd_root_entries", "sd_name0", "sd_name1", "sd_name2", "sd_read_ticks",
+        "sd_caps", "sd_cid3", "sd_present"
     };
     long fd = sys4(NR_open, (long)"/dev/mem", 0x101000 /* O_RDONLY|O_SYNC */,
                    0, 0);

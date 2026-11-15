@@ -67,8 +67,8 @@
  * across resets (checked on device), so +0x5000 is used.
  */
 #define BCM_CRUMB_ADDR   0x28005000u
-#define BCM_CRUMB_WORDS  32u
-#define BCM_CRUMB_MAGIC  0xE4A20003u
+#define BCM_CRUMB_WORDS  48u
+#define BCM_CRUMB_MAGIC  0xE4A20004u
 
 /*
  * High vectors: VA 0xFFF00000 is mapped to this DRAM section, so the
@@ -108,6 +108,23 @@ enum {
     CRUMB_LOOPS_UNCACHED,/* 28: busy-loop iterations per 256 ticks, caches off */
     CRUMB_LOOPS_CACHED,  /* 29: same with I+D caches on */
     CRUMB_SCTLR_CACHE,   /* 30: SCTLR after enabling caches */
+    CRUMB_SD_ERR,        /* 31: (step << 24) | error-status bits, 0 = OK */
+    CRUMB_SD_OCR,
+    CRUMB_SD_RCA,
+    CRUMB_SD_SECTORS,    /* 34: capacity from CSD, 512-byte sectors */
+    CRUMB_SD_MBR,        /* 35: partition index | type << 8 | 0x55AA << 16 */
+    CRUMB_SD_PART_LBA,
+    CRUMB_SD_FAT_GEOM,   /* 37: spc | fats << 8 | fat32 << 16 */
+    CRUMB_SD_FS_TYPE_HI, /* 38: "FAT3" */
+    CRUMB_SD_FS_TYPE_LO, /* 39: "2   " */
+    CRUMB_SD_ROOT_ENTRIES,
+    CRUMB_SD_NAME0,      /* 41..43: first root entry, 8.3, raw bytes */
+    CRUMB_SD_NAME1,
+    CRUMB_SD_NAME2,
+    CRUMB_SD_READ_TICKS, /* 44: ticks to read 256 sectors (128 KiB) */
+    CRUMB_SD_CAPS,
+    CRUMB_SD_CID3,       /* 46: manufacturer / OEM id */
+    CRUMB_SD_PRESENT,    /* 47: PRESENT_STATE at init */
 };
 enum {
     STAGE_ENTRY = 1,
@@ -121,8 +138,12 @@ enum {
     STAGE_SVC,           /* 9: SVC round trip OK */
     STAGE_IRQ_TICK,      /* 10: 1024 GPT ticks counted by IRQ */
     STAGE_CACHES,        /* 11: I+D caches on, still running */
-    STAGE_HOLD_DONE,     /* 12: 5 s hold done on the IRQ tick */
-    STAGE_WDT_TEST,      /* 13: stopped kicking; waiting for the WDT reset */
+    STAGE_SD_INIT,       /* 12: SD card initialised (4-bit, ~13 MHz) */
+    STAGE_SD_MBR,        /* 13: sector 0 read, MBR parsed */
+    STAGE_SD_FAT,        /* 14: FAT boot sector + root dir read */
+    STAGE_SD_SPEED,      /* 15: 256-sector read timed */
+    STAGE_HOLD_DONE,     /* 16: 5 s hold done on the IRQ tick */
+    STAGE_WDT_TEST,      /* 17: (BOOTSTUB_WDT_TEST) waiting for WDT reset */
 };
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
@@ -131,6 +152,44 @@ enum {
 #define DIAG_IRQ_TICK_TIMEOUT   (1u << 4)
 #define DIAG_SVC_MISMATCH       (1u << 5)
 #define DIAG_WDT_NO_RESET       (1u << 6)   /* WDT test fell back to soft reset */
+#define DIAG_SD_FAIL            (1u << 7)   /* see CRUMB_SD_ERR */
+
+/* sd.c: polled, read-only SDIO3 driver + MBR/FAT parsing */
+struct sd_card {
+    uint32_t err;
+    uint32_t present_state;
+    uint32_t caps;
+    uint32_t base_hz;
+    uint32_t clock_field;
+    uint32_t ocr;
+    uint32_t high_capacity;
+    uint32_t cid[4];
+    uint32_t csd[4];
+    uint32_t sectors;
+    uint16_t rca;
+};
+struct fat_info {
+    uint32_t bytes_per_sector;
+    uint32_t sectors_per_cluster;
+    uint32_t reserved;
+    uint32_t fats;
+    uint32_t root_entries;
+    uint32_t sectors_per_fat;
+    uint32_t root_cluster;
+    uint32_t is_fat32;
+    uint32_t fs_type_hi;
+    uint32_t fs_type_lo;
+};
+extern struct sd_card bcm_sd;
+uint16_t bcm_sd_cmd_reg(unsigned index, unsigned flags);
+uint32_t bcm_sd_clock_field(uint32_t base_hz, uint32_t target_hz);
+uint32_t bcm_sd_csd_sectors(const uint32_t resp[4]);
+int bcm_sd_init(void);
+int bcm_sd_read_block(uint32_t lba, uint32_t *buf);
+int bcm_mbr_first_partition(const uint8_t *s, uint32_t *type, uint32_t *lba);
+int bcm_fat_parse_bpb(const uint8_t *s, struct fat_info *f);
+uint32_t bcm_fat_root_lba(uint32_t part_lba, const struct fat_info *f);
+uint32_t bcm_fat_dir_scan(const uint8_t *s, uint8_t first_name[11]);
 
 /*
  * Watchdog 2 (BCM21553_WDT_BASE1), the one Linux's bcm_watchdog drives

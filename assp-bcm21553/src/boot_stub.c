@@ -64,6 +64,108 @@ static uint32_t loops_per_ticks(uint32_t n)
     return polls;
 }
 
+static uint32_t sector[128] __attribute__((aligned(32)));
+
+static uint32_t pack4(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static void sd_failed(void)
+{
+    bcm_diag_flags |= DIAG_SD_FAIL;
+    bcm_crumb(CRUMB_SD_ERR, bcm_sd.err ? bcm_sd.err : 0xFF000000u);
+    bcm_crumb(CRUMB_FLAGS, bcm_diag_flags);
+    bcm_uart_puts("sd FAIL ");
+    bcm_uart_puthex(bcm_sd.err);
+    bcm_uart_puts("\n");
+}
+
+/*
+ * Step 6 (first half): bring up the card and read, never write, the MBR,
+ * the FAT boot sector and the first root-directory sector; time a 128 KiB
+ * read. Results go to the breadcrumb.
+ */
+static void sd_probe(void)
+{
+    const uint8_t *b = (const uint8_t *)sector;
+    struct fat_info fat;
+    uint32_t type = 0, lba = 0, root, start, i;
+    uint8_t name[12] = { 0 };
+    int part;
+
+    if (bcm_sd_init()) {
+        bcm_crumb(CRUMB_SD_PRESENT, bcm_sd.present_state);
+        sd_failed();
+        return;
+    }
+    bcm_crumb(CRUMB_SD_OCR, bcm_sd.ocr);
+    bcm_crumb(CRUMB_SD_RCA, bcm_sd.rca);
+    bcm_crumb(CRUMB_SD_SECTORS, bcm_sd.sectors);
+    bcm_crumb(CRUMB_SD_CAPS, bcm_sd.caps);
+    bcm_crumb(CRUMB_SD_CID3, bcm_sd.cid[3]);
+    bcm_crumb(CRUMB_SD_PRESENT, bcm_sd.present_state);
+    bcm_uart_puts("sd init ok\n");
+    stage(STAGE_SD_INIT);
+
+    if (bcm_sd_read_block(0, sector)) {
+        sd_failed();
+        return;
+    }
+    part = bcm_mbr_first_partition(b, &type, &lba);
+    bcm_crumb(CRUMB_SD_MBR, ((uint32_t)b[510] << 16) | ((uint32_t)b[511] << 24) |
+                            (type << 8) | ((uint32_t)part & 0xFFu));
+    bcm_crumb(CRUMB_SD_PART_LBA, lba);
+    if (part < 0) {
+        bcm_sd.err = 0x30000000u | ((uint32_t)-part);
+        sd_failed();
+        return;
+    }
+    stage(STAGE_SD_MBR);
+
+    if (bcm_sd_read_block(lba, sector)) {
+        sd_failed();
+        return;
+    }
+    if (bcm_fat_parse_bpb(b, &fat)) {
+        bcm_sd.err = 0x31000000u;
+        sd_failed();
+        return;
+    }
+    bcm_crumb(CRUMB_SD_FAT_GEOM, fat.sectors_per_cluster | (fat.fats << 8) |
+                                 (fat.is_fat32 << 16));
+    bcm_crumb(CRUMB_SD_FS_TYPE_HI, fat.fs_type_hi);
+    bcm_crumb(CRUMB_SD_FS_TYPE_LO, fat.fs_type_lo);
+
+    root = bcm_fat_root_lba(lba, &fat);
+    if (bcm_sd_read_block(root, sector)) {
+        sd_failed();
+        return;
+    }
+    bcm_crumb(CRUMB_SD_ROOT_ENTRIES, bcm_fat_dir_scan(b, name));
+    bcm_crumb(CRUMB_SD_NAME0, pack4(name));
+    bcm_crumb(CRUMB_SD_NAME1, pack4(name + 4));
+    bcm_crumb(CRUMB_SD_NAME2, pack4(name + 8));
+    bcm_uart_puts("sd fat ok\n");
+    stage(STAGE_SD_FAT);
+
+    start = bcm_irq_ticks;
+    for (i = 0; i < 256u; i++) {
+        if (bcm_sd_read_block(lba + i, sector)) {
+            sd_failed();
+            return;
+        }
+        if ((i & 63u) == 0u) {
+            bcm_wdt_kick();
+        }
+    }
+    bcm_crumb(CRUMB_SD_READ_TICKS, bcm_irq_ticks - start);
+    bcm_crumb(CRUMB_SD_ERR, 0);
+    bcm_uart_puts("sd speed ok\n");
+    stage(STAGE_SD_SPEED);
+}
+
 void bcm_boot_main(uint32_t machine, uint32_t atags)
 {
     uint32_t ticks;
@@ -167,6 +269,8 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     bcm_uart_puts("caches ok\n");
     stage(STAGE_CACHES);
 
+    sd_probe();
+
 #ifdef BOOTSTUB_NO_RESET
     for (ticks = 0;;) {
         if (bcm_irq_ticks - ticks >= 1024u) {
@@ -181,19 +285,20 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     bcm_crumb(CRUMB_IRQ_SPURIOUS, bcm_irq_spurious);
     stage(STAGE_HOLD_DONE);
 
+#ifdef BOOTSTUB_WDT_TEST
     /*
-     * Watchdog self-test: stop kicking and let it bite. The IRQ tick keeps
-     * running so we can bound the wait; if no reset comes within twice
-     * the timeout, record that and soft-reset instead.
+     * Watchdog self-test (verified 2026-11-15): stop kicking and let it
+     * bite; fall back to a soft reset after twice the timeout.
      */
     stage(STAGE_WDT_TEST);
     bcm_wdt_stop_kicking();
     bcm_uart_puts("wdt test: waiting for reset\n");
     (void)loops_per_ticks(2u * 1024u * WDT_TIMEOUT_S);
-    bcm_irq_disable();
     bcm_diag_flags |= DIAG_WDT_NO_RESET;
     bcm_crumb(CRUMB_FLAGS, bcm_diag_flags);
-    bcm_uart_puts("wdt did not fire; soft reset\n");
+#endif
+    bcm_irq_disable();
+    bcm_uart_puts("reset -> recovery\n");
     bcm_soft_reset(REBOOT_MODE_RECOVERY);
 #endif
 }
