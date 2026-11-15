@@ -229,7 +229,7 @@ static int do_peek(ulong addr, int raw)
     static const char *names[CRUMB_WORDS] = {
         "magic", "stage", "flags", "ticks", "machine", "atags", "cpsr",
         "sctlr", "uart_lsr", "lcdc_cr", "lcdc_status", "gpt_csr",
-        "w12", "w13", "w14", "w15"
+        "uart_ucr", "uart_div", "uart_lsr_up", "w15"
     };
     long fd = sys4(NR_open, (long)"/dev/mem", 0x101000 /* O_RDONLY|O_SYNC */,
                    0, 0);
@@ -264,7 +264,12 @@ static int do_peek(ulong addr, int raw)
             say(names[i]);
         }
         say(" = ");
-        say_hex(p[i]);
+        if (raw == 2) {
+            /* byte read, as Linux UPIO_MEM 8250 ports need */
+            say_hex(*(volatile unsigned char *)&p[i]);
+        } else {
+            say_hex(p[i]);
+        }
         say("\n");
     }
     return 0;
@@ -278,6 +283,9 @@ static int main_c(int argc, char **argv)
     if (argc == 3 && streq(argv[1], "peek")) {
         return do_peek(parse_hex(argv[2]), 1);
     }
+    if (argc == 3 && streq(argv[1], "peekb")) {
+        return do_peek(parse_hex(argv[2]), 2);
+    }
     if (argc == 3 && streq(argv[1], "load")) {
         return do_load(argv[2]);
     }
@@ -287,7 +295,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | unload | exec | peek [hexaddr]\n");
+    say("usage: kexec_stub load <file> | unload | exec | peek [hexaddr] | peekb <hexaddr>\n");
     return 2;
 }
 

@@ -32,8 +32,38 @@ static const uint32_t INTC_IMR[3] = { INTC_IMR0, INTC_IMR1, INTC_IMR2 };
 
 /* UART-A: 8250, 4-byte stride, byte accesses (uncompress.h). */
 #define UART_THR      (0u << 2)
+#define UART_DLL      (0u << 2)
+#define UART_DLM      (1u << 2)
+#define UART_IER      (1u << 2)
+#define UART_FCR      (2u << 2)
+#define UART_LCR      (3u << 2)
+#define UART_MCR      (4u << 2)
 #define UART_LSR      (5u << 2)
 #define UART_LSR_THRE 0x20u
+#define UART_LCR_DLAB 0x80u
+#define UART_LCR_8N1  0x03u
+
+/*
+ * UART-A power and clocks, as drivers/serial/8250.c (serial_ucr_pden)
+ * and mach-bcm215xx/clock-21553.c (bcm21553_uart_enable) handle them.
+ * Linux powers the port down whenever /dev/ttyS0 is closed, so under
+ * kexec we must wake it ourselves. Values checked live on the handset:
+ * closed IOCR3 0x08601d56 / UCR 0x40, open IOCR3 0x08601556 / UCR 0x10.
+ */
+#define BCM21553_CLKPWR_BASE      0x08140000u
+#define CLKPWR_UARTA_ENABLE       0x50u
+#define CLKPWR_UARTA_N            0x54u
+#define CLKPWR_UARTA_M            0x58u
+#define BCM21553_SYSCFG_BASE      0x08880000u
+#define SYSCFG_IOCR3              0x1Cu
+#define SYSCFG_IOCR3_UARTA_OFF    0x00000800u
+#define SYSCFG_UARTA_AHB_CLK_EN   0x118u
+#define UART_UCR                  0x100u      /* Broadcom power control */
+#define UCR_PWR_DIS               (1u << 6)   /* power-down enable */
+#define UCR_PWR_STATE             (1u << 4)   /* 1 = powered up */
+#define UART_PLL_HZ               156000000u  /* clk = 156 MHz * N / M */
+#define UART_BAUD                 115200u
+#define UART_POWER_SPIN_MAX       200000u
 
 /* GPT: 32 kHz slow clock when neither CLKSEL bit is set. */
 #define GPT_CLK_HZ    32768u
@@ -98,6 +128,56 @@ void bcm_crumb_clear(void)
 }
 
 /* ---- UART ---------------------------------------------------------- */
+
+uint32_t bcm_uart_divisor(uint32_t n, uint32_t m, uint32_t baud)
+{
+    uint32_t clk;
+
+    if (n == 0u || m == 0u || baud == 0u) {
+        return 0u;
+    }
+    clk = (UART_PLL_HZ / m) * n;              /* as bcm21553_uart_get_rate */
+    return (clk + 8u * baud) / (16u * baud);  /* rounded */
+}
+
+uint32_t bcm_uart_power_up(void)
+{
+    volatile uint32_t *ucr = bcm_reg(BCM21553_UART_A_BASE, UART_UCR);
+    volatile uint32_t *iocr3 = bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_IOCR3);
+    uint32_t n, m, div;
+    unsigned spins = 0;
+
+    /* Clocks: AHB gate, then the UART functional clock. */
+    *bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_UARTA_AHB_CLK_EN) = 1u;
+    *bcm_reg(BCM21553_CLKPWR_BASE, CLKPWR_UARTA_ENABLE) |= 1u;
+
+    /* Power: inverse of serial_ucr_pden(up, 1). */
+    *iocr3 &= ~SYSCFG_IOCR3_UARTA_OFF;
+    *ucr &= ~UCR_PWR_DIS;
+    while (!(*ucr & UCR_PWR_STATE)) {
+        if (++spins >= UART_POWER_SPIN_MAX) {
+            bcm_diag_flags |= DIAG_UART_POWER_TIMEOUT;
+            break;
+        }
+    }
+
+    /* 115200 8N1 from whatever N/M the clock tree is set to. */
+    n = *bcm_reg(BCM21553_CLKPWR_BASE, CLKPWR_UARTA_N) & 0x1FFu;
+    m = *bcm_reg(BCM21553_CLKPWR_BASE, CLKPWR_UARTA_M) & 0x1FFu;
+    div = bcm_uart_divisor(n, m, UART_BAUD);
+    if (div == 0u) {
+        div = 1u;
+    }
+    *uart_reg8(UART_IER) = 0u;
+    *uart_reg8(UART_LCR) = UART_LCR_DLAB;
+    *uart_reg8(UART_DLL) = (uint8_t)(div & 0xFFu);
+    *uart_reg8(UART_DLM) = (uint8_t)(div >> 8);
+    *uart_reg8(UART_LCR) = UART_LCR_8N1;
+    *uart_reg8(UART_FCR) = 0x07u;             /* enable + reset FIFOs */
+    *uart_reg8(UART_MCR) = 0x03u;             /* DTR | RTS */
+
+    return div;
+}
 
 void bcm_uart_putc(char c)
 {

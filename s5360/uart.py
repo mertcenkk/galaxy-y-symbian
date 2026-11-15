@@ -8,6 +8,24 @@ LSR_DR = 0x01
 IER_ETBEI = 0x02
 IER_ERBFI = 0x01
 
+# UART functional clock: 156 MHz * N / M (mach-bcm215xx/clock-21553.c).
+UART_PLL_HZ = 156_000_000
+# Live CLKPWR values on the handset under CWM (2026-11-15).
+TOTORO_UARTA_N = 0x3B
+TOTORO_UARTA_M = 0x9C
+
+
+def uart_clock_hz(n: int, m: int) -> int:
+    return (UART_PLL_HZ // m) * n
+
+
+def uart_divisor(n: int, m: int, baud: int) -> int:
+    """Rounded 8250 divisor; mirrors bcm_uart_divisor() in bcm21553.c."""
+    if not (n and m and baud):
+        return 0
+    clk = uart_clock_hz(n, m)
+    return (clk + 8 * baud) // (16 * baud)
+
 
 class Uart16550:
     def __init__(self, base: int = PHYS["uart_a"], irq: int = Irq.UARTA):

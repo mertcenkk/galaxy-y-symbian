@@ -2,7 +2,34 @@
 
 import unittest
 
-from s5360.uart import LSR_TEMT, LSR_THRE, Uart16550
+from s5360.uart import (
+    LSR_TEMT,
+    LSR_THRE,
+    TOTORO_UARTA_M,
+    TOTORO_UARTA_N,
+    Uart16550,
+    uart_clock_hz,
+    uart_divisor,
+)
+
+
+class TestUartClock(unittest.TestCase):
+    def test_live_clock_is_59mhz(self):
+        self.assertEqual(uart_clock_hz(TOTORO_UARTA_N, TOTORO_UARTA_M), 59_000_000)
+
+    def test_115200_divisor_and_error(self):
+        div = uart_divisor(TOTORO_UARTA_N, TOTORO_UARTA_M, 115200)
+        self.assertEqual(div, 32)
+        actual = uart_clock_hz(TOTORO_UARTA_N, TOTORO_UARTA_M) / (16 * div)
+        self.assertLess(abs(actual - 115200) / 115200, 0.01)
+
+    def test_linux_13mhz_platform_rate(self):
+        # device.c's static uartclk = 13 MHz -> divisor 7 at 115200
+        self.assertEqual(uart_divisor(1, 12, 115200), 7)
+
+    def test_zero_guard(self):
+        self.assertEqual(uart_divisor(0, 12, 115200), 0)
+        self.assertEqual(uart_divisor(1, 0, 115200), 0)
 
 
 class TestUart16550(unittest.TestCase):

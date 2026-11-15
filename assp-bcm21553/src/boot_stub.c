@@ -61,6 +61,10 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     bcm_crumb(CRUMB_LCDC_STATUS, bcm_lcdc_status());
     stage(STAGE_ENTRY);
 
+    bcm_crumb(CRUMB_UART_DIV, bcm_uart_power_up());
+    bcm_crumb(CRUMB_UART_UCR, *bcm_reg(BCM21553_UART_A_BASE, 0x100u));
+    bcm_crumb(CRUMB_UART_LSR_UP, bcm_uart_lsr());
+
     bcm_uart_hello();
     bcm_uart_puts("machine ");
     bcm_uart_puthex(machine);

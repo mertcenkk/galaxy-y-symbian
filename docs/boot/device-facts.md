@@ -87,3 +87,20 @@ first run hung in the unbounded THRE wait; v2 times out instead.
 Scratch RAM after a soft reset: `+0x8000..+0xFFFF` is zeroed by the
 bootloader, `+0x1000..+0x6FFF` is preserved, and `INFORM3` (`+0x4010`)
 carries the reboot mode.
+
+## UART-A power-up (run 2, 2026-11-15)
+
+Linux's 8250 driver powers UART-A down whenever `/dev/ttyS0` is closed.
+The clock gates stay on (`CLKPWR+0x50` = 1, `SYSCFG+0x118` = 1), but:
+
+| Register | Closed | Open |
+|---|---|---|
+| SYSCFG IOCR3 `0x0888001c` | `0x08601d56` (bit 11 set) | `0x08601556` |
+| UART-A UCR `0x08820100` | `0x40` (PWR_DIS) | `0x10` (PWR_STATE = on) |
+
+`bcm_uart_power_up()` clears IOCR3 bit 11 and UCR bit 6, waits for UCR
+bit 4, then programs 115200 8N1 from the live clock: 156 MHz × N/M =
+156 × 0x3B / 0x9C = 59 MHz, divisor 32 (+0.03 %). Breadcrumb after the
+kexec run: flags 0, `uart_ucr` 0x10, `uart_div` 32, `uart_lsr_up` 0x60.
+The log is now on UART-A at 115200 baud; to see it, wire a 619 kΩ JIG and
+a USB-serial adapter to the micro-USB port.

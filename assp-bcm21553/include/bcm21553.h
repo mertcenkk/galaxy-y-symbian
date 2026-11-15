@@ -82,6 +82,9 @@ enum {
     CRUMB_LCDC_CR,
     CRUMB_LCDC_STATUS,
     CRUMB_GPT_CSR,
+    CRUMB_UART_UCR,      /* UART-A UCR after power-up (bit 4 = on) */
+    CRUMB_UART_DIV,      /* baud divisor programmed */
+    CRUMB_UART_LSR_UP,   /* LSR after power-up (0x60 = idle, alive) */
 };
 enum {
     STAGE_ENTRY = 1,
@@ -95,6 +98,7 @@ enum {
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
 #define DIAG_LCDC_TIMEOUT  (1u << 2)
+#define DIAG_UART_POWER_TIMEOUT (1u << 3)
 
 /* mach/system.h reboot modes for bcm_soft_reset(). */
 #define REBOOT_MODE_NONE      0u
@@ -112,6 +116,8 @@ void bcm_uart_puts(const char *s);
 void bcm_uart_puthex(uint32_t v);
 void bcm_uart_hello(void);
 uint32_t bcm_uart_lsr(void);
+uint32_t bcm_uart_power_up(void);   /* returns the baud divisor */
+uint32_t bcm_uart_divisor(uint32_t n, uint32_t m, uint32_t baud);
 
 void bcm_intc_enable(unsigned irq);
 
