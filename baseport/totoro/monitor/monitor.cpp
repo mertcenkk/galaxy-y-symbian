@@ -41,14 +41,8 @@ void CrashDebugger::InitUart()
 void CrashDebugger::UartOut(TUint aChar)
 {
   LogPutc(aChar);
-  for (TInt i = 0; i < 0x10000; i++)
-  {
-    if (Reg8(KHwBaseUartA + KHoUartLsr) & KUartLsrThre)
-    {
-      SetReg8(KHwBaseUartA + KHoUartThr, (TUint8)aChar);
-      break;
-    }
-  }
+  if (Reg8(KHwBaseUartA + KHoUartLsr) & KUartLsrThre)
+    SetReg8(KHwBaseUartA + KHoUartThr, (TUint8)aChar);	// one try (no cable yet)
 }
 
 TUint8 CrashDebugger::UartIn()

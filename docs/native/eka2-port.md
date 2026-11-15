@@ -72,7 +72,7 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 |---|---|
 | **E1 boot to supervisor** ✅ | bootstrap banner, `Variant installed`, `MM::Init1`, `NTimerQ::Init1`, `K::Init3`, extension loading in the ring log; tick IRQs counting |
 | E2 crash monitor + reboot ✅ | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
-| E3 file server | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
+| E3 file server ✅ | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
 | E4 screen | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
 | E5 SD as a drive | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
 | E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
@@ -104,3 +104,27 @@ What was done:
 
 Next (E3): put a generic ESTART (and an `estart.txt` without hostfs) in the ROM, cut F32's
 udeb trace (it fills the 8 KB ring), and see the user side start.
+
+## E3 result (2026-11-15): user side starts, stops at the screen
+
+Changes: Syborg's ESTART built for totoro without hostfs (`baseport/totoro/estart`),
+`estart.txt` with **C:** on the internal RAM drive (MEDINT, formatted at cold boot);
+`kerneltrace 0x80000041` (KPROC instead of KBOOT, which switches on F32's own trace and
+flooded the ring); UART output from the bootstrap, variant and crash monitor no longer waits for THRE (the
+bootstrap's ~190k-character page-table dump alone cost ~16 s at 115200 baud); variant
+diagnostics in breadcrumb words 32-39 (`kexec_stub peek 28005080`).
+
+Run (`docs/boot/logs/e3-run2-tail.log`): EFILE → **ESTART** → **domainSrv.exe** →
+**EWSRV.EXE** all created, then `Thread EWSRV.EXE::Main Panic WServ fault 6` = 
+`EWindowsInitialisation`: EWSRV loads `EDISP.DLL`, the generic screen driver, which
+needs the display HAL and framebuffer that `LCD.DLL` provides. Syborg's LCD.DLL
+drives QEMU's framebuffer, so it is not in the totoro ROM. EWSRV is system-critical:
+KERN 4 → crash monitor → watchdog reset.
+
+Variant breadcrumb at the fault: 185 GPT1 ticks = 185 IRQs, all IRQ 11 (the tick works; it
+froze when the crash monitor masked interrupts), 0 spurious, GPT1 CSR `0x89400000`,
+IMR0 `0x800`. Whole boot to EWSRV in under a second after `Init3`.
+
+Next (E4): a totoro `LCD.DLL`: a framebuffer in RAM (240x320), the display HAL
+attributes EDISP reads, and a periodic DFC that copies the framebuffer to the panel's
+GRAM by LCDC PIO (`bcm_lcdc_*`, verified in the stub). Then EWSRV and ESHELL on the screen.

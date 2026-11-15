@@ -24,7 +24,8 @@
 #include <e32std.h>
 #include "estart.h"
 
-#define __ENABLE_HOSTFS
+// totoro: no hostfs on the phone (QEMU-only device)
+//#define __ENABLE_HOSTFS
 
 /*!
  * Customised estart class

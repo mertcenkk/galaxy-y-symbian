@@ -71,7 +71,7 @@ KHwLinBaseScratch	EQU	KHwLinBaseRegisters + 0x0A*KHwLinSeparation
 KHoUartThr		EQU	0x00		; 8250, 4-byte stride, byte access
 KHoUartLsr		EQU	0x14
 KUartLsrThre		EQU	0x20
-KUartSpinMax		EQU	0x10000
+KUartSpinMax		EQU	1		; one try: no cable yet, the log ring has everything
 
 KHoGptCsr0		EQU	0x104		; GPT block at +0x100 in its page
 KHoGptReload0		EQU	0x108

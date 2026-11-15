@@ -9,6 +9,7 @@ VAR="${1:-udeb}"
 "$REPO/tools/totoro/install-baseport.sh"
 ROMDIR="$Q/build/epocroot/epoc32/rom/totoro"
 mkdir -p "$ROMDIR"
+cp "$REPO/baseport/totoro/estart.txt" "$ROMDIR/estart.txt"
 python3 -I "$REPO/tools/totoro/mkoby.py" \
   "$Q/build/epocroot/epoc32/rom/syborg/syborg_tshell_ARMV5_${VAR}_rom.oby" \
   "$ROMDIR/totoro_e1_ARMV5_${VAR}.oby" "$VAR"

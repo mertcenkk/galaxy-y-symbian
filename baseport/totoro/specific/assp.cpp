@@ -54,6 +54,7 @@ void Syborg::Idle()
 {
 	// Use the basic Wait For Interrupt call to idle
 	TInt irq = NKern::DisableAllInterrupts();
+	VarCrumbInc(EVarCrumbIdle);
 #ifdef __EMI_SUPPORT__
 	EMI::EnterIdle();
 #endif
@@ -215,6 +216,8 @@ EXPORT_C void Syborg::Init3()
 	}
 	TSyborg::EnableTimer(tick, TSyborg::EEnable);
 	SyborgInterrupt::KickWatchdog();
+	VarCrumb(EVarCrumbTickCsr, Reg32(tick + 0x04));
+	VarCrumb(EVarCrumbImr0, Reg32(KHwBaseIntc + KHoIntcImr));
 	Kern::Printf("totoro: GPT1 tick on, %d us", KMsTickPeriod);
 	SyborgInterrupt::Init3();
 
@@ -268,14 +271,10 @@ EXPORT_C void Syborg::DebugOutput(TUint aLetter)
 	}
     if(iDebugPortBase != (TUint32)KNullDebugPort)   // supress debug output
     {
-		for (TInt i = 0; i < 0x10000; i++)
-		{
-			if (Reg8(iDebugPortBase + KHoUartLsr) & KUartLsrThre)
-			{
-				SetReg8(iDebugPortBase + KHoUartThr, (TUint8)aLetter);
-				break;
-			}
-		}
+		// one try, no waiting: without a serial cable the UART only costs boot
+		// time (115200 baud); the log ring above keeps every character
+		if (Reg8(iDebugPortBase + KHoUartLsr) & KUartLsrThre)
+			SetReg8(iDebugPortBase + KHoUartThr, (TUint8)aLetter);
     }
 }
 

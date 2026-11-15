@@ -42,6 +42,7 @@ PRJ_MMPFILES
 ../../../../os/kernelhwsrv/kernel/eka/euser/variant_euser
 kasyborg						// Variant library (BCM21553 underneath)
 monitor/monap					// Crash debugger output -> log ring + UART-A
+estart/estart					// ESTART without hostfs (E3)
 
 PRJ_EXTENSIONS
 start		extension		base/config

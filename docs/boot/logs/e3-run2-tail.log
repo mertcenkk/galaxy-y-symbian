@@ -1,0 +1,60 @@
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 2 a1=803000 a2=1000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 2 a1=804000 a2=1000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 2 a1=805000 a2=8000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 3 a1=805000 a2=8000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 2 a1=805000 a2=8000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust efile.exe::Main::$HEAP type 3 a1=805000 a2=8000
+Exec::ChunkAdjust returns 0
+SYBPROP: estart.exe::Main sets 101f75b6/1020e34a = 0
+SYBPROP: estart.exe::Main sets 101f75b6/1020e34e = 65535
+AddThread efile.exe::InitCompleteThread to efile.exe
+DProcess::NextGeneration domainSrv.exe 0x1020e406
+DProcess generation 1
+Lock mutex created, 0
+>DMemModelProcess::DoCreate domainSrv.exe
+OS ASID=3, LPD=8219a000, GPD=00000000, ASID info=c802cb40
+<DMemModelProcess::DoCreate 0
+Process attributes 00000000
+DMemModelProcess::CreateDataBssStackArea domainSrv.exe
+DataBssSize=1000, chunk max size 201000
+DMemModelProcess::AddChunk domainSrv.exe::$DAT to domainSrv.exe
+AddThread domainSrv.exe::Main to domainSrv.exe
+DProcess::Create returns 0
+DProcess::Loaded
+DMemModelProcess::AddChunk domainSrv.exe::Main::$HEAP to domainSrv.exe
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust domainSrv.exe::Main::$HEAP type 2 a1=100000 a2=1000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c802caa8 to c802cb40 (Access count incremented to 2)
+DMemModelProcess domainSrv.exe RemoveChunk domainSrv.exe::Main::$HEAP
+Chunk access count 2
+DProcess::NextGeneration EWSRV.EXE 0x100000bf
+DProcess generation 1
+Lock mutex created, 0
+>DMemModelProcess::DoCreate EWSRV.EXE
+OS ASID=4, LPD=821a2000, GPD=00000000, ASID info=c802df88
+<DMemModelProcess::DoCreate 0
+Process attributes 00000000
+DMemModelProcess::CreateDataBssStackArea EWSRV.EXE
+DataBssSize=1000, chunk max size 201000
+DMemModelProcess::AddChunk EWSRV.EXE::$DAT to EWSRV.EXE
+AddThread EWSRV.EXE::Main to EWSRV.EXE
+DProcess::Create returns 0
+DProcess::Loaded
+DMemModelProcess::AddChunk EWSRV.EXE::Main::$HEAP to EWSRV.EXE
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust EWSRV.EXE::Main::$HEAP type 2 a1=100000 a2=1000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c802e9b0 to c802df88 (Access count incremented to 2)
+DMemModelProcess EWSRV.EXE RemoveChunk EWSRV.EXE::Main::$HEAP
+Chunk access count 2
+Process EWSRV.EXE SetPriority(4)
+Thread EWSRV.EXE::Main Panic WServ fault 6
+FAULT: KERN 0x00000004 (4)                    
+Password: 
+--- end ---

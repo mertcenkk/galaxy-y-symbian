@@ -9,7 +9,8 @@ import re
 import sys
 
 KEEP = {"ekern.exe", "btracex.ldd", "kasyborg.dll", "exmoncommon.dll",
-        "exmondebug.dll", "medint.pdd", "euser.dll", "hal.dll"}
+        "exmondebug.dll", "medint.pdd", "euser.dll", "hal.dll",
+        "e32strt.exe"}
 DROP_FILES = {"svphostfsy.fsy", "svphostfs.exe", "snapapp.exe",
               "webcamera_app.exe"}
 
@@ -22,7 +23,13 @@ def convert(lines, var):
             out.append(f"romname=totoro_e1_ARMV5_{var}.img\n")
             continue
         if low.startswith("kerneltrace"):
-            out.append("kerneltrace 0x80000003\n")      # KPANIC | KBOOT | KHARDWARE
+            # KPANIC | KPROC | KHARDWARE. Not KBOOT: with KBOOT (or KDLL) set,
+            # the udeb file server turns on its own tracing (sf_main.cpp) and
+            # floods the 8 KB log ring.
+            out.append("kerneltrace 0x80000041\n")
+            continue
+        if low.startswith("data=") and "estart.txt" in low:
+            out.append(line.replace("/epoc32/rom/syborg/estart.txt", "/epoc32/rom/totoro/estart.txt"))
             continue
         if low.startswith("bootbinary="):
             out.append(line.replace("_syborg_bootloader", "_totoro_bootloader"))

@@ -40,6 +40,9 @@ void SyborgInterrupt::Init1()
 		Handlers[i].iIsr = Spurious;
 	}
 	DisableAndClearAll();
+	for (TInt i = EVarCrumbMagic + 1; i <= EVarCrumbImr0; i++)
+		VarCrumb(i, 0);
+	VarCrumb(EVarCrumbMagic, 0x56415231);
 	Arm::SetIrqHandler((TLinAddr)SyborgInterrupt::IrqDispatch);
 	Arm::SetFiqHandler((TLinAddr)SyborgInterrupt::FiqDispatch);
 }
@@ -50,6 +53,8 @@ void SyborgInterrupt::Init1()
 // source, then the INTC line is cleared through ICR.
 void SyborgInterrupt::IrqDispatch()
 {
+	VarCrumbInc(EVarCrumbIrqs);
+	VarCrumb(EVarCrumbLastImsr0, Reg32(KHwBaseIntc + KHoIntcImsr));
 	for (TInt b = 0; b < 3; b++)
 	{
 		TUint32 st = Reg32(KHwBaseIntc + KIntcBank[b] + KHoIntcImsr);
@@ -72,7 +77,8 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 	TUint32 gpt = KHwBaseGpt;
 	SetReg32(gpt + KHoGptCsr(KGptTickChannel),
 			 Reg32(gpt + KHoGptCsr(KGptTickChannel)) | KGptCsrIntFlag);
-	if ((++TickCount & 1023) == 0)
+	VarCrumb(EVarCrumbTicks, ++TickCount);
+	if ((TickCount & 1023) == 0)
 		KickWatchdog();
 	((NTimerQ*)aPtr)->Tick();
 }
@@ -91,6 +97,7 @@ void SyborgInterrupt::KickWatchdog()
 		return;
 	}
 	SetReg32(KHwBaseWdt2, KWdtCrEn | KWdtCrSrstEn | KWdtTimeoutS);	// 1 Hz clock; any write reloads
+	VarCrumbInc(EVarCrumbKicks);
 }
 
 void SyborgInterrupt::Init3()

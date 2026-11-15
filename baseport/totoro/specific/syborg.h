@@ -182,4 +182,28 @@ static inline void SetReg8(TUint32 aAddr, TUint8 aVal)
   *(volatile TUint8*)aAddr = aVal;
 }
 
+// totoro: variant diagnostics in the scratch-RAM breadcrumb (assp-bcm21553
+// CRUMB_* layout, words 32..39; read with "kexec_stub peek 28005080").
+enum TVarCrumb
+{
+	EVarCrumbMagic = 32,		// 0x56415231 "VAR1" once Init1 ran
+	EVarCrumbTicks,				// nanokernel ticks
+	EVarCrumbIrqs,				// IrqDispatch calls
+	EVarCrumbLastImsr0,			// IMSR bank 0 at the last dispatch
+	EVarCrumbIdle,				// Syborg::Idle entries
+	EVarCrumbKicks,				// watchdog kicks
+	EVarCrumbTickCsr,			// GPT1 CSR after Init3
+	EVarCrumbImr0				// INTC IMR bank 0 after Init3
+};
+const TUint KHoCrumb = 0x5000;
+static inline void VarCrumb(TInt aIdx, TUint32 aVal)
+{
+	SetReg32(KHwBaseScratch + KHoCrumb + 4*aIdx, aVal);
+}
+static inline void VarCrumbInc(TInt aIdx)
+{
+	TUint32 a = KHwBaseScratch + KHoCrumb + 4*aIdx;
+	SetReg32(a, Reg32(a) + 1);
+}
+
 #endif  // __SYBORG_H__

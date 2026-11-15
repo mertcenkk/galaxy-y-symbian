@@ -1,7 +1,9 @@
 #
-# QEMU SYBORG ESTART.TXT
+# totoro ESTART.TXT (E3)
+#
+# No NVMemory or hostfs on the phone. C: is the internal RAM drive (MEDINT,
+# local drive 0), formatted at every cold boot. A persistent C: on the SD
+# card comes with E5.
 #
 
-D:  0  ELOCAL  FAT   0       FS_FORMAT_COLD,FS_SYNC_DRIVE       # IRAM
-C:  1  ELOCAL  FAT   0       FS_FORMAT_CORRUPT,FS_NOT_RUGGED    # NVMEM
-
+C:  0  ELOCAL  FAT   0       FS_FORMAT_COLD,FS_SYNC_DRIVE       # IRAM
