@@ -6,9 +6,13 @@
  * capacity, MBR, FAT32 and root directory all matched Linux), moved to the
  * kernel's linear I/O slots. Standard SDHCI 2.0 core (Arasan, v0x8101).
  *
- * Read-only by construction: the media reports KMediaAttWriteProtected, and
- * the driver rejects write/format requests. It only ever sends CMD0/2/3/7/8/
- * 9/17/55 and ACMD6/41 to the card. The card holds the user's data.
+ * Read-only unless the card is on the write allowlist: KWritableCids holds
+ * the factory-unique CIDs (as Linux shows them in
+ * /sys/block/mmcblk0/device/cid) of cards the user has dedicated to Symbian.
+ * Any other card, including the user's data card, gets
+ * KMediaAttWriteProtected and every write is refused before a command is sent.
+ * CMD24 (single-block write) is used only for allowlisted cards; format is never
+ * supported (cards come formatted from the PC).
  *
  * Reports the first MBR partition, so F32 mounts it as a FAT drive.
  */
@@ -38,7 +42,15 @@ enum
 	ESdhcIntSignal = 0x38, ESdhcCapabilities = 0x40
 	};
 const TUint32 KStateCmdInhibit = 1u << 0, KStateDatInhibit = 1u << 1, KStateCardInserted = 1u << 16;
-const TUint32 KIntCmdComplete = 1u << 0, KIntXferComplete = 1u << 1, KIntBufReadReady = 1u << 5;
+const TUint32 KStateDat0 = 1u << 20;		// DAT0 line level: low while the card is programming
+const TUint32 KIntCmdComplete = 1u << 0, KIntXferComplete = 1u << 1, KIntBufWriteReady = 1u << 4, KIntBufReadReady = 1u << 5;
+
+// Write allowlist: CIDs exactly as Linux prints /sys/block/mmcblk0/device/cid
+// (128-bit hex, CRC byte included). Empty = every card is read-only.
+static const char* const KWritableCids[] =
+	{
+	0	// terminator; add dedicated cards above this line
+	};
 const TUint32 KIntError = 1u << 15, KIntErrMask = 0xFFFF0000u;
 const TUint8 KResetCmd = 1 << 1, KResetDat = 1 << 2;
 const TUint16 KClkIntEn = 1 << 0, KClkIntStable = 1 << 1, KClkSdEn = 1 << 2;
@@ -60,6 +72,8 @@ class TSdCard
 public:
 	TInt Init();
 	TInt ReadBlock(TUint32 aLba, TUint32* aBuf);
+	TInt WriteBlock(TUint32 aLba, const TUint32* aBuf);
+	TBool CidAllowed() const;
 private:
 	TInt Fail(TInt aStep, TUint32 aStatus);
 	TInt WaitInt(TUint32 aMask, TInt aStep);
@@ -71,6 +85,7 @@ public:
 	TUint32 iHighCapacity;
 	TUint16 iRca;
 	TUint32 iErr;
+	TUint32 iCid[4];		// SDHCI R2 layout: CID >> 8 (CRC dropped)
 	};
 
 TInt TSdCard::Fail(TInt aStep, TUint32 aStatus)
@@ -179,6 +194,8 @@ TInt TSdCard::Init()
 	if (!(ocr & 0x80000000u)) return Fail(0x14, 0);
 	iHighCapacity = (ocr >> 30) & 1;
 	if ((r = Cmd(2, 0, KR2, 0x15)) != KErrNone) return r;
+	for (TInt i = 0; i < 4; i++)
+		iCid[i] = Sd32(ESdhcResp0 + 4 * i);
 	if ((r = Cmd(3, 0, KR6, 0x16)) != KErrNone) return r;
 	iRca = (TUint16)(Sd32(ESdhcResp0) >> 16);
 	if ((r = Cmd(9, (TUint32)iRca << 16, KR2, 0x17)) != KErrNone) return r;
@@ -213,6 +230,54 @@ TInt TSdCard::ReadBlock(TUint32 aLba, TUint32* aBuf)
 	return WaitInt(KIntXferComplete, 0x22);
 	}
 
+TInt TSdCard::WriteBlock(TUint32 aLba, const TUint32* aBuf)
+	{
+	SetSd16(ESdhcBlockSize, 512);
+	SetSd16(ESdhcBlockCount, 1);
+	SetSd16(ESdhcTransferMode, (1 << 1));			// write, block count enable, no DMA
+	TInt r = Cmd(24, iHighCapacity ? aLba : aLba * 512, KR1 | KCmdData, 0x30);
+	if (r) return r;
+	if ((r = WaitInt(KIntBufWriteReady, 0x31)) != KErrNone) return r;
+	for (TInt i = 0; i < 128; i++)
+		SetSd32(ESdhcBuffer, aBuf[i]);
+	if ((r = WaitInt(KIntXferComplete, 0x32)) != KErrNone) return r;
+	for (TInt i = 0; i < KSdSpinMax; i++)			// programming: DAT0 low = busy
+		if (Sd32(ESdhcPresentState) & KStateDat0)
+			return KErrNone;
+	return Fail(0x33, 0);
+	}
+
+static TInt HexNibble(char c)
+	{
+	if (c >= '0' && c <= '9') return c - '0';
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+	return -1;
+	}
+
+// The Linux CID string is 32 hex digits, most significant first, CRC byte last.
+// SDHCI R2 keeps bits 127..8: resp[3] = digits 0..7 >> 8 ... i.e. drop the
+// last two digits and right-align the remaining 30 in four words.
+TBool TSdCard::CidAllowed() const
+	{
+	for (TInt n = 0; KWritableCids[n]; n++)
+		{
+		const char* h = KWritableCids[n];
+		TUint32 w[4] = { 0, 0, 0, 0 };
+		TBool ok = ETrue;
+		for (TInt i = 0; i < 30 && ok; i++)		// digits 0..29 = CID bits 127..8
+			{
+			TInt v = HexNibble(h[i]);
+			if (v < 0) { ok = EFalse; break; }
+			TInt bit = (29 - i) * 4;			// position in the 120-bit value
+			w[bit >> 5] |= (TUint32)v << (bit & 31);
+			}
+		if (ok && w[0] == iCid[0] && w[1] == iCid[1] && w[2] == iCid[2] && w[3] == iCid[3])
+			return ETrue;
+		}
+	return EFalse;
+	}
+
 // ---- media driver -------------------------------------------------------
 class DPhysicalDeviceMediaSd : public DPhysicalDevice
 	{
@@ -238,11 +303,14 @@ public:
 private:
 	TInt Caps(TLocDrvRequest& m);
 	TInt Read(TLocDrvRequest& m);
+	TInt Write(TLocDrvRequest& m);
 public:
 	TSdCard iCard;
 	TUint32 iPartLba, iPartSectors, iPartType;
 	TUint32 iSector[128];
 	TUint32 iReads;
+	TBool iWritable;
+	TUint32 iWrites;
 	};
 
 DPhysicalDeviceMediaSd::DPhysicalDeviceMediaSd()
@@ -307,8 +375,11 @@ TInt DMediaDriverSd::DoCreate()
 				break;
 				}
 			}
-	Kern::Printf("totoro SD: %d sectors (%s), partition type %02x at LBA %d, %d sectors; READ-ONLY",
-		iCard.iSectors, iCard.iHighCapacity ? "SDHC" : "SDSC", iPartType, iPartLba, iPartSectors);
+	iWritable = iCard.CidAllowed();
+	Kern::Printf("totoro SD: CID %08x%08x%08x%08x", iCard.iCid[3], iCard.iCid[2], iCard.iCid[1], iCard.iCid[0]);
+	Kern::Printf("totoro SD: %d sectors (%s), partition type %02x at LBA %d, %d sectors; %s",
+		iCard.iSectors, iCard.iHighCapacity ? "SDHC" : "SDSC", iPartType, iPartLba, iPartSectors,
+		iWritable ? "WRITABLE (allowlisted card)" : "READ-ONLY");
 	return iPartType ? KErrNone : KErrNotReady;
 	}
 
@@ -328,7 +399,7 @@ TInt DMediaDriverSd::Caps(TLocDrvRequest& m)
 	caps.iType = EMediaHardDisk;
 	caps.iConnectionBusType = EConnectionBusInternal;
 	caps.iDriveAtt = KDriveAttLocal | KDriveAttRemovable;
-	caps.iMediaAtt = KMediaAttWriteProtected;		// read-only: the card holds user data
+	caps.iMediaAtt = iWritable ? 0 : KMediaAttWriteProtected;	// only allowlisted cards are writable
 	caps.iFileSystemId = KDriveFileSysFAT;
 	caps.iPartitionType = (TUint16)iPartType;
 	caps.iSize = m.Drive()->iPartitionLen;
@@ -373,6 +444,41 @@ TInt DMediaDriverSd::Read(TLocDrvRequest& m)
 	return KErrCompletion;
 	}
 
+TInt DMediaDriverSd::Write(TLocDrvRequest& m)
+	{
+	if (!iWritable)
+		return KErrAccessDenied;
+	Int64 pos = m.Pos();
+	Int64 len = m.Length();
+	if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
+		return KErrArgument;
+	TInt done = 0;
+	while (len > 0)
+		{
+		TUint32 lba = (TUint32)(pos >> 9);
+		TInt off = (TInt)(pos & 511);
+		TInt n = 512 - off;
+		if (n > len) n = (TInt)len;
+		TInt r;
+		if (n != 512 && (r = iCard.ReadBlock(lba, iSector)) != KErrNone)	// read-modify-write
+			return KErrCorrupt;
+		TPtr8 des((TUint8*)iSector + off, n, n);
+		r = m.ReadRemote(&des, done);
+		if (r != KErrNone)
+			return r;
+		if ((r = iCard.WriteBlock(lba, iSector)) != KErrNone)
+			{
+			Kern::Printf("totoro SD: write LBA %d failed %08x", lba, iCard.iErr);
+			return KErrCorrupt;
+			}
+		done += n;
+		pos += n;
+		len -= n;
+		VarCrumb(50, ++iWrites);	// breadcrumb word 50: SD block writes
+		}
+	return KErrCompletion;
+	}
+
 TInt DMediaDriverSd::Request(TLocDrvRequest& m)
 	{
 	switch (m.Id())
@@ -382,10 +488,11 @@ TInt DMediaDriverSd::Request(TLocDrvRequest& m)
 		case DLocalDrive::ERead:
 			return Read(m);
 		case DLocalDrive::EWrite:
+			return Write(m);
 		case DLocalDrive::EFormat:
 		case DLocalDrive::EEnlarge:
 		case DLocalDrive::EReduce:
-			return KErrAccessDenied;			// read-only bring-up
+			return KErrAccessDenied;			// never: cards come formatted
 		default:
 			return KErrNotSupported;
 		}
