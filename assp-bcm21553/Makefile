@@ -23,7 +23,7 @@ LDFLAGS = -mcpu=arm1136j-s -marm -nostdlib -T src/link.ld \
           -Wl,--no-warn-rwx-segments
 LDLIBS  = -lgcc
 
-OBJS    = startup.o bcm21553.o boot_stub.o totoro.o
+OBJS    = startup.o vectors.o bcm21553.o mmu.o boot_stub.o totoro.o
 
 all: boot_stub.elf boot_stub.bin
 

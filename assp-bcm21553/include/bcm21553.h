@@ -67,8 +67,15 @@
  * across resets (checked on device), so +0x5000 is used.
  */
 #define BCM_CRUMB_ADDR   0x28005000u
-#define BCM_CRUMB_WORDS  16u
-#define BCM_CRUMB_MAGIC  0xE4A20002u
+#define BCM_CRUMB_WORDS  32u
+#define BCM_CRUMB_MAGIC  0xE4A20003u
+
+/*
+ * High vectors: VA 0xFFF00000 is mapped to this DRAM section, so the
+ * vector page VA 0xFFFF0000 is PA 0x817F0000 (inside Linux's mem=362M,
+ * well clear of the stub at 0x81608000).
+ */
+#define BCM_VECTOR_SECTION_PA  0x81700000u
 enum {
     CRUMB_MAGIC = 0,     /* BCM_CRUMB_MAGIC once the stub ran */
     CRUMB_STAGE,         /* last stage reached (STAGE_*) */
@@ -85,6 +92,18 @@ enum {
     CRUMB_UART_UCR,      /* UART-A UCR after power-up (bit 4 = on) */
     CRUMB_UART_DIV,      /* baud divisor programmed */
     CRUMB_UART_LSR_UP,   /* LSR after power-up (0x60 = idle, alive) */
+    CRUMB_SCTLR_MMU,     /* 16: SCTLR after enabling the MMU */
+    CRUMB_IRQ_TICKS,     /* GPT ticks counted by the IRQ handler */
+    CRUMB_IRQ_COUNT,     /* IRQ exceptions taken */
+    CRUMB_IRQ_SPURIOUS,  /* non-GPT sources seen (and masked) */
+    CRUMB_LAST_SPURIOUS_IRQ,
+    CRUMB_SVC_NUMBER,    /* immediate seen by the SVC handler (0x42) */
+    CRUMB_SVC_RESULT,    /* value returned through the SVC */
+    CRUMB_FAULT_TYPE,    /* 0xFA00000t if a fatal exception happened */
+    CRUMB_FAULT_LR,
+    CRUMB_FAULT_SPSR,
+    CRUMB_FAULT_FSR,
+    CRUMB_FAULT_FAR,
 };
 enum {
     STAGE_ENTRY = 1,
@@ -93,12 +112,18 @@ enum {
     STAGE_INTC,
     STAGE_GPT,
     STAGE_LCDC,
-    STAGE_HOLD_DONE,
+    STAGE_MMU,           /* 7: MMU on, still running */
+    STAGE_VECTORS,       /* 8: high vectors + mode stacks installed */
+    STAGE_SVC,           /* 9: SVC round trip OK */
+    STAGE_IRQ_TICK,      /* 10: 1024 GPT ticks counted by IRQ */
+    STAGE_HOLD_DONE,     /* 11: about to soft-reset */
 };
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
 #define DIAG_LCDC_TIMEOUT  (1u << 2)
 #define DIAG_UART_POWER_TIMEOUT (1u << 3)
+#define DIAG_IRQ_TICK_TIMEOUT   (1u << 4)
+#define DIAG_SVC_MISMATCH       (1u << 5)
 
 /* mach/system.h reboot modes for bcm_soft_reset(). */
 #define REBOOT_MODE_NONE      0u
@@ -130,6 +155,22 @@ uint32_t bcm_lcdc_cr(void);
 uint32_t bcm_lcdc_status(void);
 
 void bcm_soft_reset(uint32_t reboot_mode) __attribute__((noreturn));
+
+/* mmu.c / vectors.S */
+extern volatile uint32_t bcm_irq_ticks;
+extern volatile uint32_t bcm_irq_count;
+extern volatile uint32_t bcm_irq_spurious;
+uint32_t bcm_mmu_section_desc(uint32_t index);
+uint32_t bcm_mmu_enable(void);           /* returns SCTLR after enable */
+void bcm_vectors_install(void);
+void bcm_intc_mask_all(void);
+void bcm_irq_enable(void);
+void bcm_irq_disable(void);
+uint32_t bcm_svc_call(uint32_t a, uint32_t b);
+uint32_t bcm_svc_handler(uint32_t number, uint32_t a, uint32_t b);
+void bcm_irq_dispatch(void);
+void bcm_fatal_exception(uint32_t type, uint32_t lr, uint32_t spsr)
+    __attribute__((noreturn));
 
 /* Board-variant hook (weak; the totoro variant overrides it). */
 void totoro_init(void);
