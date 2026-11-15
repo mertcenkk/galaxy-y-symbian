@@ -1,0 +1,60 @@
+DMemModelProcess::AddChunk EWSRV.EXE::$DAT to EWSRV.EXE
+AddThread EWSRV.EXE::Main to EWSRV.EXE
+DProcess::Create returns 0
+DProcess::Loaded
+DMemModelProcess::AddChunk EWSRV.EXE::Main::$HEAP to EWSRV.EXE
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust EWSRV.EXE::Main::$HEAP type 2 a1=100000 a2=1000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c802eba0 to c802e178 (Access count incremented to 2)
+DMemModelProcess EWSRV.EXE RemoveChunk EWSRV.EXE::Main::$HEAP
+Chunk access count 2
+Process EWSRV.EXE SetPriority(4)
+DProcess::NextGeneration eshell.exe 0x101f7ae7
+DProcess generation 1
+Lock mutex created, 0
+>DMemModelProcess::DoCreate eshell.exe
+OS ASID=5, LPD=8243e000, GPD=00000000, ASID info=c802f410
+<DMemModelProcess::DoCreate 0
+Process attributes 00000000
+DMemModelProcess::CreateDataBssStackArea eshell.exe
+DataBssSize=5000, chunk max size 205000
+DMemModelProcess::AddChunk eshell.exe::$DAT to eshell.exe
+AddThread eshell.exe::Main to eshell.exe
+DProcess::Create returns 0
+DProcess::Loaded
+AddThread EWSRV.EXE::NotifierServer to EWSRV.EXE
+DMemModelProcess::AddChunk EWSRV.EXE::NotifierServer::$HEAP to EWSRV.EXE
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust EWSRV.EXE::NotifierServer::$HEAP type 2 a1=100000 a2=2000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c8030440 to c802e178 (Access count incremented to 2)
+DMemModelProcess EWSRV.EXE RemoveChunk EWSRV.EXE::NotifierServer::$HEAP
+Chunk access count 2
+DMemModelProcess estart.exe RemoveChunk estart.exe::Main::$HEAP
+Chunk access count 1
+Completing process logons for estart.exe
+Process estart.exe Release()
+Deleting handles
+Closing DLL$LOCK mutex
+Closing owning process
+Closing DataBssStack chunk
+DMemModelProcess estart.exe RemoveChunk estart.exe::$DAT
+Chunk access count 1
+Calling FinalRelease()
+Closing $LOCK mutex
+Closing process
+DMemModelProcess::AddChunk eshell.exe::Main::$HEAP to eshell.exe
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust eshell.exe::Main::$HEAP type 2 a1=100000 a2=1000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c802a788 to c802f410 (Access count incremented to 2)
+DMemModelProcess eshell.exe RemoveChunk eshell.exe::Main::$HEAP
+Chunk access count 2
+Exec::ChunkAdjust EWSRV.EXE::Main::$HEAP type 2 a1=101000 a2=1000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust eshell.exe::Main::$HEAP type 2 a1=101000 a2=1000
+Exec::ChunkAdjust returns 0
+totoro E1: 61440 ticks, stopping watchdog kicks -> reset
+
+--- end ---

@@ -29,8 +29,13 @@
 
 _LIT(KLitLcd,"SYBORG_FB");
 
-const TInt	KConfigLcdWidthInTwips     = 9638;
-const TInt	KConfigLcdHeightInTwips    = 7370;
+// totoro: 3.0" 240x320 TFT, about 45.7 x 61.0 mm (1 mm = 56.7 twips)
+const TInt	KConfigLcdWidthInTwips     = 2592;
+const TInt	KConfigLcdHeightInTwips    = 3456;
+const TInt	KTotoroLcdWidth            = 240;
+const TInt	KTotoroLcdHeight           = 320;
+// Frame push period in nanokernel ticks (977 us): about 10 frames/s
+const TInt	KTotoroRefreshTicks        = 102;
 
 const TBool KConfigIsMono              = 0;
 const TBool KConfigIsPalettized        = 0;
@@ -85,6 +90,14 @@ public:
   void WsSwitchOffScreen();
   void HandleMsg(TMessageBase* aMsg);
   void SwitchDisplay(TBool aSecure);
+  // totoro: the panel keeps its own GRAM, so frames are pushed by LCDC PIO
+  static void RefreshDfcFn(TAny* aPtr);
+  void PushFrame();
+  NTimer iRefreshTimer;
+  TDfc iRefreshDfc;
+  TBool iRefreshOn;
+  TLinAddr iActiveLin;
+  TUint32 iFrames;
 
 private:
   TInt GetCurrentDisplayModeInfo(TVideoInfoV01& aInfo, TBool aSecure);

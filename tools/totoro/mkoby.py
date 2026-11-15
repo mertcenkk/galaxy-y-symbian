@@ -10,7 +10,9 @@ import sys
 
 KEEP = {"ekern.exe", "btracex.ldd", "kasyborg.dll", "exmoncommon.dll",
         "exmondebug.dll", "medint.pdd", "euser.dll", "hal.dll",
-        "e32strt.exe"}
+        "e32strt.exe", "lcd.dll"}
+# Syborg variant binaries that touch no hardware: kept as they are (not rebuilt)
+KEEP_SYBORG = {"ekdata.dll"}
 DROP_FILES = {"svphostfsy.fsy", "svphostfs.exe", "snapapp.exe",
               "webcamera_app.exe"}
 
@@ -38,6 +40,8 @@ def convert(lines, var):
         if m:
             if m.group(1).lower() in KEEP:
                 out.append(line.replace("_syborg_", "_totoro_"))
+            elif m.group(1).lower() in KEEP_SYBORG:
+                out.append(line)
             else:
                 dropped.append(line.strip())
             continue

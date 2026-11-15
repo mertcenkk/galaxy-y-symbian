@@ -193,7 +193,8 @@ enum TVarCrumb
 	EVarCrumbIdle,				// Syborg::Idle entries
 	EVarCrumbKicks,				// watchdog kicks
 	EVarCrumbTickCsr,			// GPT1 CSR after Init3
-	EVarCrumbImr0				// INTC IMR bank 0 after Init3
+	EVarCrumbImr0,				// INTC IMR bank 0 after Init3
+	EVarCrumbFrames				// 40: frames pushed to the panel (LCD.DLL)
 };
 const TUint KHoCrumb = 0x5000;
 static inline void VarCrumb(TInt aIdx, TUint32 aVal)

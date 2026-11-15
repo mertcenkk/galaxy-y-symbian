@@ -154,41 +154,117 @@ void DLcdPowerHandler::PowerUp()
   iPowerUpDfc.Enque();
 }
 
+// ---------------------------------------------------------------------------
+// totoro: BCM21553 LCDC is a DBI command/data FIFO into the panel's own GRAM
+// (drivers/video/broadcom/dss/bcm215xx/reg_lcdc.h). The bootloader (or Linux,
+// under kexec) has initialised the panel; we only push pixels, as the stub's
+// verified bcm_lcdc_test_bars() does. ILI9341/S6D04H0 DCS commands.
+// ---------------------------------------------------------------------------
+const TUint KHoLcdcCmdr		= 0x00;
+const TUint KHoLcdcDatr		= 0x04;
+const TUint KHoLcdcCr		= 0x18;
+const TUint KHoLcdcStatus	= 0x1C;
+const TUint32 KLcdcCrUnpacked888	= 1u << 7;
+const TUint32 KLcdcStatusFifoEmpty	= 1u << 31;
+const TUint32 KLcdcStatusFifoFull	= 1u << 30;
+const TUint KHoSysCfgLcdcAhbClk	= 0x12C;		// CSL_LCDC_ENA_AHB_CLK
+const TInt KLcdcSpinMax		= 200000;
+
+static TBool LcdcWaitNotFull(TUint32 aBase)
+	{
+	for (TInt i = 0; i < KLcdcSpinMax; i++)
+		if (!(Reg32(aBase + KHoLcdcStatus) & KLcdcStatusFifoFull))
+			return ETrue;
+	return EFalse;
+	}
+
+static TBool LcdcCmd(TUint32 aBase, TUint32 aCmd)
+	{
+	if (!LcdcWaitNotFull(aBase))
+		return EFalse;
+	SetReg32(aBase + KHoLcdcCmdr, aCmd);
+	return ETrue;
+	}
+
+static TBool LcdcData(TUint32 aBase, TUint32 aData)
+	{
+	if (!LcdcWaitNotFull(aBase))
+		return EFalse;
+	SetReg32(aBase + KHoLcdcDatr, aData);
+	return ETrue;
+	}
+
+void DLcdPowerHandler::PushFrame()
+	{
+	const TUint32 base = iPortAddr;
+	const TUint32* p = (const TUint32*)iActiveLin;
+	const TInt w = KTotoroLcdWidth, h = KTotoroLcdHeight;
+	if (!p)
+		return;
+
+	SetReg32(KHwBaseSysCfg + KHoSysCfgLcdcAhbClk, 1);
+	TBool ok = LcdcCmd(base, 0x2A) &&
+		LcdcData(base, 0) && LcdcData(base, 0) &&
+		LcdcData(base, (w - 1) >> 8) && LcdcData(base, (w - 1) & 0xFF) &&
+		LcdcCmd(base, 0x2B) &&
+		LcdcData(base, 0) && LcdcData(base, 0) &&
+		LcdcData(base, (h - 1) >> 8) && LcdcData(base, (h - 1) & 0xFF) &&
+		LcdcCmd(base, 0x2C);
+	if (!ok)
+		return;
+	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) | KLcdcCrUnpacked888);
+	const TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+	for (TInt y = 0; y < h && ok; y++)
+		{
+		const TUint32* line = p + y * pitch;
+		for (TInt x = 0; x < w; x++)
+			if (!LcdcData(base, line[x]))
+				{
+				ok = EFalse;
+				break;
+				}
+		}
+	for (TInt i = 0; i < KLcdcSpinMax; i++)
+		if (Reg32(base + KHoLcdcStatus) & KLcdcStatusFifoEmpty)
+			break;
+	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) & ~KLcdcCrUnpacked888);
+	++iFrames;
+	VarCrumb(EVarCrumbFrames, iFrames);
+	}
+
+void DLcdPowerHandler::RefreshDfcFn(TAny* aPtr)
+	{
+	DLcdPowerHandler& h = *(DLcdPowerHandler*)aPtr;
+	if (!h.iRefreshOn)
+		return;
+	h.PushFrame();
+	h.iRefreshTimer.OneShot(KTotoroRefreshTicks, h.iRefreshDfc);
+	}
+
 void DLcdPowerHandler::PowerUpLcd(TBool aSecure)
 {
-#ifdef SYBORG_FB_N95
-  Kern::Printf("SYBLCD: power up secure=%d base %08x", aSecure, aSecure ? iSecurevRamPhys : ivRamPhys);
-#endif
-
-  WriteReg(iPortAddr, FB_ENABLED, 0);
-  WriteReg(iPortAddr, FB_BASE, aSecure ? iSecurevRamPhys : ivRamPhys);
-
-  WriteReg(iPortAddr, FB_BLANK, 0);
-  WriteReg(iPortAddr, FB_BPP, 32);
-  WriteReg(iPortAddr, FB_COLOR_ORDER, 0);
-  WriteReg(iPortAddr, FB_BYTE_ORDER, 0);
-  WriteReg(iPortAddr, FB_PIXEL_ORDER, 0);
-  WriteReg(iPortAddr, FB_INT_MASK, 0);
-#ifdef SYBORG_FB_N95
-  // N95: lines are always 320 pixels apart (see AllocateFrameBuffer)
-  WriteReg(iPortAddr, FB_ROW_PITCH, iVideoInfo.iOffsetBetweenLines);
-#endif
-  WriteReg(iPortAddr, FB_ENABLED, 1);
-
-  // We don't write the Height and Width of the framebuffer, this is controlled by the board model
-
+  iActiveLin = aSecure ? iSecureChunk->LinearAddress() : iChunk->LinearAddress();
+  Kern::Printf("totoro LCD: power up, fb lin %08x phys %08x", iActiveLin, aSecure ? iSecurevRamPhys : ivRamPhys);
+  if (!iRefreshOn)
+    {
+    iRefreshOn = ETrue;
+    iRefreshTimer.OneShot(1, iRefreshDfc);
+    }
 }
 
 void DLcdPowerHandler::PowerDownLcd()
 {
-  WriteReg(iPortAddr, FB_BLANK, 1);
+  iRefreshOn = EFalse;
+  iRefreshTimer.Cancel();
+  iRefreshDfc.Cancel();
 }
 
 DLcdPowerHandler::DLcdPowerHandler()
 	:	DPowerHandler(KLitLcd),
 		iMsgQ(rxMsg,this,NULL,1),
 		iPowerUpDfc(&power_up_dfc,this,6),
-		iPowerDownDfc(&power_down_dfc,this,7)
+		iPowerDownDfc(&power_down_dfc,this,7),
+		iRefreshDfc(&DLcdPowerHandler::RefreshDfcFn,this,1)
 {
 }
 
@@ -281,8 +357,8 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 // Allocate physical RAM for video
 	
 	//read width and height of display from board model and allocate size
-	TInt width = ReadReg(iPortAddr, FB_WIDTH);
-	TInt height = ReadReg(iPortAddr, FB_HEIGHT);
+	TInt width = KTotoroLcdWidth;		// totoro: fixed panel, no board registers
+	TInt height = KTotoroLcdHeight;
 	
 	TInt vSize = 4*width*height; //*4 as 32bits per pixel
 #ifdef SYBORG_FB_N95
@@ -523,7 +599,7 @@ TInt DLcdPowerHandler::Create()
 {
 	iDfcQ = Kern::DfcQue0();	// use low priority DFC queue for this driver 
 
-	iPortAddr = KHwBaseClcd;
+	iPortAddr = KHwBaseLcdc;
 
 	AllocateFrameBuffer();
 	TInt r = Kern::AddHalEntry(EHalGroupDisplay,DoHalFunction,this);
@@ -531,6 +607,7 @@ TInt DLcdPowerHandler::Create()
 	  return r;
 
 	iPowerUpDfc.SetDfcQ(iDfcQ);
+	iRefreshDfc.SetDfcQ(iDfcQ);
 	iPowerDownDfc.SetDfcQ(iDfcQ);
 	iMsgQ.SetDfcQ(iDfcQ);
 	iMsgQ.Receive();

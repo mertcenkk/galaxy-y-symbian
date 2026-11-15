@@ -73,7 +73,7 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 | **E1 boot to supervisor** ✅ | bootstrap banner, `Variant installed`, `MM::Init1`, `NTimerQ::Init1`, `K::Init3`, extension loading in the ring log; tick IRQs counting |
 | E2 crash monitor + reboot ✅ | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
 | E3 file server ✅ | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
-| E4 screen | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
+| E4 screen ✅ | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
 | E5 SD as a drive | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
 | E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
 | E7 cold boot | stub flashed as `boot`, ROM loaded from SD, PMU + pinmux init without Linux |
@@ -128,3 +128,21 @@ IMR0 `0x800`. Whole boot to EWSRV in under a second after `Init3`.
 Next (E4): a totoro `LCD.DLL`: a framebuffer in RAM (240x320), the display HAL
 attributes EDISP reads, and a periodic DFC that copies the framebuffer to the panel's
 GRAM by LCDC PIO (`bcm_lcdc_*`, verified in the stub). Then EWSRV and ESHELL on the screen.
+
+## E4 result (2026-11-15): the Symbian text shell is on the Galaxy Y's screen
+
+`baseport/totoro/fb` (LCD.DLL): Syborg's framebuffer driver with the QEMU registers
+removed. Fixed 240x320 panel (2592 x 3456 twips), 32 bpp framebuffer in RAM, the
+display HAL unchanged, and a refresh DFC (`NTimer` every 102 ticks, about 100 ms) that pushes
+the framebuffer into the panel's GRAM by LCDC PIO (DCS 0x2A/0x2B/0x2C, unpacked RGB888,
+bounded FIFO waits), the path the stub's colour bars proved. `EKDATA.DLL` (keyboard
+data, no hardware) comes from the Syborg build.
+
+Run (`docs/boot/logs/e4-run1-tail.log`): ESTART → domainSrv → **EWSRV** → **ESHELL**, no
+faults. **The text shell was visible on the phone's screen** (confirmed by looking at the
+handset). Breadcrumb: 70,306 ticks = 70,306 IRQs (about 69 s), 0 spurious, 52,113 idle entries, 60 watchdog
+kicks, **510 frames** pushed (about 7 frames/s). Then the planned E1 stop: no kicks after
+61,440 ticks, watchdog reset into CWM.
+
+Open points: no input yet (keypad/touch), colour order and orientation not yet checked
+against a known pattern, PIO refresh costs CPU (DMA + TE later), RAM drive only.
