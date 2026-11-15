@@ -1,0 +1,14 @@
+rom/donor/
+rom/out/
+linux-ref/kernel/
+qembian/
+*.o
+*.elf
+*.bin
+*.img
+__pycache__/
+.pytest_cache/
+*.pyc
+.venv/
+build/
+.idea/

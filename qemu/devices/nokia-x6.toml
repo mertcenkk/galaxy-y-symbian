@@ -1,0 +1,13 @@
+id = "nokia-x6"
+name = "Nokia X6"
+products = ["RM-559", "RM-627"]
+os = "S60 5th Edition"
+kernel = "Symbian OS 9.4"
+personality = "sym94"
+personality_id = 3
+touch = "capacitive"
+display = [360, 640]
+hal_override = [240, 320]
+cpu = "ARM11"
+ram_mb = 128
+notes = "Primary donor for GT-S5360. Compose with --hal-width 240 --hal-height 320."

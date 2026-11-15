@@ -1,0 +1,43 @@
+# Native BCM21553 boot stub.
+#
+#   make              -> boot_stub.elf, boot_stub.bin
+#   make clean
+#
+# Cross-compile for ARM1136 (ARMv6). Point CROSS_COMPILE at your bare-metal
+# or Linux ARM toolchain, e.g.:
+#   make CROSS_COMPILE=arm-none-eabi-
+#   make CROSS_COMPILE=arm-linux-gnueabi-
+
+CROSS_COMPILE ?= arm-none-eabi-
+
+CC      = $(CROSS_COMPILE)gcc
+LD      = $(CROSS_COMPILE)ld
+OBJCOPY = $(CROSS_COMPILE)objcopy
+
+VPATH   = src
+
+CFLAGS  = -mcpu=arm1136j-s -marm -O2 -ffreestanding -fno-builtin \
+          -Wall -Wextra -Iinclude
+
+LDFLAGS = -nostdlib -T src/link.ld
+
+OBJS    = startup.o bcm21553.o boot_stub.o
+
+all: boot_stub.elf boot_stub.bin
+
+boot_stub.elf: $(OBJS)
+	$(LD) $(LDFLAGS) -o $@ $(OBJS)
+
+boot_stub.bin: boot_stub.elf
+	$(OBJCOPY) -O binary $< $@
+
+%.o: %.S
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+clean:
+	rm -f *.o *.elf *.bin
+
+.PHONY: all clean

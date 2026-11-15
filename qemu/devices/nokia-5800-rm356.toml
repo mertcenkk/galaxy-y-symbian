@@ -1,0 +1,14 @@
+id = "nokia-5800-rm356"
+name = "Nokia 5800 XpressMusic"
+products = ["RM-356"]
+os = "S60 5th Edition"
+kernel = "Symbian OS 9.4"
+personality = "sym94"
+personality_id = 3
+touch = "resistive"
+display = [360, 640]
+hal_override = [240, 320]
+cpu = "ARM11 434 MHz"
+ram_mb = 128
+qembian_status = "home screen and menus"
+core_sha256 = "bffaa4b9fb0e727934aa1ffb55ed48f98403f767227f4c746dc27cfe5ea834fb"
