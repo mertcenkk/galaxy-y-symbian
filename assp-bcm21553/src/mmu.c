@@ -90,6 +90,41 @@ uint32_t bcm_mmu_enable(void)
     return sctlr;
 }
 
+#define SCTLR_C   (1u << 2)
+#define SCTLR_I   (1u << 12)
+
+/*
+ * I + D caches on. Safe here because: DRAM is the only cacheable region
+ * (I/O, scratch RAM and the breadcrumb are Strongly Ordered), the page
+ * table walk is uncached (TTBR0 RGN = 0) and the table is never changed
+ * after this point, and nothing does DMA yet (LCDC is PIO).
+ */
+uint32_t bcm_caches_enable(void)
+{
+    uint32_t sctlr;
+
+    __asm__ volatile(
+        "mov  r0, #0\n"
+        "mcr  p15, 0, r0, c7, c10, 4\n"   /* drain write buffer */
+        "mcr  p15, 0, r0, c7, c7, 0\n"    /* invalidate I + D caches */
+        "mcr  p15, 0, r0, c7, c5, 6\n"    /* flush BTAC */
+        "mcr  p15, 0, r0, c8, c7, 0\n"    /* invalidate TLBs */
+        :
+        :
+        : "r0", "memory");
+    __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+    sctlr |= SCTLR_C | SCTLR_I;
+    __asm__ volatile(
+        "mcr  p15, 0, %0, c1, c0, 0\n"
+        "mov  r0, #0\n"
+        "mcr  p15, 0, r0, c7, c5, 4\n"    /* prefetch flush */
+        :
+        : "r"(sctlr)
+        : "r0", "memory");
+    __asm__ volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+    return sctlr;
+}
+
 void bcm_vectors_install(void)
 {
     volatile uint32_t *dst = (volatile uint32_t *)0xFFFF0000u;
@@ -147,6 +182,9 @@ static void gpt_ack_all(void)
             *bcm_reg(BCM21553_GPTIMER_BASE, GPT_CSR(n)) |= GPT_CSR_INT_FLAG;
             if (n == GPT_TICK_CHANNEL) {
                 bcm_irq_ticks++;
+                if ((bcm_irq_ticks & 1023u) == 0u) {
+                    bcm_wdt_kick();     /* ~1 s, well inside the timeout */
+                }
             }
         }
     }

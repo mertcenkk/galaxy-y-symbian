@@ -375,6 +375,40 @@ void bcm_lcdc_test_bars(void)
     *cr &= ~LCDC_CR_UNPACKED_888;
 }
 
+/* ---- watchdog ------------------------------------------------------ */
+
+static uint32_t wdt_cr;          /* 0 = not armed or kicking stopped */
+
+uint32_t bcm_wdt_start(uint32_t seconds)
+{
+    if (seconds == 0u) {
+        seconds = 1u;
+    }
+    if (seconds > WDT_CR_LD_MASK) {
+        seconds = WDT_CR_LD_MASK;
+    }
+    /*
+     * If it fires, boot back into recovery: the bootloader reads INFORM3
+     * after any reset that keeps scratch RAM (a battery pull clears it).
+     */
+    *(volatile uint32_t *)BCM215XX_INFORM3 = REBOOT_PREFIX | REBOOT_MODE_RECOVERY;
+    wdt_cr = WDT_CR_EN | WDT_CR_SRSTEN | WDT_CR_CLKS_1HZ | seconds;
+    *bcm_reg(BCM21553_WDT_BASE1, 0) = wdt_cr;
+    return wdt_cr;
+}
+
+void bcm_wdt_kick(void)
+{
+    if (wdt_cr) {
+        *bcm_reg(BCM21553_WDT_BASE1, 0) = wdt_cr;   /* any write reloads */
+    }
+}
+
+void bcm_wdt_stop_kicking(void)
+{
+    wdt_cr = 0u;
+}
+
 /* ---- reset --------------------------------------------------------- */
 
 void bcm_soft_reset(uint32_t reboot_mode)

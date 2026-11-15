@@ -104,6 +104,10 @@ enum {
     CRUMB_FAULT_SPSR,
     CRUMB_FAULT_FSR,
     CRUMB_FAULT_FAR,
+    CRUMB_WDT_CR,        /* 27: watchdog control as armed */
+    CRUMB_LOOPS_UNCACHED,/* 28: busy-loop iterations per 256 ticks, caches off */
+    CRUMB_LOOPS_CACHED,  /* 29: same with I+D caches on */
+    CRUMB_SCTLR_CACHE,   /* 30: SCTLR after enabling caches */
 };
 enum {
     STAGE_ENTRY = 1,
@@ -116,7 +120,9 @@ enum {
     STAGE_VECTORS,       /* 8: high vectors + mode stacks installed */
     STAGE_SVC,           /* 9: SVC round trip OK */
     STAGE_IRQ_TICK,      /* 10: 1024 GPT ticks counted by IRQ */
-    STAGE_HOLD_DONE,     /* 11: about to soft-reset */
+    STAGE_CACHES,        /* 11: I+D caches on, still running */
+    STAGE_HOLD_DONE,     /* 12: 5 s hold done on the IRQ tick */
+    STAGE_WDT_TEST,      /* 13: stopped kicking; waiting for the WDT reset */
 };
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
@@ -124,6 +130,17 @@ enum {
 #define DIAG_UART_POWER_TIMEOUT (1u << 3)
 #define DIAG_IRQ_TICK_TIMEOUT   (1u << 4)
 #define DIAG_SVC_MISMATCH       (1u << 5)
+#define DIAG_WDT_NO_RESET       (1u << 6)   /* WDT test fell back to soft reset */
+
+/*
+ * Watchdog 2 (BCM21553_WDT_BASE1), the one Linux's bcm_watchdog drives
+ * (plat-bcmap/include/plat/reg_wdt.h). One register; every write reloads.
+ */
+#define BCM21553_WDT_BASE1     0x088A0010u
+#define WDT_CR_EN              0x8000u
+#define WDT_CR_SRSTEN          0x4000u
+#define WDT_CR_CLKS_1HZ        0x0000u
+#define WDT_CR_LD_MASK         0x00FFu
 
 /* mach/system.h reboot modes for bcm_soft_reset(). */
 #define REBOOT_MODE_NONE      0u
@@ -156,7 +173,12 @@ uint32_t bcm_lcdc_status(void);
 
 void bcm_soft_reset(uint32_t reboot_mode) __attribute__((noreturn));
 
+uint32_t bcm_wdt_start(uint32_t seconds);   /* returns CR value written */
+void bcm_wdt_kick(void);
+void bcm_wdt_stop_kicking(void);            /* kicks become no-ops */
+
 /* mmu.c / vectors.S */
+uint32_t bcm_caches_enable(void);            /* returns SCTLR */
 extern volatile uint32_t bcm_irq_ticks;
 extern volatile uint32_t bcm_irq_count;
 extern volatile uint32_t bcm_irq_spurious;

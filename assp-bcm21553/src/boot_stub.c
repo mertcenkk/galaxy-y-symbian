@@ -25,7 +25,7 @@
 
 #define GPT_CHECK_POLLS  20000000u  /* bound for the 1 s tick check */
 #define HOLD_TICKS       5000u      /* ~5 s with the bars on screen */
-#define HOLD_POLLS       60000000u  /* bound if the GPT is dead */
+#define WDT_TIMEOUT_S    10u        /* watchdog period, 1 Hz clock */
 
 /* totoro_init() is supplied by the variant; weak so the ASSP links alone. */
 void __attribute__((weak)) totoro_init(void)
@@ -50,6 +50,18 @@ static void stage(uint32_t s)
 {
     bcm_crumb(CRUMB_STAGE, s);
     bcm_crumb(CRUMB_FLAGS, bcm_diag_flags);
+    bcm_wdt_kick();
+}
+
+/* Busy-loop iterations while the IRQ tick advances by n: a speed gauge. */
+static uint32_t loops_per_ticks(uint32_t n)
+{
+    uint32_t start = bcm_irq_ticks, polls = 0;
+
+    while (bcm_irq_ticks - start < n && polls < 0xF0000000u) {
+        polls++;
+    }
+    return polls;
 }
 
 void bcm_boot_main(uint32_t machine, uint32_t atags)
@@ -57,6 +69,10 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     uint32_t ticks;
 
     bcm_crumb_clear();
+    /* Safety net first: any hang from here on resets into recovery and
+     * keeps scratch RAM (and so this breadcrumb). Kicked at every stage
+     * and every 1024 IRQ ticks. */
+    bcm_crumb(CRUMB_WDT_CR, bcm_wdt_start(WDT_TIMEOUT_S));
     bcm_crumb(CRUMB_MACHINE, machine);
     bcm_crumb(CRUMB_ATAGS, atags);
     bcm_crumb(CRUMB_CPSR, read_cpsr());
@@ -144,6 +160,13 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     bcm_uart_puts(bcm_irq_ticks >= 1024u ? "irq tick ok\n" : "irq tick TIMEOUT\n");
     stage(STAGE_IRQ_TICK);
 
+    /* Caches: measure the same busy loop before and after. */
+    bcm_crumb(CRUMB_LOOPS_UNCACHED, loops_per_ticks(256u));
+    bcm_crumb(CRUMB_SCTLR_CACHE, bcm_caches_enable());
+    bcm_crumb(CRUMB_LOOPS_CACHED, loops_per_ticks(256u));
+    bcm_uart_puts("caches ok\n");
+    stage(STAGE_CACHES);
+
 #ifdef BOOTSTUB_NO_RESET
     for (ticks = 0;;) {
         if (bcm_irq_ticks - ticks >= 1024u) {
@@ -152,18 +175,25 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
         }
     }
 #else
-    {
-        uint32_t start = bcm_irq_ticks, polls = 0;
-        while (bcm_irq_ticks - start < HOLD_TICKS && polls < HOLD_POLLS) {
-            polls++;
-        }
-    }
-    bcm_irq_disable();
+    (void)loops_per_ticks(HOLD_TICKS);
     bcm_crumb(CRUMB_IRQ_TICKS, bcm_irq_ticks);
     bcm_crumb(CRUMB_IRQ_COUNT, bcm_irq_count);
     bcm_crumb(CRUMB_IRQ_SPURIOUS, bcm_irq_spurious);
     stage(STAGE_HOLD_DONE);
-    bcm_uart_puts("reset -> recovery\n");
+
+    /*
+     * Watchdog self-test: stop kicking and let it bite. The IRQ tick keeps
+     * running so we can bound the wait; if no reset comes within twice
+     * the timeout, record that and soft-reset instead.
+     */
+    stage(STAGE_WDT_TEST);
+    bcm_wdt_stop_kicking();
+    bcm_uart_puts("wdt test: waiting for reset\n");
+    (void)loops_per_ticks(2u * 1024u * WDT_TIMEOUT_S);
+    bcm_irq_disable();
+    bcm_diag_flags |= DIAG_WDT_NO_RESET;
+    bcm_crumb(CRUMB_FLAGS, bcm_diag_flags);
+    bcm_uart_puts("wdt did not fire; soft reset\n");
     bcm_soft_reset(REBOOT_MODE_RECOVERY);
 #endif
 }
