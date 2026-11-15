@@ -206,3 +206,46 @@ Run (`docs/boot/logs/e5-rw6-write.log`): free 63,846,809,600 bytes at mount; wro
 `E:\TOTORO_RW.TXT` (100,160 bytes), read back **MATCH**, FinaliseDrive r=0 (clean bit set),
 208 SD block writes. **Checked independently in Linux (CWM)**: same size, header text and all
 100,000 pattern bytes match; `fsck_msdos -n` clean apart from an advisory FSInfo next-free hint.
+
+## E6 plan: the 5800's S60 user side on the Galaxy Y
+
+qembian already boots the 5800 (RM-356, `sym94`) to the home screen in QEMU: `kernel-side.img`
+(our EKA2 + Syborg baseport + stand-ins, `scripts/build-standins.sh`) + the firmware's user side,
+combined by `tools/romcompose.py` into `hybrid.img` (~45 MB core), plus `.rofs` (~96 MB,
+ROFS1/2/3) served from a flash window by the `medrofs` stand-in.
+
+**Stand-ins (13), by hardware dependency** (`grep KHw/EInt` in `src/standins`):
+
+| Stand-in | Needs | On totoro |
+|---|---|---|
+| nokiaiscdriver(+extension), sisadriver, iscisimultiplexer (fake modem), custom, secldd, lightldd/pdd, aamdaifdriver | nothing (pure software) | unchanged, rebuilt for totoro |
+| `d_display` (S60 DisplayDriver) | Syborg fb + GL, `EIntFb` | **rewrite** on our LCDC path |
+| `exyin` (S60 touch digitiser) | Syborg pointer | **rewrite** on the F760 code (EINPUT) |
+| `medrofs` (Z: ROFS1/2/3) | flash window at `0x60000000` | point at the ROFS image in RAM |
+| `mednvmem2` (E:) | Syborg NVMemory | drop; drives from MEDSD/MEDINT |
+
+**Screen** (decision in `docs/os/candidate.md`): S60 5th is laid out for 360x640 and the panel
+is 240x320. First picture: `d_display`/LCD expose a 360x640 framebuffer and push it to the
+panel downscaled by 2/3; touch is scaled by 3/2. Native QVGA resources are a later project.
+
+**Memory (physical)**
+
+| Range | Use |
+|---|---|
+| `0x81600000`-`0x817FFFFF` | boot stub |
+| `0x81800000`-`0x857FFFFF` | core `hybrid.img` (64 MB slot) |
+| `0x85800000`-`0x8B7FFFFF` | ROFS image (96 MB slot), mapped by medrofs |
+| `0x8B800000`-`0x97FFFFFF` | EKA2 RAM, about 200 MB (the 5800 had 128 MB) |
+
+kexec has to stage about 141 MB: check CWM's free memory first. If it's short, serve ROFS from
+the SD card through MEDSD instead of RAM.
+
+**Steps**
+1. E6a: a totoro device profile for the 5800 firmware (baseport `totoro`, stand-ins as above),
+   `kernel-side.img` built from the totoro baseport, `hybrid.img` composed.
+2. E6b: loader + bootstrap for the bigger layout (4-segment kexec chain, ROM slot 64 MB,
+   RAM bank `0x8B800000`).
+3. E6c: totoro `medrofs` (RAM address), `d_display` + scaled LCD, `exyin` on F760, S60 key map
+   (Home = application key, Menu/Back = soft keys, volume).
+4. E6d: boot and read the log ring for the S60 start-up chain (starter, SysAp, AknCapServer,
+   home screen), one blocker at a time.
