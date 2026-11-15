@@ -104,6 +104,20 @@ def compose(prof):
     return img
 
 
+def write_board_config(prof):
+    """the board config for kexec_stub chain: qembian's string + the LCD screen + [totoro] board_config"""
+    disp = device.get(prof, 'board.display', {})
+    keys = [device.board_config(prof), 'lcd.width=%d' % disp.get('width', 360),
+            'lcd.height=%d' % disp.get('height', 640), device.get(prof, 'totoro.board_config', '')]
+    cfg = ';'.join(k for k in keys if k)
+    if len(cfg) >= 0x400:
+        raise SystemExit('board config %d bytes: the window holds 0x3ff' % len(cfg))
+    out = os.path.join(REPO, 'rom', 'out', 'totoro-5800-hybrid.cfg')
+    with open(out, 'w') as f:
+        f.write(cfg + '\n')
+    print('board config: %s (%d bytes)' % (os.path.relpath(out, REPO), len(cfg)))
+
+
 def sha(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:
@@ -124,6 +138,7 @@ def main():
     if not a.no_standins:
         build_standins(prof)
     img = compose(prof)
+    write_board_config(prof)
     print('hybrid: %s (%d bytes)' % (img, os.path.getsize(img)))
     rofs = img + '.rofs'
     card = os.path.join(REPO, 'rom', 'out', 'hybrid-5800.rofs')

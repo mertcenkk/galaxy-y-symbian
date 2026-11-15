@@ -21,6 +21,23 @@ SInterruptHandler SyborgInterrupt::Handlers[KNumSyborgInts];
 TUint32 SyborgInterrupt::TickCount;
 volatile TUint32 SyborgInterrupt::VirtLevel;
 volatile TUint32 SyborgInterrupt::VirtEnabled;
+volatile TUint32 SyborgInterrupt::VirtPulse;
+
+// For drivers outside the variant (LCD.DLL's vsync, EINPUT's pointer): 0 lowers a virtual
+// line, 1 raises it (level), 2 pulses it (dispatched once if enabled, like an edge).
+EXPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode)
+{
+	if (aId < KFirstVirtualInt || aId >= KNumSyborgInts)
+		return;
+	if (aMode == 2)
+	{
+		TInt irq = NKern::DisableAllInterrupts();
+		SyborgInterrupt::VirtPulse |= 1u << (aId - KFirstVirtualInt);
+		NKern::RestoreInterrupts(irq);
+	}
+	else
+		SyborgInterrupt::SetVirtual(aId, aMode != 0);
+}
 
 // A virtual interrupt's line, set by software (the modem core's set_irq). It is
 // level-triggered like the INTC lines: dispatched while high and enabled, on the
@@ -88,7 +105,8 @@ void SyborgInterrupt::IrqDispatch()
 	}
 	// virtual lines: each high and enabled one once per IRQ entry (its ISR
 	// normally disables it and a DFC re-enables it after draining)
-	TUint32 v = VirtLevel & VirtEnabled;
+	TUint32 v = (VirtLevel | VirtPulse) & VirtEnabled;
+	VirtPulse &= ~v;
 	while (v)
 	{
 		TUint bit = 31 - __builtin_clz(v & (0u - v));

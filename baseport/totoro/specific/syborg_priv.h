@@ -51,6 +51,7 @@ public:
 	static void SetVirtual(TInt aId, TBool aLevel);
 	static volatile TUint32 VirtLevel;
 	static volatile TUint32 VirtEnabled;
+	static volatile TUint32 VirtPulse;	// one dispatch each, then cleared (edge-like sources)
 
 	static SInterruptHandler Handlers[KNumSyborgInts];
 };

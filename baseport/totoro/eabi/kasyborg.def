@@ -36,9 +36,10 @@ EXPORTS
 	_ZN9Interrupt7DisableEi @ 35 NONAME
 	_ZTI6Syborg @ 36 NONAME
 	_ZTV6Syborg @ 37 NONAME
-; NEW:
 	TotoroModemRead @ 38 NONAME
 	TotoroModemWrite @ 39 NONAME
 	_ZN6Syborg19NanoWaitCalibrationEv @ 40 NONAME
 	_ZN6Syborg4IdleEv @ 41 NONAME
+; NEW:
+	TotoroVirtualIrq @ 42 NONAME
 

@@ -132,6 +132,8 @@ const TUint KHwBaseModem = 0xC6100000;
 extern "C" {
 IMPORT_C TUint32 TotoroModemRead(TUint32 aAddr);
 IMPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue);
+// virtual interrupt lines (EIntModem0.. EIntPointer): aMode 0 low, 1 high (level), 2 pulse
+IMPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode);
 }
 
 // Timer Mode

@@ -387,3 +387,30 @@ Runs (config `rom/out/totoro-5800-hybrid.cfg`):
 
 Next: E6d (LCD.DLL as the 360×640 landscape HAL with 1/2-scale panel output and `EIntFb` vsyncs),
 then E6e (F760 touch → exyin's pointer page + `EIntPointer`) to answer the first-boot queries.
+
+## E6d result (2026-11-16): the 5800 home screen on the Galaxy Y panel
+
+LCD.DLL as built for the hybrid (qembian's `lcd_n95` stand-in compiling our `fb/syborg_fb.cpp` with
+`SYBORG_FB_N95`) now:
+
+- takes the phone's screen from the board config (`lcd.width=360;lcd.height=640`, written by
+  `hybrid.py` from `[board.display]`) and reports it natively landscape as on the 5800: HAL 640×360,
+  2560-byte lines (= `d_display.pitch`), 1.6 MB buffers;
+- turns the picture as QEMU's syborg-fb does, from d_display's ORIENTATION register on its virtual
+  fb page (quarter turns clockwise memory → screen), and pushes the 360×640 screen at 1/2 scale
+  (nearest pixel) to the 240×320 panel: 180×320 in the middle, 30-pixel black bars left and right;
+- runs d_display's vsync: a 60 Hz NTimer sets FRAME_COUNT and, while INT_MASK bit 0 is set,
+  INT_CAUSE bit 0 and a **pulse** on `EIntFb`. Pulses (`TotoroVirtualIrq(id, 2)`, kasyborg
+  ordinal 42) are dispatched once and cleared, since d_display's ISR never lowers the line.
+- Not done: d_display's partial (power-save) mode is ignored; panel push is ~10 frames/s.
+
+`hybrid.py` writes the whole board config (`rom/out/totoro-5800-hybrid.cfg`: qembian's keys, the LCD
+size, `[totoro] board_config` from `profile.toml`).
+
+**Run** (`docs/boot/logs/e6d-run1.log`): the owner saw the Nokia logo and start-up animation, upright,
+with black bars on both sides, then the first-boot city query, answered "Afghanistan" with the
+capacitive Menu key (EINPUT's touch keys), and the **home screen**. Crumbs: UI phase 101f8766/46 =
+**104 at 86 s** (qembian's 5800 idle milestone), system state 110 at 110 s. Touch does not work yet
+(E6e). Messaging was killed −33 (as Autolock earlier).
+
+Next: E6e, F760 touch → exyin's virtual pointer page + `EIntPointer`.

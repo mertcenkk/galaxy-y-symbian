@@ -83,6 +83,49 @@ static void FbProbeStart(TUint32* aAddr, TInt aWords)
 }
 #endif
 
+#ifdef SYBORG_FB_N95
+// ---------------------------------------------------------------------------
+// totoro + 5800 (E6d): the HAL screen is the phone's (board config lcd.width x
+// lcd.height, 360x640), natively landscape as on the 5800/N95: HAL reports 640x360
+// with 2560-byte lines and qembian's d_display tells the "display controller" how
+// to turn the picture through the ORIENTATION register of its fb page (KHwBaseClcd,
+// a scratch page on totoro), as QEMU's syborg-fb does (syborg_fb.c: quarter turns
+// clockwise from memory to screen). We draw the turned screen at 1/2 scale on the
+// 240x320 panel: 180x320 in the middle, 30-pixel black bars left and right.
+// d_display's VSYNC (FB_INT_CAUSE bit 0, EIntFb) is a 60 Hz timer while it asks for it.
+// ---------------------------------------------------------------------------
+static TInt ScreenW = 360, ScreenH = 640;
+enum { KFbRegOrientation = 4, KFbRegIntMask = 6, KFbRegIntCause = 7, KFbRegPartialMode = 16,
+	   KFbRegFrameCount = 17, KFbRegRefreshRate = 18 };
+const TInt KVsyncHz = 60;
+static inline TUint32 FbReg(TInt aReg) { return *(volatile TUint32*)(KHwBaseClcd + 4 * aReg); }
+static inline void SetFbReg(TInt aReg, TUint32 aValue) { *(volatile TUint32*)(KHwBaseClcd + 4 * aReg) = aValue; }
+static NTimer* VsyncTimer;
+static TInt VsyncTicks;
+
+static void VsyncTimerFn(TAny*)			// timer IDFC
+{
+  SetFbReg(KFbRegFrameCount, FbReg(KFbRegFrameCount) + 1);
+  if (FbReg(KFbRegIntMask) & 1)
+	{
+	  SetFbReg(KFbRegIntCause, FbReg(KFbRegIntCause) | 1);
+	  TotoroVirtualIrq(EIntFb, 2);
+	}
+  VsyncTimer->Again(VsyncTicks);
+}
+
+static void VsyncStart()
+{
+  SetFbReg(KFbRegRefreshRate, KVsyncHz);
+  VsyncTicks = NKern::TimerTicks(1000 / KVsyncHz);
+  if (VsyncTicks < 1)
+	VsyncTicks = 1;
+  VsyncTimer = new NTimer(VsyncTimerFn, NULL);
+  if (VsyncTimer)
+	VsyncTimer->OneShot(VsyncTicks);
+}
+#endif
+
 void power_down_dfc(TAny* aPtr)
 {
   ((DLcdPowerHandler*)aPtr)->PowerDownDfc();
@@ -198,7 +241,8 @@ void DLcdPowerHandler::PushFrame()
 	{
 	const TUint32 base = iPortAddr;
 	const TUint32* p = (const TUint32*)iActiveLin;
-	const TInt w = KTotoroLcdWidth, h = KTotoroLcdHeight;
+	const TInt w = KTotoroLcdWidth;
+	TInt h = KTotoroLcdHeight;
 	if (!p)
 		return;
 
@@ -214,6 +258,41 @@ void DLcdPowerHandler::PushFrame()
 		return;
 	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) | KLcdcCrUnpacked888);
 	const TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+#ifdef SYBORG_FB_N95
+	{
+	// screen (sx, sy) of ScreenW x ScreenH shows picture (px, py), syborg_fb.c's turn
+	const TUint rot = FbReg(KFbRegOrientation) & 3;
+	const TInt pw = (rot & 1) ? ScreenH : ScreenW, ph = (rot & 1) ? ScreenW : ScreenH;
+	const TInt sw = ScreenW / 2, bar = (w - sw) / 2;	// 180 wide, 30-pixel bars
+	for (TInt y = 0; y < h && ok; y++)
+		{
+		const TInt sy = y * 2;
+		for (TInt x = 0; x < w; x++)
+			{
+			TUint32 c = 0;
+			const TInt sx = (x - bar) * 2;
+			if (sx >= 0 && sx < ScreenW && sy < ScreenH)
+				{
+				TInt px, py;
+				switch (rot)
+					{
+				case 0:  px = sx;              py = sy;              break;
+				case 1:  px = sy;              py = ph - 1 - sx;     break;
+				case 2:  px = pw - 1 - sx;     py = ph - 1 - sy;     break;
+				default: px = pw - 1 - sy;     py = sx;              break;
+					}
+				c = p[py * pitch + px];
+				}
+			if (!LcdcData(base, c))
+				{
+				ok = EFalse;
+				break;
+				}
+			}
+		}
+	h = 0;		// done: skip the 1:1 copy below
+	}
+#endif
 	for (TInt y = 0; y < h && ok; y++)
 		{
 		const TUint32* line = p + y * pitch;
@@ -359,6 +438,19 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	//read width and height of display from board model and allocate size
 	TInt width = KTotoroLcdWidth;		// totoro: fixed panel, no board registers
 	TInt height = KTotoroLcdHeight;
+	TInt twipsW = KConfigLcdWidthInTwips, twipsH = KConfigLcdHeightInTwips;
+#ifdef SYBORG_FB_N95
+	ScreenW = BoardConfigIntValue("lcd.width", 360);
+	ScreenH = BoardConfigIntValue("lcd.height", 640);
+	if (ScreenW < 2 * KTotoroLcdWidth / 3 || ScreenW > 2 * KTotoroLcdWidth || ScreenH != 2 * KTotoroLcdHeight)
+		{
+		Kern::Printf("totoro LCD: screen %dx%d not drawable at 1/2 scale, using 360x640", ScreenW, ScreenH);
+		ScreenW = 360; ScreenH = 640;
+		}
+	width = ScreenW;
+	height = ScreenH;
+	twipsW = KConfigLcdWidthInTwips * (ScreenW / 2) / KTotoroLcdWidth;	// the 180 drawn columns
+#endif
 	
 	TInt vSize = 4*width*height; //*4 as 32bits per pixel
 #ifdef SYBORG_FB_N95
@@ -422,6 +514,7 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 		{
 		iVideoInfo.iSizeInPixels.iWidth  = height;
 		iVideoInfo.iSizeInPixels.iHeight = width;
+		TInt t = twipsW; twipsW = twipsH; twipsH = t;
 		}
 #endif
 
@@ -436,8 +529,8 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	
 	iVideoInfo.iIsPalettized = KConfigIsPalettized;
 	iVideoInfo.iBitsPerPixel = KConfigBitsPerPixel;
-	iVideoInfo.iSizeInTwips.iWidth = KConfigLcdWidthInTwips;
-	iVideoInfo.iSizeInTwips.iHeight = KConfigLcdHeightInTwips;
+	iVideoInfo.iSizeInTwips.iWidth = twipsW;
+	iVideoInfo.iSizeInTwips.iHeight = twipsH;
 	iVideoInfo.iIsMono = KConfigIsMono;
 	iVideoInfo.iVideoAddress = (TInt)pV;
 	iVideoInfo.iIsPixelOrderLandscape = KConfigPixelOrderLandscape;
@@ -447,6 +540,9 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	iSecureVideoInfo.iVideoAddress = (TInt)pV2;
 #ifdef SYBORG_FB_N95
 	Kern::Printf("SYBLCD: video lin %08x phys %08x, secure lin %08x phys %08x", pV, ivRamPhys, pV2, iSecurevRamPhys);
+	Kern::Printf("totoro LCD: screen %dx%d (HAL %dx%d, %d-byte lines) at 1/2 scale on the %dx%d panel",
+				 ScreenW, ScreenH, iVideoInfo.iSizeInPixels.iWidth, iVideoInfo.iSizeInPixels.iHeight,
+				 iVideoInfo.iOffsetBetweenLines, KTotoroLcdWidth, KTotoroLcdHeight);
 	FbProbeStart((TUint32*)pV, n95Line * n95Line);
 #endif
 	
@@ -614,6 +710,9 @@ TInt DLcdPowerHandler::Create()
 
 	Add();
 	DisplayOn();
+#ifdef SYBORG_FB_N95
+	VsyncStart();
+#endif
 
 	return KErrNone;
 }
