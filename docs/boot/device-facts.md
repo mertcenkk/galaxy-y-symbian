@@ -146,3 +146,33 @@ Breadcrumb after the run (the phone rebooted itself; USB needed a replug):
   and scratch Strongly Ordered), a busy loop timed by the IRQ tick went
   from 985,216 to 26,786,097 iterations per 256 ticks: **27.2× faster**.
 - IRQ ticks 6536 = 1024 + 256 + 256 + 5000, 0 spurious, no faults.
+
+## SD card on SDIO3 (run 5, 2026-11-15)
+
+Controller: standard SDHCI 2.0 (Arasan, version `0x8101`) at
+`0x08400000`, capabilities `0x69ed34b4` (52 MHz base clock, 3.3 V). Linux
+gates both clocks between requests (CLKPWR `+0x1CC` and SYSCFG `+0x154`
+read 0 when the card is idle; controller registers then read bus noise).
+Sampled during a Linux read: CMD18 `0x123a`, transfer mode `0x0037`
+(ADMA2), host control `0x16` (4-bit, high speed), power `0x0f` (3.3 V).
+
+`assp-bcm21553/src/sd.c` is a polled PIO driver that is **read-only by
+construction**: CMD0/2/3/7/8/9/17 and ACMD6/41 only, enforced by
+`tests/test_sd.py`. It resets the CMD/DAT lines (not the whole controller,
+which would drop card power), identifies the card at about 203 kHz, then runs 4-bit
+at 13 MHz.
+
+Result on the handset's 16 GB card (`SD16G`). Every value matches Linux:
+
+| | Stub breadcrumb | Linux |
+|---|---|---|
+| capacity | 30,320,640 sectors (CSD v2) | `/sys/block/mmcblk0/size` 30320640 |
+| MBR | 0x55AA, partition 0, type 0x0C, LBA 2048 | same |
+| FAT | FAT32, 16 sectors/cluster, 2 FATs, root at LBA 34816 | same |
+| root dir sector | 7 entries, first `SYSTEM~1` | same |
+| OCR / RCA / CID | `0xc0ff8000` (SDHC) / 1 / MID 0x27 "PH" | |
+| speed | 128 KiB in 102 ticks, about 1.3 MB/s (CMD17 one block at a time) | |
+
+For a cold boot (no Linux before us), the stub will also need to:
+switch on the PMU `sd_a_vdd` regulator, set the SD3 pin mux, pulls and
+drive strength (`board_sysconfig`), and read card detect from GPIO 16.
