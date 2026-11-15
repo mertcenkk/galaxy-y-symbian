@@ -109,8 +109,21 @@ enum TSyborgInterruptId
 	EIntLcdTear = 83,
 	EIntIpcA2C = 94,
 	EIntIpcC2A = 95,
+	// 160.. : virtual interrupts raised by software (SyborgInterrupt::SetVirtual),
+	// dispatched on the next IRQ (the 1 ms tick at the latest)
+	EIntModem0 = 160,		// qembian fake modem port 0 (ISC channels 0..31, ISA 0..63)
+	EIntModem1 = 161,		// port 1 (ISC extension channels 32..63)
 	EIntTimer1 = EIntGpt		// Syborg name kept for shared code
 };
+
+// qembian's fake modem (syborg_modem_core.c) runs in the variant (totoro_modem.cpp).
+// KHwBaseModem is only a token: the ISC stand-ins (iscpeer.inl, __TOTORO__)
+// reach the two 0x2000 register windows through these calls, never by address.
+const TUint KHwBaseModem = 0xC6100000;
+extern "C" {
+IMPORT_C TUint32 TotoroModemRead(TUint32 aAddr);
+IMPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue);
+}
 
 // Timer Mode
 const TUint KPeriodic			= 0x0;

@@ -29,6 +29,7 @@ macro __CPU_ARM1136__
 //macro __VFP_V3
 #define SYBORG
 macro __SYBORG__
+macro __TOTORO__		// symbian-s5360 board: qembian stand-ins pick their totoro hooks
 
 #define MM_MULTIPLE
 //#define MM_FLEXIBLE

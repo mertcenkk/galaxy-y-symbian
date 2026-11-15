@@ -320,4 +320,37 @@ shell on the new layout (ROM slot 64 MB at `0x81800000`, EKA2 RAM `0x85800000`, 
   part. Anything that must be seen after a run goes into crumbs or is printed again just before
   the watchdog stop (as the board config now is).
 
-Next: E6b, hosting `syborg_modem_core.c` in a kernel extension.
+Next: E6b, hosting `syborg_modem_core.c` in the kernel.
+
+## E6b result (2026-11-16): qembian's fake modem runs in the totoro kernel
+
+The modem core (`src/qemu-syborg/hw/arm/syborg_modem_core.c`, unchanged) is hosted by the variant
+(`baseport/totoro/specific/totoro_modem.cpp`), modelled on qembian's hosted board (`hmodem.cpp`):
+
+- **Registers.** The ISC stand-ins will reach the two 0x2000 windows through the exported
+  `TotoroModemRead/Write(addr)` (kasyborg ordinals 38/39, frozen in `baseport/totoro/eabi/kasyborg.def`).
+  `KHwBaseModem` (`0xC6100000`) is only a token address, never mapped. E6c adds the matching
+  `#elif defined(__TOTORO__)` branch to qembian's `iscpeer.inl` (`variant.mmh` already defines `__TOTORO__`).
+- **Interrupts.** Virtual lines `EIntModem0/1` = 160/161 (after the GPIO range 96..159).
+  `SyborgInterrupt::SetVirtual` sets the level; `IrqDispatch` runs high and enabled virtual lines after
+  the INTC banks, so latency is at most one 1 ms tick.
+- **Timers.** NTimer one-shots; callbacks run the core in the timer IDFC.
+- **Locking and stack.** Every core call runs with interrupts off (unicore) on a private 20 KB stack
+  (`TotoroCallOnStack`): the core keeps 2 KB frames on the stack, more than a supervisor stack can spare.
+  Guest errors are buffered and printed after the call.
+- **Power.** `MTC_POWER_OFF`/`RESET` → a DFC → `Kern::Restart` (into recovery for now).
+- **Build.** This sbs ignores `OPTION GCCE`, and the core is C99, so `tools/totoro/build-modemcore.sh`
+  compiles it (plus `modem/modem_env.c`: memcmp/strlen/strchr…, a small `vsnprintf`, host-tested in
+  `tests/test_modem_env.py`) with sbs's own flags plus `-std=gnu99` into `_totoro_modemcore.lib`.
+  `tools/totoro/gen_modem.py` makes the reply table (`modem_replies.inc`, 53 replies) and the board config
+  (`rom/out/totoro-5800.cfg`) from qembian's `nokia-5800-rm356` profile.
+
+**Self-test on the phone** (`modem.selftest=1` in the board config; log `docs/boot/logs/e6b-run1-modem.log`):
+ID `c51d0020`; `MTC_STATE_QUERY_REQ` answered at once with `0x65` plus the MTC state indication (held:
+no interrupt); a RAPIDO `0xF3/0x34` answered by `0x35` after 83 ticks (`audio.ring_units=16` → 80 ms)
+through the NTimer, virtual IRQ 160, ISR and DFC. Result crumb word 54 = `0x5303000f` (all four checks).
+The rest of the boot is unchanged (E: write test, Y: ROFS listing).
+
+Side note: MEDSD.PDD re-exports libgcc's `__aeabi_uidiv`/`__udivsi3` (unfrozen exports since E5); harmless.
+
+Next: E6c, the `totoro-5800` profile, the stand-in build against the totoro baseport, and the hybrid image.

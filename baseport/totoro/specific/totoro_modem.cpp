@@ -1,0 +1,450 @@
+// totoro (Samsung GT-S5360, symbian-s5360): the host of qembian's fake modem
+// inside the variant. The modem itself is qembian's core
+// (src/qemu-syborg/hw/arm/syborg_modem_core.c: ISI protocol, reply table, SIM,
+// SMS, power), shared with its QEMU device and its hosted EKA2 board
+// (src/hosted/variant/hmodem.cpp, the model for this file). This file gives it:
+//  - the two register windows (port 0 and 1, 0x2000 each), reached by the ISC
+//    stand-ins through TotoroModemRead/Write (iscpeer.inl, __TOTORO__);
+//  - interrupts: virtual lines EIntModem0/1 (SyborgInterrupt::SetVirtual);
+//  - timers: NTimer one-shots; power: a reset into recovery (no power-off yet);
+//  - its own stack: the core keeps 2 KB frames on the stack, more than a
+//    thread's supervisor stack can spare. Every call runs with interrupts off
+//    (unicore: that is the lock), so one static stack is enough.
+// The reply table is generated at build time from the device profile
+// (tools/totoro/gen_modem.py -> modem_replies.inc).
+
+#include <syborg_priv.h>
+
+extern "C" {
+#define SYBMODEM_HOSTED
+#include "syborg_modem_core.h"
+}
+
+#include "modem_replies.inc"	// static const char KModemReplies[] (may be "")
+
+struct SybModemTimer
+	{
+	SybModemTimer(void (*aFn)(void*), void* aArg)
+		: iTimer(&Expired, this), iFn(aFn), iArg(aArg) {}
+	static void Expired(TAny* aPtr);
+	NTimer iTimer;
+	void (*iFn)(void*);
+	void* iArg;
+	};
+
+static SyborgModemState* Modem;
+static TBool ModemReady;
+static char ModemConfig[0x400];
+static TBool InModem;
+
+const TInt KModemStackWords = 0x5000 / 8;		// 20 KB
+static TUint64 ModemStack[KModemStackWords];
+
+// guest errors are kept and printed after the call (interrupts are off inside)
+static char PendingError[160];
+static TInt PendingPower;
+static TDfc* PowerDfc;
+
+// run aFn(aArg) on the modem stack: r0 = fn, r1 = arg, r2 = stack top
+extern "C" __attribute__((naked, noinline)) void TotoroCallOnStack(void (*)(void*), void*, void*)
+	{
+	asm volatile(
+		"stmfd	sp!, {r4, lr}	\n"
+		"mov	r4, sp			\n"
+		"mov	sp, r2			\n"
+		"mov	r2, r0			\n"
+		"mov	r0, r1			\n"
+		"blx	r2				\n"
+		"mov	sp, r4			\n"
+		"ldmfd	sp!, {r4, pc}	\n");
+	}
+
+enum TOp { EOpRead, EOpWrite, EOpCall };
+struct SOp
+	{
+	TOp iOp;
+	TUint iPort;
+	TUint32 iOff;
+	TUint32 iValue;
+	void (*iFn)(void*);
+	void* iArg;
+	};
+
+static void OpFn(void* aOp)
+	{
+	SOp& o = *(SOp*)aOp;
+	switch (o.iOp)
+		{
+	case EOpRead:
+		o.iValue = sybmodem_read(Modem, o.iPort, o.iOff, 4);
+		break;
+	case EOpWrite:
+		sybmodem_write(Modem, o.iPort, o.iOff, o.iValue, 4);
+		break;
+	case EOpCall:
+		o.iFn(o.iArg);
+		break;
+		}
+	}
+
+static void Run(SOp& aOp)
+	{
+	TInt irq = NKern::DisableAllInterrupts();
+	if (InModem)
+		OpFn(&aOp);			// cannot happen (nothing re-enters the core); never share the stack
+	else
+		{
+		InModem = ETrue;
+		TotoroCallOnStack(&OpFn, &aOp, ModemStack + KModemStackWords);
+		InModem = EFalse;
+		}
+	NKern::RestoreInterrupts(irq);
+	if (PendingError[0])
+		{
+		Kern::Printf("totoro modem: %s", PendingError);
+		PendingError[0] = 0;
+		}
+	}
+
+void SybModemTimer::Expired(TAny* aPtr)		// timer IDFC
+	{
+	SybModemTimer* t = (SybModemTimer*)aPtr;
+	SOp o = { EOpCall, 0, 0, 0, t->iFn, t->iArg };
+	Run(o);
+	}
+
+// ---- what the core needs from its host
+
+extern "C" void* totoro_modem_alloc_zero(size_t aSize)
+	{
+	return Kern::AllocZ(aSize);			// set-up only (the reply table)
+	}
+
+static void HostSetIrq(void*, int aPort, int aLevel)
+	{
+	SyborgInterrupt::SetVirtual(aPort ? EIntModem1 : EIntModem0, aLevel != 0);
+	}
+
+static void HostTimerMod(void*, SybModemTimer* aT, int aMs)
+	{
+	TInt ticks = NKern::TimerTicks(aMs > 0 ? aMs : 1);
+	aT->iTimer.Cancel();
+	aT->iTimer.OneShot(ticks > 0 ? ticks : 1);
+	}
+
+static void HostTimerDel(void*, SybModemTimer* aT)
+	{
+	aT->iTimer.Cancel();
+	}
+
+static void HostGuestError(void*, const char* aText)
+	{
+	TInt i = 0;
+	for (; aText[i] && aText[i] != '\n' && i < (TInt)sizeof(PendingError) - 1; ++i)
+		PendingError[i] = aText[i];
+	PendingError[i] = 0;
+	}
+
+static void HostPower(void*, int aWhat)
+	{
+	PendingPower = aWhat;
+	if (PowerDfc)
+		{
+		if (!PowerDfc->iDfcQ)
+			PowerDfc->SetDfcQ(Kern::DfcQue0());
+		PowerDfc->Add();
+		}
+	}
+
+static void PowerDfcFn(TAny*)
+	{
+	Kern::Printf("totoro modem: the modem %s the phone (-> reset into recovery)",
+				 PendingPower == 1 ? "switches off" : "resets");
+	Kern::Restart(0);
+	}
+
+static bool HostNetPresent(void*) { return false; }
+static void HostNetSend(void*, const uint8_t*, size_t) {}
+static void HostNetFlush(void*) {}
+static bool HostSndRingWritten(void*, int, uint32_t, uint64_t*) { return false; }
+static uint32_t HostSndPending(void*, int, uint64_t) { return 0; }
+static uint32_t HostSndRingSize(void*, int) { return 0; }
+static void HostSndBeep(void*, uint32_t, uint32_t, uint32_t) {}
+
+static const SybModemHost ModemHost =
+	{
+	HostSetIrq, HostTimerMod, HostTimerDel, HostGuestError, HostPower,
+	HostNetPresent, HostNetSend, HostNetFlush,
+	HostSndRingWritten, HostSndPending, HostSndRingSize, HostSndBeep
+	};
+
+// ---- the register windows, for the ISC stand-ins
+
+static TBool Decode(TUint32 aAddr, TUint& aPort, TUint32& aOff)
+	{
+	TUint32 o = aAddr - KHwBaseModem;
+	aPort = o / MODEM_WINDOW;
+	aOff = o % MODEM_WINDOW;
+	return ModemReady && aPort < MODEM_PORTS && !(aOff & 3);
+	}
+
+EXPORT_C TUint32 TotoroModemRead(TUint32 aAddr)
+	{
+	SOp o = { EOpRead, 0, 0, 0, NULL, NULL };
+	if (!Decode(aAddr, o.iPort, o.iOff))
+		return 0;
+	Run(o);
+	return o.iValue;
+	}
+
+EXPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue)
+	{
+	SOp o = { EOpWrite, 0, 0, aValue, NULL, NULL };
+	if (Decode(aAddr, o.iPort, o.iOff))
+		Run(o);
+	}
+
+// ---- self-test (board config modem.selftest=1): what iscpeer.inl does, from a
+// DFC, ~2 s after boot. Sync reply (MTC_STATE_QUERY_REQ -> 0x65, held: no
+// interrupt), then an async one (RAPIDO 0xF3/0x34 -> 0x35 after
+// audio.ring_units * 5 ms) through the timer and the virtual interrupt.
+// Result in crumb word 54: bit0 id, bit1 sync reply, bit2 no irq while held,
+// bit3 async reply via irq; bits 16..23 frames, 24..31 latency in ticks.
+
+const TInt KCrumbModemTest = 54;
+enum { KMTxChannel = 0x04, KMTxLen = 0x08, KMTxGo = 0x0C, KMRxCount = 0x10, KMRxChannel = 0x14,
+	KMRxLen = 0x18, KMRxKind = 0x1C, KMRxPop = 0x20, KMIntEnable = 0x24, KMTxBuf = 0x1000, KMRxBuf = 0x1800 };
+
+static TUint32 StResult, StFrames, StStartTick;
+static TBool StDone, StSawSync;
+static NTimer* StTimer;
+static NTimer* StTimeoutTimer;
+static TDfc* StStartDfc;
+static TDfc* StDrainDfc;
+static TDfc* StTimeoutDfc;
+
+static TUint32 MRead(TInt aOff) { return TotoroModemRead(KHwBaseModem + aOff); }
+static void MWrite(TInt aOff, TUint32 aValue) { TotoroModemWrite(KHwBaseModem + aOff, aValue); }
+
+static void StSend(TInt aKind, const TUint8* aData, TInt aLen)
+	{
+	for (TInt i = 0; i < aLen; i += 4)
+		{
+		TUint32 w = 0;
+		for (TInt k = 0; k < 4 && i + k < aLen; ++k)
+			w |= (TUint32)aData[i + k] << (8 * k);
+		MWrite(KMTxBuf + i, w);
+		}
+	MWrite(KMTxChannel, 1 << 8 | 1);		// handle 1, ISC channel 1
+	MWrite(KMTxLen, aLen);
+	MWrite(KMTxGo, aKind);
+	}
+
+// pops every queued frame; returns the msgid of the last delivered one (-1: none)
+static TInt StDrain(const char* aWhen)
+	{
+	TInt last = -1;
+	while (MRead(KMRxCount))
+		{
+		TInt kind = MRead(KMRxKind), ch = MRead(KMRxChannel), len = MRead(KMRxLen);
+		TUint8 m[64];
+		TInt n = len < (TInt)sizeof(m) - 1 ? len : (TInt)sizeof(m) - 1;
+		for (TInt i = 0; i < n; i += 4)
+			{
+			TUint32 w = MRead(KMRxBuf + i);
+			for (TInt k = 0; k < 4 && i + k < n; ++k)
+				m[i + k] = (TUint8)(w >> (8 * k));
+			}
+		MWrite(KMRxPop, 1);
+		++StFrames;
+		if (kind == 2)
+			{
+			m[n] = 0;
+			Kern::Printf("totoro modem test %s: log \"%s\"", aWhen, m);
+			continue;
+			}
+		Kern::Printf("totoro modem test %s: kind %d ch %x len %d: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+					 aWhen, kind, ch, len, m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9],
+					 n > 10 ? m[10] : 0, n > 11 ? m[11] : 0);
+		if (len >= 10)
+			last = m[9];
+		if (len >= 10 && m[3] == 0x15 && m[9] == 0x65)
+			StSawSync = ETrue;
+		}
+	return last;
+	}
+
+static void StFinish(const char* aWhy)
+	{
+	if (StDone)
+		return;
+	StDone = ETrue;
+	Interrupt::Disable(EIntModem0);
+	Interrupt::Unbind(EIntModem0);
+	StSend(4, NULL, 0);	// TX_CLOSE
+	MWrite(KMIntEnable, 0);
+	StResult |= (StFrames & 0xff) << 16;
+	VarCrumb(KCrumbModemTest, StResult);
+	Kern::Printf("totoro modem test: %s (result %08x: id %d sync %d held %d async-irq %d, %d frames)",
+				 aWhy, StResult, StResult & 1, (StResult >> 1) & 1, (StResult >> 2) & 1, (StResult >> 3) & 1,
+				 StFrames);
+	}
+
+static void StIsr(TAny*)
+	{
+	Interrupt::Disable(EIntModem0);
+	if (!StDrainDfc->iDfcQ)
+		StDrainDfc->SetDfcQ(Kern::DfcQue0());
+	StDrainDfc->Add();
+	}
+
+static void StDrainDfcFn(TAny*)
+	{
+	if (StDone)
+		return;
+	TUint32 lat = NKern::TickCount() - StStartTick;
+	TInt id = StDrain("irq");
+	if (id == 0x35)
+		{
+		StTimeoutTimer->Cancel();
+		StResult |= 8 | (lat > 255 ? 255 : lat) << 24;
+		StFinish("PASS");
+		return;
+		}
+	Interrupt::Enable(EIntModem0);
+	}
+
+static void StTimeoutDfcFn(TAny*)
+	{
+	StFinish("FAIL: no async reply in 2 s");
+	}
+
+static void StTimerFn(TAny* aDfc)		// timer IDFC: on to DfcQue0
+	{
+	TDfc* d = (TDfc*)aDfc;
+	if (!d->iDfcQ)
+		d->SetDfcQ(Kern::DfcQue0());
+	d->Add();
+	}
+
+static void StStartDfcFn(TAny*)
+	{
+	TUint32 id = MRead(0);
+	Kern::Printf("totoro modem test: id %08x (expect %08x)", id, SYBMODEM_ID);
+	if (id == SYBMODEM_ID)
+		StResult |= 1;
+	TInt r = Interrupt::Bind(EIntModem0, StIsr, NULL);
+	if (r != KErrNone)
+		{
+		Kern::Printf("totoro modem test: Bind %d", r);
+		StFinish("FAIL: bind");
+		return;
+		}
+	MWrite(KMIntEnable, 1);
+	Interrupt::Enable(EIntModem0);
+	StSend(3, NULL, 0);						// TX_OPEN
+	// MTC_STATE_QUERY_REQ: media 0, to the modem (dev 0) from APE (0x6c), res 0x15,
+	// length 6 (12 - 6), objects 0/1, tid 0x42, msgid 0x02, two filler bytes
+	static const TUint8 q[12] = { 0x00, 0x00, 0x6c, 0x15, 0x06, 0x00, 0x00, 0x01, 0x42, 0x02, 0x00, 0x00 };
+	StSend(1, q, sizeof(q));
+	if (!(SyborgInterrupt::VirtLevel & 1))
+		StResult |= 4;						// frames from our own send: held, no interrupt
+	StDrain("sync");
+	if (StSawSync)
+		StResult |= 2;						// MTC_STATE_QUERY_RESP came back within the send
+	// RAPIDO DSP data written (0xF3/0x34): {u16 stream type, u32 position}, answered later
+	static const TUint8 d[16] = { 0x00, 0x00, 0x6c, 0xf3, 0x0a, 0x00, 0x00, 0x01, 0x43, 0x34,
+								  0x00, 0x07, 0x00, 0x00, 0x10, 0x00 };
+	StStartTick = NKern::TickCount();
+	StSend(1, d, sizeof(d));
+	if (StDrain("after-async-send") == 0x35)
+		Kern::Printf("totoro modem test: 0x35 came back at once (audio.ring_units missing?)");
+	StTimeoutTimer->OneShot(NKern::TimerTicks(2000));
+	}
+
+static void SelfTestStart()
+	{
+	// DFC queue 0 is set at first use: it may not exist yet at Init3
+	StStartDfc = new TDfc(&StStartDfcFn, NULL, 1);
+	StDrainDfc = new TDfc(&StDrainDfcFn, NULL, 1);
+	StTimeoutDfc = new TDfc(&StTimeoutDfcFn, NULL, 1);
+	if (!StStartDfc || !StDrainDfc || !StTimeoutDfc)
+		return;
+	StTimer = new NTimer(&StTimerFn, StStartDfc);
+	StTimeoutTimer = new NTimer(&StTimerFn, StTimeoutDfc);
+	if (!StTimer || !StTimeoutTimer)
+		return;
+	VarCrumb(KCrumbModemTest, 0x80000000u);		// armed
+	StTimer->OneShot(NKern::TimerTicks(2000));
+	}
+
+// ---- set-up (Syborg::Init3)
+
+static TInt ConfigInt(const char* aKey, TInt aDefault)
+	{
+	TInt klen = 0;
+	while (aKey[klen])
+		++klen;
+	for (const char* p = ModemConfig; *p; )
+		{
+		TInt k = 0;
+		while (k < klen && p[k] == aKey[k])
+			++k;
+		if (k == klen && p[k] == '=')
+			{
+			TInt v = 0;
+			for (p += k + 1; *p >= '0' && *p <= '9'; ++p)
+				v = v * 10 + (*p - '0');
+			return v;
+			}
+		while (*p && *p != ';')
+			++p;
+		if (*p == ';')
+			++p;
+		}
+	return aDefault;
+	}
+
+TInt TotoroModemInit()
+	{
+	const volatile TUint8* cfg = (const volatile TUint8*)(KHwSVPPlatformDevice + 0x400);
+	TInt i = 0;
+	for (; i < (TInt)sizeof(ModemConfig) - 1 && cfg[i]; ++i)
+		ModemConfig[i] = (char)cfg[i];
+	ModemConfig[i] = 0;
+
+	Modem = (SyborgModemState*)Kern::AllocZ(sizeof(SyborgModemState));
+	PowerDfc = new TDfc(&PowerDfcFn, NULL, 1);	// queue set at first use
+	if (!Modem || !PowerDfc)
+		return KErrNoMemory;
+	sybmodem_init(Modem, &ModemHost, NULL, ModemConfig);
+	for (TInt t = 0; t < MODEM_LATE; ++t)
+		Modem->late[t].timer = new SybModemTimer(&sybmodem_late_fire, &Modem->late[t]);
+	Modem->power_timer = new SybModemTimer(&sybmodem_power_fire, Modem);
+	Modem->sms_timer = new SybModemTimer(&sybmodem_sms_fire, Modem);
+	for (TInt t = 0; t < MODEM_LATE; ++t)
+		if (!Modem->late[t].timer)
+			return KErrNoMemory;
+	if (!Modem->power_timer || !Modem->sms_timer)
+		return KErrNoMemory;
+
+	TInt replies = 0;
+	TInt len = sizeof(KModemReplies);
+	if (len > 1)
+		{
+		char* text = (char*)Kern::Alloc(len);	// parsed in place
+		if (!text)
+			return KErrNoMemory;
+		memcpy(text, KModemReplies, len);
+		replies = sybmodem_load_replies(Modem, text);
+		if (replies < 0)
+			return KErrNoMemory;
+		}
+	sybmodem_reset(Modem);
+	ModemReady = ETrue;
+	Kern::Printf("totoro modem: core up, %d replies, state %d bytes, config %d bytes", replies,
+				 sizeof(SyborgModemState), i);
+	if (ConfigInt("modem.selftest", 0))
+		SelfTestStart();
+	return KErrNone;
+	}

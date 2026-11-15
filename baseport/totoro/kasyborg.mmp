@@ -25,9 +25,11 @@ EXPORTLIBRARY	kasyborg
 LINKAS			kasyborg.dll
 
 SYSTEMINCLUDE   ./specific
+USERINCLUDE		./modem
+USERINCLUDE		../../../../../../../src/qemu-syborg/hw/arm	// qembian's modem core header
 
 SOURCEPATH		./specific
-SOURCE		    syborg.cpp interrupts.cpp assp.cpp
+SOURCE		    syborg.cpp interrupts.cpp assp.cpp totoro_modem.cpp
 SOURCE		    syborg.cia interrupts.cia
 
 // now specified in kern_ext.lib
@@ -36,6 +38,8 @@ SOURCE		    syborg.cia interrupts.cia
 DEFFILE			./~/kasyborg.def
 
 NOSTRICTDEF
+
+STATICLIBRARY	VariantTarget(modemcore,lib)	// prebuilt by tools/totoro/build-modemcore.sh (C99)
 
 EPOCALLOWDLLDATA
 

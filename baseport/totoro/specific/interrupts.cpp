@@ -19,6 +19,19 @@
 
 SInterruptHandler SyborgInterrupt::Handlers[KNumSyborgInts];
 TUint32 SyborgInterrupt::TickCount;
+volatile TUint32 SyborgInterrupt::VirtLevel;
+volatile TUint32 SyborgInterrupt::VirtEnabled;
+
+// A virtual interrupt's line, set by software (the modem core's set_irq). It is
+// level-triggered like the INTC lines: dispatched while high and enabled, on the
+// next IRQ entry (the 1 ms tick at the latest).
+void SyborgInterrupt::SetVirtual(TInt aId, TBool aLevel)
+{
+	TUint32 bit = 1u << (aId - KFirstVirtualInt);
+	TInt irq = NKern::DisableAllInterrupts();
+	VirtLevel = aLevel ? (VirtLevel | bit) : (VirtLevel & ~bit);
+	NKern::RestoreInterrupts(irq);
+}
 
 // totoro: BCM21553 INTC. Mask and clear every source in all three banks
 // (Linux or the bootloader may have left some enabled).
@@ -67,6 +80,16 @@ void SyborgInterrupt::IrqDispatch()
 			(*h.iIsr)(h.iPtr);
 			SetReg32(KHwBaseIntc + KIntcBank[b] + KHoIntcIcr, 1u << bit);
 		}
+	}
+	// virtual lines: each high and enabled one once per IRQ entry (its ISR
+	// normally disables it and a DFC re-enables it after draining)
+	TUint32 v = VirtLevel & VirtEnabled;
+	while (v)
+	{
+		TUint bit = 31 - __builtin_clz(v & (0u - v));
+		v &= ~(1u << bit);
+		SInterruptHandler& h = Handlers[KFirstVirtualInt + bit];
+		(*h.iIsr)(h.iPtr);
 	}
 }
 
@@ -201,7 +224,8 @@ EXPORT_C TInt Interrupt::Clear(TInt anId)
 	__KTRACE_OPT(KHARDWARE,Kern::Printf("Interrupt::Clear(%d)",anId));
 	if((anId >= 0) && ((TUint)anId < KNumSyborgInts))
 	{
-		SetReg32(KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcIcr, 1u << (anId & 31));
+		if ((TUint)anId < (TUint)KNumHwInts)	// virtual lines: level set by their source
+			SetReg32(KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcIcr, 1u << (anId & 31));
         return KErrNone;
 	}
 	return KErrArgument;

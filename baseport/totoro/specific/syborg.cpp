@@ -95,7 +95,14 @@ EXPORT_C void TSyborg::SetTimerMode(TUint /*aTimerBase*/, TTimerMode /*aValue*/)
 // INTC enable bits: read-modify-write with interrupts off
 EXPORT_C void TSyborg::EnableInt(TUint anId)
 {
-	if (anId >= (TUint)KNumSyborgInts)
+	if (anId >= (TUint)KFirstVirtualInt && anId < (TUint)KNumSyborgInts)
+	{
+		TInt irq = NKern::DisableAllInterrupts();
+		SyborgInterrupt::VirtEnabled |= 1u << (anId - KFirstVirtualInt);
+		NKern::RestoreInterrupts(irq);
+		return;
+	}
+	if (anId >= (TUint)KNumHwInts)
 		return;
 	TInt irq = NKern::DisableAllInterrupts();
 	TUint32 a = KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcImr;
@@ -105,7 +112,14 @@ EXPORT_C void TSyborg::EnableInt(TUint anId)
 
 EXPORT_C void TSyborg::DisableInt(TUint anId)
 {
-	if (anId >= (TUint)KNumSyborgInts)
+	if (anId >= (TUint)KFirstVirtualInt && anId < (TUint)KNumSyborgInts)
+	{
+		TInt irq = NKern::DisableAllInterrupts();
+		SyborgInterrupt::VirtEnabled &= ~(1u << (anId - KFirstVirtualInt));
+		NKern::RestoreInterrupts(irq);
+		return;
+	}
+	if (anId >= (TUint)KNumHwInts)
 		return;
 	TInt irq = NKern::DisableAllInterrupts();
 	TUint32 a = KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcImr;

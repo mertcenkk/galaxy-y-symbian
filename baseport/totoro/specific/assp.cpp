@@ -230,6 +230,11 @@ EXPORT_C void Syborg::Init3()
 	TInt i = n;
 	Kern::Printf("totoro: board config [%s%s]", cfg, p[i] ? "..." : "");
 	}
+	{
+	TInt r = TotoroModemInit();
+	if (r != KErrNone)
+		Kern::Printf("totoro modem: init %d", r);
+	}
 	SyborgInterrupt::Init3();
 
 	// !@!
