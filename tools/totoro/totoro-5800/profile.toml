@@ -1,0 +1,12 @@
+# totoro-5800: the Nokia 5800 (qembian profile nokia-5800-rm356, firmware 31.0.101) on the Samsung
+# Galaxy Y GT-S5360. Merged over the 5800 profile by tools/totoro/hybrid.py with qembian's own
+# rules (tools/device.py _merge: tables merge, scalars/arrays replace, `remove` drops stand-ins by name).
+# Files named here are looked up in this directory first.
+
+remove = ["medrofs", "mednvmem2"]   # ROFS and E: come from the SD card (MEDSD.PDD in the variant)
+
+[kernel]
+baseport = "totoro"
+
+[rom]
+files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]

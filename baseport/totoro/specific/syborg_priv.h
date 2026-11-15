@@ -29,7 +29,7 @@
 const TUint32 K1000HzTickMatchLoad = 32;	// totoro: GPT 32768 Hz / 32 = 1024 Hz (KMsTickPeriod 977 us)
 const TInt KNumHwInts = 96;			// totoro: BCM21553 INTC, 3 banks of 32
 const TInt KFirstVirtualInt = 160;	// after the GPIO range 96..159 (not yet)
-const TInt KNumVirtualInts = 2;		// EIntModem0/1
+const TInt KNumVirtualInts = 4;		// EIntModem0/1, EIntFb, EIntPointer
 const TInt KNumSyborgInts = KFirstVirtualInt + KNumVirtualInts;
 
 TInt TotoroModemInit();		// totoro_modem.cpp: qembian's fake modem core
@@ -46,6 +46,7 @@ public:
 	static void MsTimerTick(TAny* aPtr);
 	static void KickWatchdog();
 	static TUint32 TickCount;
+	static TUint32 RunTicks;		// watchdog kicks stop here (board config totoro.run_s)
 	// virtual interrupts (KFirstVirtualInt + n): level and enable, bit n
 	static void SetVirtual(TInt aId, TBool aLevel);
 	static volatile TUint32 VirtLevel;

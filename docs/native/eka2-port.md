@@ -354,3 +354,36 @@ The rest of the boot is unchanged (E: write test, Y: ROFS listing).
 Side note: MEDSD.PDD re-exports libgcc's `__aeabi_uidiv`/`__udivsi3` (unfrozen exports since E5); harmless.
 
 Next: E6c, the `totoro-5800` profile, the stand-in build against the totoro baseport, and the hybrid image.
+
+## E6c result (2026-11-16): the 5800's S60 user side runs on the Galaxy Y
+
+`tools/totoro/hybrid.py` builds `totoro-5800`: qembian's `nokia-5800-rm356` profile merged with
+`tools/totoro/totoro-5800/profile.toml` (baseport `totoro`; `medrofs` and `mednvmem2` removed; our
+`ESTARTCOMP.TXT`), the stand-ins built against the totoro baseport by qembian's own
+`build-standins.sh` (container side), and the hybrid composed by `device.build` → `romcompose.py`
+from the 5800 firmware qembian already extracted (linked into `build/roms/totoro-5800/`, never copied).
+`tools/totoro/build.sh` also writes `totoro_tshell_ARMV5_<var>_rom.oby` for it.
+
+- **Image:** `hybrid.img` 44.9 MB; our kernel side at 0x825FD000–0x82AD9000 (after the firmware,
+  inside the 64 MB slot). Its ROFS (`hybrid.img.rofs`) is byte-identical to the card's SYBROFS copy.
+- **Drives** (`ESTARTCOMP.TXT`): C: internal RAM (LD 0, formatted each boot), Z: ROFS1/2/3 from the
+  card (LD 9/10/11), E: the card's FAT partition (LD 1) with **no** format/scan flags. No D:.
+- **Board symbols for stand-ins** (`syborg.h`): virtual IRQs `EIntFb` 162 and `EIntPointer` 163;
+  `KHwSVPAudioDevice` is a zero scratch page (audio absent → silent); d_display's GL probe lands on the
+  breadcrumb page and never matches. Pages 0x6400–0x7FFF are zeroed at Init1.
+- **qembian change:** a three-line `__TOTORO__` branch in `src/standins/_shared/iscpeer.inl`
+  (`tools/totoro/qembian-patches/iscpeer-totoro.patch`, applied by `hybrid.py` if missing).
+- **Run time:** board config `totoro.run_s` (hybrid: 240 s) before the deliberate watchdog reset.
+
+Runs (config `rom/out/totoro-5800-hybrid.cfg`):
+1. `KERN 52` (EStartExtensionsFailed) right after exyin: exyin's digitiser HAL clashed with EINPUT's.
+   EINPUT now leaves the digitiser to exyin when the board config has `exyin.*` (keys stay in EINPUT).
+2. No crash for 240 s: GSServer, Autolock (killed −33), the location stack, Phonebook, vcommandmanager;
+   the ISC stand-in talks to the in-kernel modem (channel 53). StartupSettings exits −18.
+   Log: `docs/boot/logs/e6c-run2-s60.log`.
+3. Start-up milestones, now in crumbs 55–58 (sniffed from the kernel's `SYBPROP` lines by
+   `DebugOutput`): system state 101f8766/41 = 104 at 38 s; UI phase 101f8766/46 = 101 at 42 s, not
+   104 (qembian's home-screen milestone comes after the first-boot queries, which need touch).
+
+Next: E6d (LCD.DLL as the 360×640 landscape HAL with 1/2-scale panel output and `EIntFb` vsyncs),
+then E6e (F760 touch → exyin's pointer page + `EIntPointer`) to answer the first-boot queries.

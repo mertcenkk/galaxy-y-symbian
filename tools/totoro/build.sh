@@ -18,6 +18,9 @@ cp "$REPO/baseport/totoro/estart.txt" "$ROMDIR/estart.txt"
 python3 -I "$REPO/tools/totoro/mkoby.py" \
   "$Q/build/epocroot/epoc32/rom/syborg/syborg_tshell_ARMV5_${VAR}_rom.oby" \
   "$ROMDIR/totoro_e1_ARMV5_${VAR}.oby" "$VAR"
+# the hybrid's kernel side starts from the same obey file (tools/totoro/hybrid.py, qembian's
+# build-standins.sh reads epoc32/rom/<baseport>/<baseport>_tshell_ARMV5_<var>_rom.oby)
+cp "$ROMDIR/totoro_e1_ARMV5_${VAR}.oby" "$ROMDIR/totoro_tshell_ARMV5_${VAR}_rom.oby"
 cd "$Q"
 CONTAINER_ARGS="${CONTAINER_ARGS:-}" scripts/in-container.sh bash -c "
   set -e

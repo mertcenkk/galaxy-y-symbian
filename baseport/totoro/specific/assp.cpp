@@ -231,6 +231,12 @@ EXPORT_C void Syborg::Init3()
 	Kern::Printf("totoro: board config [%s%s]", cfg, p[i] ? "..." : "");
 	}
 	{
+	TInt runS = BoardConfigIntValue("totoro.run_s", 0);
+	if (runS > 0)
+		SyborgInterrupt::RunTicks = (TUint32)runS * 1024;
+	Kern::Printf("totoro: watchdog run %d s", SyborgInterrupt::RunTicks / 1024);
+	}
+	{
 	TInt r = TotoroModemInit();
 	if (r != KErrNone)
 		Kern::Printf("totoro modem: init %d", r);
@@ -278,9 +284,64 @@ void Syborg::LogPutc(TUint aChar)
 //
 // Output a character to the debug port: log ring + UART-A (bounded wait)
 //
+// Start-up milestones that must survive the reset (the log ring keeps only the last 8 KB):
+// the kernel's "SYBPROP: <thread> sets 101f8766/<key> = <value>" lines (qembian's property
+// trace) for the startup category: key 0x41 (system state) and 0x46 (UI phase; 104 = home
+// screen, qembian's 5800 [milestones] idle). Crumb words 55..58 (assp-bcm21553 crumb page).
+const TInt KCrumbUiPhase = 55, KCrumbUiPhaseSec = 56, KCrumbSysState = 57, KCrumbSysStateSec = 58;
+static char MilestoneLine[96];
+static TInt MilestoneLen;
+
+static void MilestoneLineDone()
+{
+	static const char KTag[] = "sets 101f8766/";
+	const TInt tl = sizeof(KTag) - 1;
+	for (TInt i = 0; i + tl < MilestoneLen; i++)
+	{
+		TInt k = 0;
+		while (k < tl && MilestoneLine[i + k] == KTag[k])
+			++k;
+		if (k < tl)
+			continue;
+		TInt j = i + tl, key = 0, value = 0;
+		for (; j < MilestoneLen && MilestoneLine[j] != ' '; j++)
+			key = key * 16 + (MilestoneLine[j] <= '9' ? MilestoneLine[j] - '0' : (MilestoneLine[j] | 0x20) - 'a' + 10);
+		while (j < MilestoneLen && (MilestoneLine[j] == ' ' || MilestoneLine[j] == '='))
+			j++;
+		for (; j < MilestoneLen && MilestoneLine[j] >= '0' && MilestoneLine[j] <= '9'; j++)
+			value = value * 10 + (MilestoneLine[j] - '0');
+		TUint32 sec = SyborgInterrupt::TickCount / 1024;
+		if (key == 0x46)
+		{
+			VarCrumb(KCrumbUiPhase, value);
+			VarCrumb(KCrumbUiPhaseSec, sec);
+		}
+		else if (key == 0x41)
+		{
+			VarCrumb(KCrumbSysState, value);
+			VarCrumb(KCrumbSysStateSec, sec);
+		}
+		return;
+	}
+}
+
+static void MilestoneSniff(TUint aLetter)
+{
+	if (aLetter == '\n' || aLetter == '\r')
+	{
+		if (MilestoneLen > 8 && MilestoneLine[0] == 'S' && MilestoneLine[3] == 'P' && MilestoneLine[6] == 'P')
+			MilestoneLineDone();		// "SYBPROP:"
+		MilestoneLen = 0;
+		return;
+	}
+	if (MilestoneLen < (TInt)sizeof(MilestoneLine))
+		MilestoneLine[MilestoneLen++] = (char)aLetter;
+}
+
 EXPORT_C void Syborg::DebugOutput(TUint aLetter)
 {
 	LogPutc(aLetter);
+	MilestoneSniff(aLetter);
 	if(!iDebugPortBase)
     {
 		DebugInit();

@@ -1,0 +1,98 @@
+268,275
+precache loop,269,275
+precache loop,270,275
+precache loop,271,275
+precache loop,272,275
+precache loop,273,275
+precache loop,274,275
+Thread Autolock::Autolock Killed -33
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by GSServer.exe::gsserver
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=006002b0 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=006002b0 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 request 0x8005 args 00000000 00000000 completed 0 by GSServer.exe::gsserver
+SYBCODE: Z:\sys\bin\alfclient.dll code=70b10000+1ae48 data=00000000+0 bss=00000000+0 ep=70b10000
+SYBCODE: Z:\sys\bin\bganimationcontrol.dll code=70b48000+2164 data=00000000+0 bss=00000000+0 ep=70b48000
+SYBCODE: Z:\sys\bin\fgcontrol.dll code=70b50000+9a4 data=00000000+0 bss=00000000+0 ep=70b50000
+SYBCODE: Z:\sys\bin\ftokenclient.dll code=70b30000+480 data=00000000+0 bss=00000000+0 ep=70b30000
+SYBCODE: Z:\sys\bin\installedappsregistry.dll code=70b00000+4678 data=00000000+0 bss=00000000+0 ep=70b00000
+SYBCODE: Z:\sys\bin\javaregistry.dll code=70af8000+22d4 data=00000000+0 bss=00000000+0 ep=70af8000
+SYBCODE: Z:\sys\bin\javaregistrymidpclient.dll code=70b08000+2290 data=00000000+0 bss=00000000+0 ep=70b08000
+SYBCODE: Z:\sys\bin\menucontrol.dll code=70b40000+1364 data=00000000+0 bss=00000000+0 ep=70b40000
+SYBCODE: Z:\sys\bin\menumodel.dll code=70ae8000+8dc0 data=00000000+0 bss=00000000+0 ep=70ae8000
+SYBCODE: Z:\sys\bin\presentationmanager.dll code=70b38000+301c data=00000000+0 bss=00000000+0 ep=70b38000
+SYBCODE: Z:\sys\bin\menu3.exe code=70ad8000+84f8 data=00400000+0 bss=00400000+0 ep=70ad8000
+SYBCODE: Z:\sys\bin\alfappservercore.dll code=70b60000+126bc data=00000000+0 bss=00000000+0 ep=70b60000
+SYBCODE: Z:\sys\bin\hitchcock.dll code=70b78000+68204 data=00000000+0 bss=00000000+0 ep=70b78000
+SYBCODE: Z:\sys\bin\alfredserver.exe code=70b58000+62c data=00400000+0 bss=00400000+0 ep=70b58000
+SYBCODE: Z:\sys\bin\AlfTransEffectPlugin.dll code=70be8000+7f0 data=00000000+0 bss=00000000+0 ep=70be8000
+SYBPROP: vcommandmanager::vcommandmanager sets 101f75b6/4 = 1
+SYBCODE: Z:\sys\bin\menuviewscommon.dll code=70bf8000+61dc data=00000000+0 bss=00000000+0 ep=70bf8000
+SYBCODE: Z:\sys\bin\menugridview.dll code=70bf0000+7e3c data=00000000+0 bss=00000000+0 ep=70bf0000
+SYBCODE: Z:\sys\bin\menugridviewsrv.dll code=70c00000+113c data=00000000+0 bss=00000000+0 ep=70c00000
+SYBCODE: Z:\sys\bin\menuviewscommonsrv.dll code=70c08000+d4 data=00000000+0 bss=00000000+0 ep=70c08000
+SYBCODE: Z:\sys\bin\fgview.dll code=70c10000+12d0 data=00000000+0 bss=00000000+0 ep=70c10000
+ISCPEER: channel 53 opened by locationconfigurationcontroller.exe::Main (handle 6)
+ISCPEER: ch 53 open, serves resources (0): 
+SYBCODE: Z:\sys\bin\eposnwprv.dll code=70c20000+1514 data=00000000+0 bss=00000000+0 ep=70c20000
+SYBCODE: Z:\sys\bin\eposprivacy.dll code=70c28000+6f4 data=00000000+0 bss=00000000+0 ep=70c28000
+SYBCODE: Z:\sys\bin\eposprvtyp.dll code=70c30000+568 data=00000000+0 bss=00000000+0 ep=70c30000
+SYBCODE: Z:\sys\bin\eposutils.dll code=70c38000+4a4 data=00000000+0 bss=00000000+0 ep=70c38000
+SYBCODE: Z:\sys\bin\npaprivlistener.dll code=70c18000+1224 data=00000000+0 bss=00000000+0 ep=70c18000
+SYBCODE: Z:\sys\bin\SettingsPluginHandler.dll code=70c48000+c20 data=00000000+0 bss=00000000+0 ep=70c48000
+SYBCODE: Z:\sys\bin\SettingsUtility.dll code=70c50000+801c data=00000000+0 bss=00000000+0 ep=70c50000
+SYBCODE: Z:\sys\bin\StartupSettings.EXE code=70c40000+354 data=00400000+0 bss=00400000+0 ep=70c40000
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 03 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 03 0e 01 00 
+Thread StartupSettings.EXE::Main Killed -18
+SYBCODE: Z:\sys\bin\eposmodset.dll code=70c68000+3108 data=00000000+0 bss=00000000+0 ep=70c68000
+SYBCODE: Z:\sys\bin\locationconfigurator.dll code=70c60000+d30 data=00000000+0 bss=00000000+0 ep=70c60000
+[TFAI]Mediabar::MainL()
+[TFAI]CToolbarNotifier::ConstructL()
+ISCPEER: ch 53 send (28): 00 00 00 1b 16 00 00 00 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 
+SYBCODE: Z:\sys\bin\eposindicator.dll code=70c78000+278 data=00000000+0 bss=00000000+0 ep=70c78000
+SYBCODE: Z:\sys\bin\locationindicator.dll code=70c70000+53c data=00000000+0 bss=00000000+0 ep=70c70000
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 00 73 00 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 04 0d 00 00 
+ISCPEER: ch 53 deliver (28): 00 6c 00 1b 16 00 35 00 00 2a 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 
+SYBCODE: Z:\sys\bin\epos_suplterminitiation.dll code=70c88000+ca8 data=00000000+0 bss=00000000+0 ep=70c88000
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 04 0e 01 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 05 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 01 51 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 05 0e 01 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 06 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 06 0e 01 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 07 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 07 0e 01 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 08 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 08 0e 01 00 
+ISCPEER: ch 53 send (12): 00 00 00 54 06 00 00 00 09 0d 00 00 
+ISCPEER: ch 53 deliver (12): 00 6c 00 54 06 00 35 00 09 0e 01 00 
+SYBCODE: Z:\sys\bin\eposlmsearchlib.dll code=70ca0000+1894 data=00000000+0 bss=00000000+0 ep=70ca0000
+SYBCODE: Z:\sys\bin\locationutility.dll code=70c98000+6ec data=00000000+0 bss=00000000+0 ep=70c98000
+SYBCODE: Z:\sys\bin\locationcontextplugin.dll code=70c90000+171c data=00000000+0 bss=00000000+0 ep=70c90000
+SYBCODE: Z:\sys\bin\javaregistry.exe code=70ca8000+4d08 data=00400000+18 bss=00400018+0 ep=70ca8000
+SYBCODE: Z:\sys\bin\menuhandlerdrm.dll code=70cb0000+698 data=00000000+0 bss=00000000+0 ep=70cb0000
+SYBPROP: vcommandmanager::vcommandmanager sets 101f75b6/4 = 2
+SYBLCD: fb probe hash 58455e23 diff 12720 px(0,1)=03030303 px(120,160)=ff000000 px(10,300)=ff000000
+SYBCODE: Z:\sys\bin\Pbk2Commands.dll code=703a8000+6798 data=00000000+0 bss=00000000+0 ep=703a8000
+SYBCODE: Z:\sys\bin\Pbk2UIControls.dll code=707d0000+1e3a4 data=00000000+0 bss=00000000+0 ep=707d0000
+SYBCODE: Z:\sys\bin\Pbk2UIExt.dll code=701c0000+3f74 data=00000000+0 bss=00000000+0 ep=701c0000
+SYBCODE: Z:\sys\bin\Pbk2GroupUI.dll code=70000000+8ea8 data=00000000+0 bss=00000000+0 ep=70000000
+SYBPROP: vcommandmanager::[7513248]NssVasCHThread sets 101f75b6/1 = 1
+SYBCODE: Z:\sys\bin\Pbk2Commands.dll code=703a8000+6798 data=00000000+0 bss=00000000+0 ep=703a8000
+SYBCODE: Z:\sys\bin\Pbk2UIControls.dll code=707d0000+1e3a4 data=00000000+0 bss=00000000+0 ep=707d0000
+SYBCODE: Z:\sys\bin\Pbk2UIExt.dll code=701c0000+3f74 data=00000000+0 bss=00000000+0 ep=701c0000
+SYBCODE: Z:\sys\bin\Pbk2GroupUI.dll code=70000000+8ea8 data=00000000+0 bss=00000000+0 ep=70000000
+SYBPROP: vcommandmanager::VCManagerThread sets 101f75b6/4 = 3
+SYBCODE: Z:\sys\bin\SortUtilImpl.dll code=701c0000+298 data=00000000+0 bss=00000000+0 ep=701c0000
+SYBPROP: vcommandmanager::[7513248]NssVasCHThread sets 101f75b6/1 = 0
+SYBPROP: vcommandmanager::[7513248]NssVasCHThread sets 101f75b6/1 = 0
+SYBPROP: vcommandmanager::[7513248]NssVasCHThread sets 101f75b6/1 = 0
+SYBPROP: vcommandmanager::VCManagerThread sets 101f75b6/4 = 4
+SYBLCD: fb probe hash 58455e23 diff 12720 px(0,1)=03030303 px(120,160)=ff000000 px(10,300)=ff000000
+SYBLCD: fb probe hash 58455e23 diff 12720 px(0,1)=03030303 px(120,160)=ff000000 px(10,300)=ff000000
+totoro: board config at end [modem.imei=490154203237518;modem.power_off_ms=3000;modem.ind=09ef0506@35>09c0;m]
+totoro E1: 245760 ticks, stopping watchdog kicks -> reset
+
+--- end ---

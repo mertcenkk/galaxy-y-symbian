@@ -59,6 +59,13 @@ const TUint KHwSVPPlatformDevice	= KHwBaseScratch + 0x5C00;
 const TUint KHwBaseClcd			= KHwBaseScratch + 0x6800;
 //  - exyin's pointer registers: a virtual page fed by EINPUT (E6e).
 const TUint KHwBaseKmiPointer		= KHwBaseScratch + 0x6C00;
+//  - syborg-snd (sybsnd.h): a zero page, so SybSnd::Present() is false (silent audio).
+const TUint KHwSVPAudioDevice		= KHwBaseScratch + 0x7000;
+//  - d_display probes syborg-gl at KHwBasePeripherals + 0x0F slots = scratch +0x5000
+//    (the breadcrumb page): its ID word never matches 0xc51d0011, so no GL.
+// Virtual pages zeroed at Init1: 0x6400..0x7FFF (the board config at 0x6000 stays).
+const TUint KHoVirtualPagesStart	= 0x6400;
+const TUint KHoVirtualPagesEnd	= 0x8000;
 
 // INTC: three banks of 32 (bank 2 at +0x180, not +0x200)
 const TUint KHoIntcImr		= 0x00;		// enable
@@ -113,6 +120,8 @@ enum TSyborgInterruptId
 	// dispatched on the next IRQ (the 1 ms tick at the latest)
 	EIntModem0 = 160,		// qembian fake modem port 0 (ISC channels 0..31, ISA 0..63)
 	EIntModem1 = 161,		// port 1 (ISC extension channels 32..63)
+	EIntFb = 162,			// d_display's vsync (raised by LCD.DLL, E6d)
+	EIntPointer = 163,		// exyin's pointer (raised by EINPUT, E6e)
 	EIntTimer1 = EIntGpt		// Syborg name kept for shared code
 };
 
@@ -241,6 +250,33 @@ static inline TInt BoardConfigCopy(char* aBuf, TInt aMax)
 		aBuf[i] = (char)p[i];
 	aBuf[i] = 0;
 	return i;
+}
+
+// An integer from the board config ("key=123;"), or aDefault.
+static inline TInt BoardConfigIntValue(const char* aKey, TInt aDefault)
+{
+	const volatile TUint8* p = (const volatile TUint8*)(KHwSVPPlatformDevice + 0x400);
+	TInt klen = 0;
+	while (aKey[klen])
+		++klen;
+	for (TInt i = 0; i < 0x400 && p[i]; )
+	{
+		TInt k = 0;
+		while (k < klen && i + k < 0x400 && p[i + k] == (TUint8)aKey[k])
+			++k;
+		if (k == klen && i + k < 0x400 && p[i + k] == '=')
+		{
+			TInt v = 0;
+			for (i += k + 1; i < 0x400 && p[i] >= '0' && p[i] <= '9'; ++i)
+				v = v * 10 + (p[i] - '0');
+			return v;
+		}
+		while (i < 0x400 && p[i] && p[i] != ';')
+			++i;
+		if (i < 0x400 && p[i] == ';')
+			++i;
+	}
+	return aDefault;
 }
 
 #endif  // __SYBORG_H__

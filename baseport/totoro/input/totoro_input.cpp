@@ -188,6 +188,7 @@ public:
 	TInt iX, iY;
 	TBool iTouchKeyDown;
 	TInt iTouchKeyCode;
+	TBool iExyin;		// qembian's exyin owns the digitiser (board config exyin.*)
 	};
 
 DTotoroInput::DTotoroInput()
@@ -245,6 +246,9 @@ void DTotoroInput::PollTouch()
 			}
 		return;
 		}
+
+	if (iExyin)
+		return;		// pen events: exyin's (fed through its pointer page in E6e)
 
 	TInt touches = b[0] & 0x0F;
 	if (touches > 0 && (b[2] >> 4) >= 1)
@@ -320,8 +324,12 @@ TInt DTotoroInput::Create()
 	SdaHigh();
 	SclHigh();
 	iKeyState = 0;
-	TInt r = Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
-	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d)", KPollTicks, r);
+	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
+	// EINPUT then keeps the keys only.
+	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
+	TInt r = iExyin ? KErrNone : Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
+	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s)", KPollTicks, r,
+				 iExyin ? ", digitiser left to exyin" : "");
 	iTimer.OneShot(KPollTicks, iDfc);
 	return KErrNone;
 	}

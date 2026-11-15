@@ -53,7 +53,12 @@ void SyborgInterrupt::Init1()
 		Handlers[i].iIsr = Spurious;
 	}
 	DisableAndClearAll();
+	// qembian stand-in virtual device pages (syborg.h): zero, whatever Linux left
+	for (TUint o = KHoVirtualPagesStart; o < KHoVirtualPagesEnd; o += 4)
+		SetReg32(KHwBaseScratch + o, 0);
 	for (TInt i = EVarCrumbMagic + 1; i <= EVarCrumbImr0; i++)
+		VarCrumb(i, 0);
+	for (TInt i = 54; i <= 58; i++)		// modem self-test, start-up milestones (assp.cpp)
 		VarCrumb(i, 0);
 	VarCrumb(EVarCrumbMagic, 0x56415231);
 	Arm::SetIrqHandler((TLinAddr)SyborgInterrupt::IrqDispatch);
@@ -109,13 +114,14 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 // E1 bring-up: stop kicking after ~2 min of ticks, so even a
 // fully working boot ends in a watchdog reset into CWM with the log ring
 // intact, instead of needing a battery pull that would wipe it.
-const TUint32 KE1RunTicks = 120 * 1024;	// 2 minutes: time to try keys and touch
+const TUint32 KE1RunTicks = 120 * 1024;	// default 2 minutes; board config totoro.run_s overrides
+TUint32 SyborgInterrupt::RunTicks = KE1RunTicks;
 
 void SyborgInterrupt::KickWatchdog()
 {
-	if (TickCount >= KE1RunTicks)
+	if (TickCount >= RunTicks)
 	{
-		if (TickCount == KE1RunTicks)
+		if (TickCount == RunTicks)
 			{
 			char cfg[80];
 			BoardConfigCopy(cfg, sizeof(cfg));

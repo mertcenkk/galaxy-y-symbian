@@ -1,0 +1,12 @@
+--- a/src/standins/_shared/iscpeer.inl
++++ b/src/standins/_shared/iscpeer.inl
+@@ -69,6 +69,9 @@
+ void HostedIoWrite(TUint32 aAddr, TUint32 aValue);
+ static inline TUint32 ModemRead(TInt aOff) { return HostedIoRead(KModemBase + aOff); }
+ static inline void ModemWrite(TInt aOff, TUint32 aValue) { HostedIoWrite(KModemBase + aOff, aValue); }
++#elif defined(__TOTORO__)	// symbian-s5360's totoro board: the modem core runs in its variant (totoro_modem.cpp)
++static inline TUint32 ModemRead(TInt aOff) { return TotoroModemRead(KModemBase + aOff); }
++static inline void ModemWrite(TInt aOff, TUint32 aValue) { TotoroModemWrite(KModemBase + aOff, aValue); }
+ #else
+ static inline TUint32 ModemRead(TInt aOff) { return *(volatile TUint32*)(KModemBase + aOff); }
+ static inline void ModemWrite(TInt aOff, TUint32 aValue) { *(volatile TUint32*)(KModemBase + aOff) = aValue; }

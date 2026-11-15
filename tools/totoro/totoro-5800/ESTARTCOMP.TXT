@@ -1,0 +1,13 @@
+# ESTARTCOMP.TXT for the totoro (Samsung GT-S5360) 5800 hybrid (symbian-s5360, E6c).
+# NOTE: EStart only splits lines on CR LF.
+#
+# C: internal RAM (local drive 0, MEDINT): formatted at every boot (no NAND or NVMemory yet).
+# Z: ROFS1/2/3 from the SD card's SYBROFS partition (MEDSD.PDD, local drives 9/10/11).
+# E: the SD card's FAT partition (MEDSD.PDD, local drive 1). No format or scan flags: a
+#    driver bug must never lead EStart to reformat the card. No D: (one RAM drive only).
+
+C: 0  ELOCAL FAT  0       FS_FORMAT_COLD,FS_SYNC_DRIVE           # internal RAM
+Z: 9  EROFS ROFS  0       FS_COMPOSITE                           # COMPOSITE (ROFSn+ROMFS)
+Z: 10 EROFS ROFS  0       FS_COMPOSITE
+Z: 11 EROFS ROFS  0       FS_COMPOSITE
+E: 1  ELOCAL FAT  0       0                                      # MEMORY CARD (SD p1)
