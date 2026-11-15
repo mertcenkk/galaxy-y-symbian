@@ -1,0 +1,201 @@
+/*
+ * kexec_stub: boot a raw native payload on the running Galaxy Y Linux
+ * (CM11 / CWM kernel, CONFIG_KEXEC=y) without writing anything to NAND.
+ *
+ *   kexec_stub load <boot_stub.bin>   stage the image (harmless)
+ *   kexec_stub unload                 drop a staged image
+ *   kexec_stub exec                   sync, then jump into the staged image
+ *
+ * After "exec" Linux is gone until the next power cycle; pulling the
+ * battery boots the untouched boot partition (Android or CWM) again.
+ *
+ * Freestanding ARM EABI Linux program: raw syscalls, no libc, so it builds
+ * with arm-none-eabi-gcc. Original code (MIT).
+ */
+
+typedef unsigned long  ulong;
+typedef unsigned int   size_t;
+
+#define NR_exit        1
+#define NR_read        3
+#define NR_write       4
+#define NR_open        5
+#define NR_close       6
+#define NR_sync        36
+#define NR_reboot      88
+#define NR_kexec_load  347
+
+#define LOAD_ADDR      0x81608000ul   /* zreladdr: link.ld */
+#define PAGE           4096ul
+#define MAX_IMAGE      (256u * 1024u)
+
+#define LINUX_REBOOT_MAGIC1      0xfee1deadul
+#define LINUX_REBOOT_MAGIC2      672274793ul
+#define LINUX_REBOOT_CMD_KEXEC   0x45584543ul
+
+struct kexec_segment {
+    const void *buf;
+    size_t bufsz;
+    ulong mem;
+    size_t memsz;
+};
+
+static long sys4(long n, long a, long b, long c, long d)
+{
+    register long r0 __asm__("r0") = a;
+    register long r1 __asm__("r1") = b;
+    register long r2 __asm__("r2") = c;
+    register long r3 __asm__("r3") = d;
+    register long r7 __asm__("r7") = n;
+    __asm__ volatile("svc #0"
+                     : "+r"(r0)
+                     : "r"(r1), "r"(r2), "r"(r3), "r"(r7)
+                     : "memory");
+    return r0;
+}
+
+static unsigned char image[MAX_IMAGE] __attribute__((aligned(4096)));
+static struct kexec_segment seg;
+
+static size_t slen(const char *s)
+{
+    size_t n = 0;
+    while (s[n]) {
+        n++;
+    }
+    return n;
+}
+
+static void say(const char *s)
+{
+    sys4(NR_write, 1, (long)s, (long)slen(s), 0);
+}
+
+static void say_num(long v)
+{
+    char buf[16];
+    int i = 15;
+    int neg = v < 0;
+    ulong u = neg ? (ulong)-v : (ulong)v;
+
+    buf[i] = 0;
+    do {
+        buf[--i] = (char)('0' + u % 10u);
+        u /= 10u;
+    } while (u && i > 1);
+    if (neg) {
+        buf[--i] = '-';
+    }
+    say(&buf[i]);
+}
+
+static int streq(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static int do_load(const char *path)
+{
+    long fd = sys4(NR_open, (long)path, 0 /* O_RDONLY */, 0, 0);
+    long n, total = 0;
+    long r;
+
+    if (fd < 0) {
+        say("open failed: ");
+        say_num(fd);
+        say("\n");
+        return 1;
+    }
+    while ((n = sys4(NR_read, fd, (long)(image + total),
+                     (long)(MAX_IMAGE - total), 0)) > 0) {
+        total += n;
+        if (total == (long)MAX_IMAGE) {
+            say("image too large\n");
+            return 1;
+        }
+    }
+    sys4(NR_close, fd, 0, 0, 0);
+    if (n < 0 || total < 0x30) {
+        say("read failed\n");
+        return 1;
+    }
+    if (*(unsigned int *)(image + 0x24) != 0x016F2818u ||
+        *(unsigned int *)(image + 0x28) != LOAD_ADDR) {
+        say("not a boot_stub image (zImage magic / start mismatch)\n");
+        return 1;
+    }
+
+    seg.buf = image;
+    seg.bufsz = (size_t)total;
+    seg.mem = LOAD_ADDR;
+    seg.memsz = (size_t)(((ulong)total + PAGE - 1) & ~(PAGE - 1));
+
+    r = sys4(NR_kexec_load, (long)LOAD_ADDR, 1, (long)&seg, 0);
+    if (r != 0) {
+        say("kexec_load failed: ");
+        say_num(r);
+        say("\n");
+        return 1;
+    }
+    say("staged ");
+    say_num(total);
+    say(" bytes at 0x81608000\n");
+    return 0;
+}
+
+static int do_unload(void)
+{
+    long r = sys4(NR_kexec_load, 0, 0, 0, 0);
+    say(r == 0 ? "unloaded\n" : "unload failed\n");
+    return r != 0;
+}
+
+static int do_exec(void)
+{
+    long r;
+
+    sys4(NR_sync, 0, 0, 0, 0);
+    say("jumping to staged image\n");
+    r = sys4(NR_reboot, (long)LINUX_REBOOT_MAGIC1, (long)LINUX_REBOOT_MAGIC2,
+             (long)LINUX_REBOOT_CMD_KEXEC, 0);
+    say("reboot(KEXEC) returned: ");
+    say_num(r);
+    say("  (nothing staged?)\n");
+    return 1;
+}
+
+static int main_c(int argc, char **argv)
+{
+    if (argc == 3 && streq(argv[1], "load")) {
+        return do_load(argv[2]);
+    }
+    if (argc == 2 && streq(argv[1], "unload")) {
+        return do_unload();
+    }
+    if (argc == 2 && streq(argv[1], "exec")) {
+        return do_exec();
+    }
+    say("usage: kexec_stub load <file> | unload | exec\n");
+    return 2;
+}
+
+void __attribute__((noreturn, used)) c_start(long *sp)
+{
+    int argc = (int)sp[0];
+    char **argv = (char **)(sp + 1);
+
+    sys4(NR_exit, main_c(argc, argv), 0, 0, 0);
+    for (;;) {
+    }
+}
+
+__asm__(
+    ".text\n"
+    ".global _start\n"
+    "_start:\n"
+    "    mov r0, sp\n"
+    "    bl  c_start\n");
