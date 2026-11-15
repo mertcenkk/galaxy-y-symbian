@@ -130,3 +130,19 @@ Breadcrumb after the run (the phone rebooted itself; USB needed a replug):
 | irq_ticks = irq_count | 6024 | 1024 + 5000 GPT1 interrupts, nothing else |
 | irq_spurious | 0 | masking everything first worked |
 | fault_* | 0 | no aborts or undefined instructions |
+
+## Caches and watchdog (run 4, 2026-11-15)
+
+- **Watchdog**: Linux drives watchdog 2 (`0x088A0010`, `/dev/watchdog`);
+  under CWM it reads `0x80` (disabled). Watchdog 1 (`0x088A0000`) reads
+  `0xffff3014` and is left alone. The stub arms watchdog 2 at entry with
+  `0xc00a` (EN | SRSTEN | 1 Hz | 10 s), sets INFORM3 to recovery, and
+  kicks it at every stage and every 1024 IRQ ticks. A watchdog reset
+  **keeps scratch RAM**, so a hang now leaves its breadcrumb and comes
+  back to CWM by itself.
+- **Self-test**: at stage 13 the stub stops kicking. The phone reset about
+  10 s later; flags stayed 0, so the soft-reset fallback never ran.
+- **Caches**: with I + D caches on (SCTLR `0x00c5387d`; DRAM Normal WB, I/O
+  and scratch Strongly Ordered), a busy loop timed by the IRQ tick went
+  from 985,216 to 26,786,097 iterations per 256 ticks: **27.2× faster**.
+- IRQ ticks 6536 = 1024 + 256 + 256 + 5000, 0 spurious, no faults.
