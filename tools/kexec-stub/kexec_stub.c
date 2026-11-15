@@ -232,7 +232,7 @@ static int do_peek(ulong addr, int raw)
         "uart_ucr", "uart_div", "uart_lsr_up", "sctlr_mmu",
         "irq_ticks", "irq_count", "irq_spurious", "last_spurious_irq",
         "svc_number", "svc_result", "fault_type", "fault_lr", "fault_spsr",
-        "fault_fsr", "fault_far", "w31"
+        "fault_fsr", "fault_far", "w27", "w28", "w29", "w30", "w31"
     };
     long fd = sys4(NR_open, (long)"/dev/mem", 0x101000 /* O_RDONLY|O_SYNC */,
                    0, 0);

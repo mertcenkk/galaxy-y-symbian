@@ -76,7 +76,7 @@ the bootloader's. A cold boot from NAND remains the final test.
 | ticks | 1024 | GPT channel 1 ticks at ~1 kHz from the 32 kHz clock |
 | machine / atags | 0x1dd / 0x81601000 | as passed by ARM kexec |
 | cpsr | 0x800000d3 | SVC mode, IRQ/FIQ masked |
-| sctlr | 0x00c52879 | MMU, D-cache and I-cache off |
+| sctlr | 0x00c52879 | **MMU on** (Linux kexec identity map), D-cache and I-cache off, high vectors (V) set |
 | lcdc_cr / status | 0x800 / 0xa9898000 | DMA off, FIFO empty after the bars |
 | gpt_csr | 0x89000000 | EN, INT_EN and PWRON set; flag acked |
 
@@ -104,3 +104,29 @@ bit 4, then programs 115200 8N1 from the live clock: 156 MHz × N/M =
 kexec run: flags 0, `uart_ucr` 0x10, `uart_div` 32, `uart_lsr_up` 0x60.
 The log is now on UART-A at 115200 baud; to see it, wire a 619 kΩ JIG and
 a USB-serial adapter to the micro-USB port.
+
+## MMU, vectors and IRQ tick (run 3, 2026-11-15)
+
+Under kexec the stub is entered with the **MMU already on**: Linux
+2.6.35's ARMv6 `cpu_v6_reset` is just `mov pc, r0`, so
+`setup_mm_for_reboot()`'s flat identity map stays active. Caches are
+off. A cold boot from the bootloader will enter with the MMU off;
+`bcm_mmu_enable()` works in both cases because the old map and ours are
+both identity for everything the stub touches.
+
+`mmu.c` installs its own L1 table (1 MiB sections). Everything is
+identity-mapped Strongly Ordered and execute-never, except
+0x80000000–0x9FFFFFFF, which is identity Normal memory. VA `0xFFF00000`
+maps to PA `0x81700000`, so the high-vector page is PA `0x817F0000`.
+ARM1136 has no VBAR, and address 0 is OneNAND / boot ROM.
+
+Breadcrumb after the run (the phone rebooted itself; USB needed a replug):
+
+| Word | Value | Meaning |
+|---|---|---|
+| stage | 11 | all stages, including MMU, vectors, SVC and the IRQ tick |
+| flags | 0 | no timeouts, SVC result matched |
+| svc_number / svc_result | 0x42 / 0x422345 | SVC dispatched through our table |
+| irq_ticks = irq_count | 6024 | 1024 + 5000 GPT1 interrupts, nothing else |
+| irq_spurious | 0 | masking everything first worked |
+| fault_* | 0 | no aborts or undefined instructions |
