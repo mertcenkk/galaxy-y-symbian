@@ -93,7 +93,12 @@ void SyborgInterrupt::KickWatchdog()
 	if (TickCount >= KE1RunTicks)
 	{
 		if (TickCount == KE1RunTicks)
+			{
+			char cfg[80];
+			BoardConfigCopy(cfg, sizeof(cfg));
+			Kern::Printf("totoro: board config at end [%s]", cfg);
 			Kern::Printf("totoro E1: %d ticks, stopping watchdog kicks -> reset", TickCount);
+			}
 		return;
 	}
 	SetReg32(KHwBaseWdt2, KWdtCrEn | KWdtCrSrstEn | KWdtTimeoutS);	// 1 Hz clock; any write reloads

@@ -219,6 +219,17 @@ EXPORT_C void Syborg::Init3()
 	VarCrumb(EVarCrumbTickCsr, Reg32(tick + 0x04));
 	VarCrumb(EVarCrumbImr0, Reg32(KHwBaseIntc + KHoIntcImr));
 	Kern::Printf("totoro: GPT1 tick on, %d us", KMsTickPeriod);
+	{
+	// board config window for qembian stand-ins (written by the boot stub)
+	char cfg[100];
+	TInt n = BoardConfigCopy(cfg, sizeof(cfg));
+	const volatile TUint32* w = (const volatile TUint32*)(KHwSVPPlatformDevice + 0x400);
+	VarCrumb(EVarCrumbCfgLen, n | ((TUint8)cfg[0] << 16));
+	VarCrumb(EVarCrumbCfgHead, w[0]);
+	const volatile TUint8* p = (const volatile TUint8*)w;
+	TInt i = n;
+	Kern::Printf("totoro: board config [%s%s]", cfg, p[i] ? "..." : "");
+	}
 	SyborgInterrupt::Init3();
 
 	// !@!

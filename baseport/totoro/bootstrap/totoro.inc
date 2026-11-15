@@ -22,15 +22,15 @@
 ; Physical memory (see docs/native/eka2-port.md)
 ;   0x80000000-0x815FFFFF  modem (CP) side: never RAM for us
 ;   0x81600000-0x817FFFFF  boot stub + its vectors
-;   0x81800000-0x81FFFFFF  this ROM image, as placed by kexec_stub "chain"
-;   0x82000000-0x97FFFFFF  EKA2 RAM (Linux had mem=362M from 0x81600000)
+;   0x81800000-0x857FFFFF  this ROM image (64 MB slot), placed by kexec_stub "chain"
+;   0x85800000-0x97FFFFFF  EKA2 RAM, 296 MB (Linux had mem=362M from 0x81600000)
 ;-------------------------------------------------------------------------------
-KHwRamBaseAddr		EQU	0x82000000
-KHwRamSizeMb		EQU	352
-KHwRamSize		EQU	0x16000000
+KHwRamBaseAddr		EQU	0x85800000
+KHwRamSizeMb		EQU	296
+KHwRamSize		EQU	0x12800000
 
 KHwRomImageBase		EQU	0x81800000	; BCM_CHAIN_ROM_ADDR
-KHwRomImageMax		EQU	0x00800000	; 8 MB
+KHwRomImageMax		EQU	0x04000000	; 64 MB (the 5800 hybrid core is 45 MB)
 
 ;-------------------------------------------------------------------------------
 ; I/O, physical. Each is one 4K page except scratch RAM (16 pages).

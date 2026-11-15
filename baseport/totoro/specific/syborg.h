@@ -50,6 +50,16 @@ const TUint KHwBaseSdio3		= KHwBasePeripherals + 0x08*KHwLinSeparation;	// 0x084
 const TUint KHwBaseGpio			= KHwBasePeripherals + 0x09*KHwLinSeparation;	// 0x088CE000
 const TUint KHwBaseScratch		= KHwBasePeripherals + 0x0A*KHwLinSeparation;	// 0x28000000, 64K
 
+// qembian stand-in compatibility (src/standins): devices that are QEMU models on
+// Syborg live in scratch RAM pages on totoro (no hardware behind them).
+//  - BoardConfig() reads "key=value;..." at KHwSVPPlatformDevice + 0x400: 0x28006000,
+//    written by the boot stub from the kexec chain descriptor (kexec_stub chain ... config).
+const TUint KHwSVPPlatformDevice	= KHwBaseScratch + 0x5C00;
+//  - d_display's ORIENTATION/PARTIAL registers: a virtual page our LCD driver reads.
+const TUint KHwBaseClcd			= KHwBaseScratch + 0x6800;
+//  - exyin's pointer registers: a virtual page fed by EINPUT (E6e).
+const TUint KHwBaseKmiPointer		= KHwBaseScratch + 0x6C00;
+
 // INTC: three banks of 32 (bank 2 at +0x180, not +0x200)
 const TUint KHoIntcImr		= 0x00;		// enable
 const TUint KHoIntcIcr		= 0x08;		// clear (write 1)
@@ -194,7 +204,9 @@ enum TVarCrumb
 	EVarCrumbKicks,				// watchdog kicks
 	EVarCrumbTickCsr,			// GPT1 CSR after Init3
 	EVarCrumbImr0,				// INTC IMR bank 0 after Init3
-	EVarCrumbFrames				// 40: frames pushed to the panel (LCD.DLL)
+	EVarCrumbFrames,			// 40: frames pushed to the panel (LCD.DLL)
+	EVarCrumbCfgLen = 51,		// board config length seen by Init3 | first byte << 16
+	EVarCrumbCfgHead = 52		// first 4 board config bytes seen by Init3
 };
 const TUint KHoCrumb = 0x5000;
 static inline void VarCrumb(TInt aIdx, TUint32 aVal)
@@ -205,6 +217,17 @@ static inline void VarCrumbInc(TInt aIdx)
 {
 	TUint32 a = KHwBaseScratch + KHoCrumb + 4*aIdx;
 	SetReg32(a, Reg32(a) + 1);
+}
+
+// Board config window (written by the boot stub; read by BoardConfig()).
+static inline TInt BoardConfigCopy(char* aBuf, TInt aMax)
+{
+	const volatile TUint8* p = (const volatile TUint8*)(KHwSVPPlatformDevice + 0x400);
+	TInt i = 0;
+	for (; i < aMax - 1 && p[i]; i++)
+		aBuf[i] = (char)p[i];
+	aBuf[i] = 0;
+	return i;
 }
 
 #endif  // __SYBORG_H__

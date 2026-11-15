@@ -295,3 +295,29 @@ Read from qembian's sources (`scripts/build-standins.sh`, `src/standins`, `src/h
 **Order:** (a) ROFS in MEDSD + memory/loader + board config, (b) modem core in-kernel, (c) profile +
 kernel-side build + hybrid compose, (d) display scaling, (e) touch bridge and audio stub, (f) boot and
 work through the S60 start-up in the log ring.
+
+## E6a result (2026-11-15): ROFS from the card, new memory layout, board config
+
+Run `e6a-run2` (kexec `chain boot_stub.bin e1.img board.cfg`, dedicated card in): boots to the text
+shell on the new layout (ROM slot 64 MB at `0x81800000`, EKA2 RAM `0x85800000`, 296 MB), then the
+2-minute watchdog stop resets it into CWM. Logs: `docs/boot/logs/e6a-run2-tail.log`.
+
+- **ROFS.** MEDSD finds p2's SYBROFS v2 header and registers the ROFS media; with
+  `Y: 9 EROFS ROFS` in `estart.txt`, ESTART lists the 5800's first ROFS image: `DevIcon.fil`,
+  `DevLogo.fil`, `feeds_view_template.html`, `private\`, `Resource\`, `Sys\`, `System\`
+  (write-protected, as it should be). E: still mounts and passes the write test alongside it
+  (both drives share MEDSD's one DFC queue). SD crumbs: ~17,000–32,000 reads, ~210 writes,
+  no init error.
+- **Board config.** The stub copies the config string from the chain descriptor to
+  `0x28006000`. The kernel reads it back at Init3 and again at the end of the run:
+  `totoro: board config at end [modem.imei=490154203237518;exyin.rotate=270;…]`.
+  Crumbs: word 53 = stub staged 0x80 bytes, first byte `m`; words 51–52 = kernel saw the same
+  string (`mode…`).
+- **Gotcha.** After the watchdog reset, `0x28006000` holds garbage: the bootloader uses that
+  scratch area itself. Verify the config only from inside the run (log or crumbs 51–53), never by
+  peeking it from CWM afterwards.
+- **Log ring.** A full boot writes ~200 KB of kernel trace, so the 8 KB ring keeps only the last
+  part. Anything that must be seen after a run goes into crumbs or is printed again just before
+  the watchdog stop (as the board config now is).
+
+Next: E6b, hosting `syborg_modem_core.c` in a kernel extension.

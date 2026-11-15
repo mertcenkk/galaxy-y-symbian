@@ -84,6 +84,11 @@
 #define BCM_CHAIN_DESC_ADDR    0x816FF000u
 #define BCM_CHAIN_ROM_ADDR     0x81800000u
 #define BCM_CHAIN_MAGIC        0x314E4843u   /* "CHN1" */
+#define BCM_CHAIN_ROM_MAX      0x04000000u   /* 64 MB ROM slot (totoro.inc) */
+#define BCM_CHAIN_CONFIG_OFF   0x100u        /* board config string in the descriptor page */
+#define BCM_CHAIN_CONFIG_MAX   0x400u
+/* Board config window for qembian stand-ins (BoardConfig(): KHwSVPPlatformDevice + 0x400) */
+#define BCM_BOARD_CONFIG_ADDR  0x28006000u
 
 /*
  * Log ring in scratch RAM, shared with the totoro bootstrap (DoWriteC) and
@@ -146,6 +151,7 @@ enum {
     CRUMB_SD_PRESENT,    /* 47: PRESENT_STATE at init */
     CRUMB_CHAIN_ROM = 46,  /* reuses SD slots: chain runs skip the SD probe */
     CRUMB_CHAIN_SIZE = 47,
+    CRUMB_CHAIN_CFG_LEN = 53, /* config bytes staged by kexec_stub (variant uses 48..52) */
 };
 enum {
     STAGE_ENTRY = 1,

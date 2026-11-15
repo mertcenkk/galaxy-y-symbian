@@ -55,6 +55,11 @@ def convert(lines, var):
             else:
                 dropped.append(line.strip())
             continue
+        if "efat32.fsy" in low:
+            out.append(line)
+            # E6a test: the ROFS file system, to mount the SD card's ROFS image (Y:)
+            out.append(line.replace("efat32.fsy", "erofs.fsy").replace("elocal.fsy", "erofs.fsy"))
+            continue
         if any(f in low for f in DROP_FILES):
             dropped.append(line.strip())
             continue

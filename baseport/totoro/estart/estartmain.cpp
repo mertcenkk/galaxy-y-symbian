@@ -193,6 +193,7 @@ GLDEF_C TInt E32Main()
 	
 	fsStart.Run();
 	TotoroListDrive('E');
+	TotoroListDrive('Y');
 #ifdef __ENABLE_HOSTFS
 	fsStart.InitHostFS();
 #endif

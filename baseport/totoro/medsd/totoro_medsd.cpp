@@ -279,7 +279,62 @@ TBool TSdCard::CidAllowed() const
 	return EFalse;
 	}
 
-// ---- media driver -------------------------------------------------------
+// ---- media drivers ------------------------------------------------------
+//
+// One SD card, two media, one DFC queue (so one thread owns the SDHCI):
+//  - FAT: MBR partition p1 (types 0x0B/0x0C/0x06/0x0E) as local drive KSdLocalDrive
+//    (EFixedMedia1); writable only for allowlisted cards;
+//  - ROFS: MBR partition of type 0xDA holding qembian's SYBROFS image (romcompose.py
+//    --rofs-drives: 4 KB header "SYBROFS\0", size, version 2, count, {drive, offset, size}...,
+//    data from +0x1000), served read-only on the drives the header names (EFixedMedia2,
+//    KPartitionTypeRofs), as qembian's medrofs stand-in serves it from QEMU's flash window.
+
+const TUint8 KPartTypeRofsRaw = 0xDA;
+const TInt KMaxRofs = 4;
+
+static TSdCard TheCard;
+static TBool CardOk;
+static TBool CardWritable;
+static TUint32 FatLba, FatSectors, FatType;
+static TUint32 RofsLba;							// first sector of the SYBROFS image (header page)
+static TInt RofsCount;
+static TInt RofsDrives[KMaxRofs];
+static TInt RofsOffset[KMaxRofs], RofsLen[KMaxRofs];
+static TInt RofsSize;							// bytes of image data after the header page
+static TInt FatMediaId = -1, RofsMediaId = -1;
+static TUint32 Sector[128];
+
+static inline TUint32 Le32(const TUint8* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
+
+// Read aLen bytes at byte offset aPos of the card into the request's client buffer.
+static TInt ReadToClient(TLocDrvRequest& m, Int64 aPos, Int64 aLen, TUint32& aCounter)
+	{
+	TInt done = 0;
+	while (aLen > 0)
+		{
+		TUint32 lba = (TUint32)(aPos >> 9);
+		TInt off = (TInt)(aPos & 511);
+		TInt n = 512 - off;
+		if (n > aLen) n = (TInt)aLen;
+		if (TheCard.ReadBlock(lba, Sector) != KErrNone)
+			{
+			Kern::Printf("totoro SD: read LBA %d failed %08x", lba, TheCard.iErr);
+			return KErrCorrupt;
+			}
+		TPtrC8 des((const TUint8*)Sector + off, n);
+		TInt r = m.WriteRemote(&des, done);
+		if (r != KErrNone)
+			return r;
+		done += n;
+		aPos += n;
+		aLen -= n;
+		VarCrumb(48, ++aCounter);	// breadcrumb word 48: SD block reads
+		}
+	return KErrCompletion;
+	}
+
+static TUint32 Reads, Writes;
+
 class DPhysicalDeviceMediaSd : public DPhysicalDevice
 	{
 public:
@@ -291,27 +346,29 @@ public:
 	virtual TInt Info(TInt aFunction, TAny* a1);
 	};
 
-class DMediaDriverSd : public DMediaDriver
+class DMediaDriverSdFat : public DMediaDriver
 	{
 public:
-	DMediaDriverSd(TInt aMediaId) : DMediaDriver(aMediaId) {}
-	TInt DoCreate();
+	DMediaDriverSdFat(TInt aMediaId) : DMediaDriver(aMediaId) {}
 	virtual TInt Request(TLocDrvRequest& aRequest);
-	virtual void Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg);
+	virtual void Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg) { DMediaDriver::Disconnect(aLocalDrive, aMsg); }
 	virtual TInt PartitionInfo(TPartitionInfo& anInfo);
 	virtual void NotifyPowerDown() {}
 	virtual void NotifyEmergencyPowerDown() {}
 private:
 	TInt Caps(TLocDrvRequest& m);
-	TInt Read(TLocDrvRequest& m);
 	TInt Write(TLocDrvRequest& m);
+	};
+
+class DMediaDriverSdRofs : public DMediaDriver
+	{
 public:
-	TSdCard iCard;
-	TUint32 iPartLba, iPartSectors, iPartType;
-	TUint32 iSector[128];
-	TUint32 iReads;
-	TBool iWritable;
-	TUint32 iWrites;
+	DMediaDriverSdRofs(TInt aMediaId) : DMediaDriver(aMediaId) {}
+	virtual TInt Request(TLocDrvRequest& aRequest);
+	virtual void Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg) { DMediaDriver::Disconnect(aLocalDrive, aMsg); }
+	virtual TInt PartitionInfo(TPartitionInfo& anInfo);
+	virtual void NotifyPowerDown() {}
+	virtual void NotifyEmergencyPowerDown() {}
 	};
 
 DPhysicalDeviceMediaSd::DPhysicalDeviceMediaSd()
@@ -329,82 +386,62 @@ TInt DPhysicalDeviceMediaSd::Info(TInt aFunction, TAny*)
 
 TInt DPhysicalDeviceMediaSd::Validate(TInt aDeviceType, const TDesC8*, const TVersion& aVer)
 	{
-	if (!Kern::QueryVersionSupported(iVersion, aVer) || aDeviceType != EFixedMedia1)
+	if (!Kern::QueryVersionSupported(iVersion, aVer))
 		return KErrNotSupported;
-	return KErrNone;
+	if (aDeviceType == EFixedMedia1 && FatSectors)
+		return KErrNone;
+	if (aDeviceType == EFixedMedia2 && RofsCount)
+		return KErrNone;
+	return KErrNotSupported;
 	}
 
 TInt DPhysicalDeviceMediaSd::Create(DBase*& aChannel, TInt aMediaId, const TDesC8*, const TVersion& aVer)
 	{
-	if (!Kern::QueryVersionSupported(iVersion, aVer))
+	if (!Kern::QueryVersionSupported(iVersion, aVer) || !CardOk)
 		return KErrNotSupported;
-	DMediaDriverSd* d = new DMediaDriverSd(aMediaId);
-	aChannel = d;
-	TInt r = d ? d->DoCreate() : KErrNoMemory;
-	if (r == KErrNone)
-		d->OpenMediaDriverComplete(KErrNone);
-	return r;
-	}
-
-static inline TUint32 Le32(const TUint8* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
-
-TInt DMediaDriverSd::DoCreate()
-	{
-	TInt r = iCard.Init();
-	if (r != KErrNone)
+	DMediaDriver* d = NULL;
+	if (aMediaId == FatMediaId)
 		{
-		Kern::Printf("totoro SD: init failed, step/status %08x", iCard.iErr);
-		VarCrumb(49, 0xE0000000u | iCard.iErr);	// breadcrumb word 49: SD init error
-		return KErrNotReady;
+		d = new DMediaDriverSdFat(aMediaId);
+		if (d) d->SetTotalSizeInBytes((Int64)TheCard.iSectors * 512);
 		}
-	SetTotalSizeInBytes((Int64)iCard.iSectors * 512);
-	if ((r = iCard.ReadBlock(0, iSector)) != KErrNone)
-		return KErrNotReady;
-	const TUint8* s = (const TUint8*)iSector;
-	iPartLba = 0;
-	iPartSectors = iCard.iSectors;
-	iPartType = 0;
-	if (s[510] == 0x55 && s[511] == 0xAA)
-		for (TInt i = 0; i < 4; i++)
-			{
-			const TUint8* e = s + 446 + 16 * i;
-			if (e[4] && Le32(e + 8))
-				{
-				iPartType = e[4];
-				iPartLba = Le32(e + 8);
-				iPartSectors = Le32(e + 12);
-				break;
-				}
-			}
-	iWritable = iCard.CidAllowed();
-	Kern::Printf("totoro SD: CID %08x%08x%08x%08x", iCard.iCid[3], iCard.iCid[2], iCard.iCid[1], iCard.iCid[0]);
-	Kern::Printf("totoro SD: %d sectors (%s), partition type %02x at LBA %d, %d sectors; %s",
-		iCard.iSectors, iCard.iHighCapacity ? "SDHC" : "SDSC", iPartType, iPartLba, iPartSectors,
-		iWritable ? "WRITABLE (allowlisted card)" : "READ-ONLY");
-	return iPartType ? KErrNone : KErrNotReady;
+	else if (aMediaId == RofsMediaId)
+		{
+		d = new DMediaDriverSdRofs(aMediaId);
+		if (d) d->SetTotalSizeInBytes(RofsSize);
+		}
+	else
+		return KErrNotSupported;
+	aChannel = d;
+	if (!d)
+		return KErrNoMemory;
+	d->OpenMediaDriverComplete(KErrNone);
+	return KErrNone;
 	}
 
-TInt DMediaDriverSd::PartitionInfo(TPartitionInfo& anInfo)
+// ---- FAT medium ----
+
+TInt DMediaDriverSdFat::PartitionInfo(TPartitionInfo& anInfo)
 	{
 	anInfo.iMediaSizeInBytes = TotalSizeInBytes();
 	anInfo.iPartitionCount = 1;
-	anInfo.iEntry[0].iPartitionBaseAddr = (Int64)iPartLba * 512;
-	anInfo.iEntry[0].iPartitionLen = (Int64)iPartSectors * 512;
-	anInfo.iEntry[0].iPartitionType = iPartType;
+	anInfo.iEntry[0].iPartitionBaseAddr = (Int64)FatLba * 512;
+	anInfo.iEntry[0].iPartitionLen = (Int64)FatSectors * 512;
+	anInfo.iEntry[0].iPartitionType = FatType;
 	return KErrCompletion;
 	}
 
-TInt DMediaDriverSd::Caps(TLocDrvRequest& m)
+TInt DMediaDriverSdFat::Caps(TLocDrvRequest& m)
 	{
 	TLocalDriveCapsV6& caps = *(TLocalDriveCapsV6*)m.RemoteDes();
 	caps.iType = EMediaHardDisk;
 	caps.iConnectionBusType = EConnectionBusInternal;
 	caps.iDriveAtt = KDriveAttLocal | KDriveAttRemovable;
-	caps.iMediaAtt = iWritable ? 0 : KMediaAttWriteProtected;	// only allowlisted cards are writable
+	caps.iMediaAtt = CardWritable ? 0 : KMediaAttWriteProtected;	// only allowlisted cards are writable
 	caps.iFileSystemId = KDriveFileSysFAT;
-	caps.iPartitionType = (TUint16)iPartType;
+	caps.iPartitionType = (TUint16)FatType;
 	caps.iSize = m.Drive()->iPartitionLen;
-	caps.iHiddenSectors = iPartLba;
+	caps.iHiddenSectors = FatLba;
 	caps.iEraseBlockSize = 512;
 	caps.iBlockSize = 512;
 	caps.iSectorSizeInBytes = 512;
@@ -414,40 +451,9 @@ TInt DMediaDriverSd::Caps(TLocDrvRequest& m)
 	return KErrCompletion;
 	}
 
-TInt DMediaDriverSd::Read(TLocDrvRequest& m)
+TInt DMediaDriverSdFat::Write(TLocDrvRequest& m)
 	{
-	Int64 pos = m.Pos();
-	Int64 len = m.Length();
-	if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
-		return KErrArgument;
-	TInt done = 0;
-	while (len > 0)
-		{
-		TUint32 lba = (TUint32)(pos >> 9);
-		TInt off = (TInt)(pos & 511);
-		TInt n = 512 - off;
-		if (n > len) n = (TInt)len;
-		TInt r = iCard.ReadBlock(lba, iSector);
-		if (r != KErrNone)
-			{
-			Kern::Printf("totoro SD: read LBA %d failed %08x", lba, iCard.iErr);
-			return KErrCorrupt;
-			}
-		TPtrC8 des((const TUint8*)iSector + off, n);
-		r = m.WriteRemote(&des, done);
-		if (r != KErrNone)
-			return r;
-		done += n;
-		pos += n;
-		len -= n;
-		VarCrumb(48, ++iReads);	// breadcrumb word 48: SD block reads
-		}
-	return KErrCompletion;
-	}
-
-TInt DMediaDriverSd::Write(TLocDrvRequest& m)
-	{
-	if (!iWritable)
+	if (!CardWritable)
 		return KErrAccessDenied;
 	Int64 pos = m.Pos();
 	Int64 len = m.Length();
@@ -460,34 +466,38 @@ TInt DMediaDriverSd::Write(TLocDrvRequest& m)
 		TInt off = (TInt)(pos & 511);
 		TInt n = 512 - off;
 		if (n > len) n = (TInt)len;
-		TInt r;
-		if (n != 512 && (r = iCard.ReadBlock(lba, iSector)) != KErrNone)	// read-modify-write
+		if (n != 512 && TheCard.ReadBlock(lba, Sector) != KErrNone)	// read-modify-write
 			return KErrCorrupt;
-		TPtr8 des((TUint8*)iSector + off, n, n);
-		r = m.ReadRemote(&des, done);
+		TPtr8 des((TUint8*)Sector + off, n, n);
+		TInt r = m.ReadRemote(&des, done);
 		if (r != KErrNone)
 			return r;
-		if ((r = iCard.WriteBlock(lba, iSector)) != KErrNone)
+		if (TheCard.WriteBlock(lba, Sector) != KErrNone)
 			{
-			Kern::Printf("totoro SD: write LBA %d failed %08x", lba, iCard.iErr);
+			Kern::Printf("totoro SD: write LBA %d failed %08x", lba, TheCard.iErr);
 			return KErrCorrupt;
 			}
 		done += n;
 		pos += n;
 		len -= n;
-		VarCrumb(50, ++iWrites);	// breadcrumb word 50: SD block writes
+		VarCrumb(50, ++Writes);	// breadcrumb word 50: SD block writes
 		}
 	return KErrCompletion;
 	}
 
-TInt DMediaDriverSd::Request(TLocDrvRequest& m)
+TInt DMediaDriverSdFat::Request(TLocDrvRequest& m)
 	{
 	switch (m.Id())
 		{
 		case DLocalDrive::ECaps:
 			return Caps(m);
 		case DLocalDrive::ERead:
-			return Read(m);
+			{
+			Int64 pos = m.Pos(), len = m.Length();
+			if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
+				return KErrArgument;
+			return ReadToClient(m, pos, len, Reads);
+			}
 		case DLocalDrive::EWrite:
 			return Write(m);
 		case DLocalDrive::EFormat:
@@ -499,9 +509,114 @@ TInt DMediaDriverSd::Request(TLocDrvRequest& m)
 		}
 	}
 
-void DMediaDriverSd::Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg)
+// ---- ROFS medium (positions are relative to the image data, after the header page) ----
+
+TInt DMediaDriverSdRofs::PartitionInfo(TPartitionInfo& anInfo)
 	{
-	DMediaDriver::Disconnect(aLocalDrive, aMsg);
+	anInfo.iMediaSizeInBytes = RofsSize;
+	anInfo.iPartitionCount = RofsCount;
+	for (TInt i = 0; i < RofsCount; ++i)
+		{
+		anInfo.iEntry[i].iPartitionBaseAddr = RofsOffset[i];
+		anInfo.iEntry[i].iPartitionLen = RofsLen[i];
+		anInfo.iEntry[i].iPartitionType = KPartitionTypeRofs;
+		}
+	return KErrCompletion;
+	}
+
+TInt DMediaDriverSdRofs::Request(TLocDrvRequest& m)
+	{
+	switch (m.Id())
+		{
+		case DLocalDrive::ECaps:
+			{
+			TLocalDriveCapsV6& caps = *(TLocalDriveCapsV6*)m.RemoteDes();
+			caps.iType = EMediaNANDFlash;
+			caps.iConnectionBusType = EConnectionBusInternal;
+			caps.iDriveAtt = KDriveAttLocal | KDriveAttInternal;
+			caps.iMediaAtt = KMediaAttWriteProtected;
+			caps.iFileSystemId = KDriveFileSysROFS;
+			caps.iPartitionType = KPartitionTypeRofs;
+			caps.iSize = m.Drive()->iPartitionLen;
+			caps.iHiddenSectors = 0;
+			caps.iEraseBlockSize = 0x20000;
+			caps.iBlockSize = 512;
+			SetTotalSizeInBytes(caps);
+			return KErrCompletion;
+			}
+		case DLocalDrive::ERead:
+			{
+			Int64 pos = m.Pos(), len = m.Length();
+			if (pos < 0 || len < 0 || pos + len > RofsSize)
+				return KErrArgument;
+			return ReadToClient(m, (Int64)RofsLba * 512 + 0x1000 + pos, len, Reads);
+			}
+		case DLocalDrive::EWrite:
+		case DLocalDrive::EFormat:
+		case DLocalDrive::EEnlarge:
+		case DLocalDrive::EReduce:
+			return KErrAccessDenied;
+		default:
+			return KErrNotSupported;
+		}
+	}
+
+// ---- start-up: find the partitions, register the media ----
+
+static void ProbeCard()
+	{
+	CardOk = (TheCard.Init() == KErrNone);
+	if (!CardOk)
+		{
+		Kern::Printf("totoro SD: init failed, step/status %08x", TheCard.iErr);
+		VarCrumb(49, 0xE0000000u | TheCard.iErr);	// breadcrumb word 49: SD init error
+		return;
+		}
+	CardWritable = TheCard.CidAllowed();
+	Kern::Printf("totoro SD: CID %08x%08x%08x%08x, %d sectors (%s), %s", TheCard.iCid[3], TheCard.iCid[2],
+		TheCard.iCid[1], TheCard.iCid[0], TheCard.iSectors, TheCard.iHighCapacity ? "SDHC" : "SDSC",
+		CardWritable ? "WRITABLE (allowlisted card)" : "READ-ONLY");
+	if (TheCard.ReadBlock(0, Sector) != KErrNone)
+		return;
+	const TUint8* s = (const TUint8*)Sector;
+	if (s[510] != 0x55 || s[511] != 0xAA)
+		return;
+	for (TInt i = 0; i < 4; i++)
+		{
+		const TUint8* e = s + 446 + 16 * i;
+		TUint8 t = e[4];
+		TUint32 lba = Le32(e + 8), n = Le32(e + 12);
+		if (!t || !lba || !n)
+			continue;
+		if (!FatSectors && (t == 0x0B || t == 0x0C || t == 0x06 || t == 0x0E))
+			{ FatType = t; FatLba = lba; FatSectors = n; }
+		else if (!RofsLba && t == KPartTypeRofsRaw)
+			RofsLba = lba;
+		}
+	Kern::Printf("totoro SD: FAT partition type %02x at LBA %d, %d sectors", FatType, FatLba, FatSectors);
+	if (!RofsLba || TheCard.ReadBlock(RofsLba, Sector) != KErrNone)
+		return;
+	const TUint32* h = Sector;
+	if (h[0] != 0x52425953 /*"SYBR"*/ || h[1] != 0x0053464f /*"OFS\0"*/ || h[3] != 2 || h[4] < 1 || h[4] > (TUint32)KMaxRofs)
+		{
+		Kern::Printf("totoro SD: partition 0xDA at LBA %d has no SYBROFS v2 header", RofsLba);
+		return;
+		}
+	RofsSize = (TInt)h[2];
+	for (TInt i = 0; i < (TInt)h[4]; ++i)
+		{
+		RofsDrives[i] = (TInt)h[5 + 3 * i];
+		RofsOffset[i] = (TInt)h[6 + 3 * i];
+		RofsLen[i] = (TInt)h[7 + 3 * i];
+		if (RofsOffset[i] < 0 || RofsLen[i] <= 0 || RofsOffset[i] + RofsLen[i] > RofsSize)
+			{
+			Kern::Printf("totoro SD: SYBROFS entry %d out of range", i);
+			return;
+			}
+		}
+	RofsCount = (TInt)h[4];
+	Kern::Printf("totoro SD: SYBROFS at LBA %d: %d bytes, %d image(s), drives %d..%d",
+		RofsLba, RofsSize, RofsCount, RofsDrives[0], RofsDrives[RofsCount - 1]);
 	}
 
 DECLARE_EXTENSION_PDD()
@@ -511,16 +626,35 @@ DECLARE_EXTENSION_PDD()
 
 DECLARE_STANDARD_EXTENSION()
 	{
-	DPrimaryMediaBase* pM = new DPrimaryMediaBase;
-	if (!pM)
-		return KErrNoMemory;
+	ProbeCard();
+	if (!CardOk)
+		return KErrNone;		// no card: don't fail the boot
 	TDynamicDfcQue* q;
 	TInt r = Kern::DynamicDfcQCreate(q, 24, KSdDriveName);
 	if (r != KErrNone)
 		return r;
-	pM->iDfcQ = q;
-	r = LocDrv::RegisterMediaDevice(EFixedMedia1, 1, &SdDriveNumbers[0], pM, 1, KSdDriveName);
-	pM->iMsgQ.Receive();
-	Kern::Printf("totoro SD: media registered on local drive %d (%d)", KSdLocalDrive, r);
-	return r;
+	if (FatSectors)
+		{
+		DPrimaryMediaBase* pM = new DPrimaryMediaBase;
+		if (!pM)
+			return KErrNoMemory;
+		pM->iDfcQ = q;
+		r = LocDrv::RegisterMediaDevice(EFixedMedia1, 1, &SdDriveNumbers[0], pM, 1, KSdDriveName);
+		FatMediaId = pM->iMediaId;
+		pM->iMsgQ.Receive();
+		Kern::Printf("totoro SD: FAT media on local drive %d (%d)", KSdLocalDrive, r);
+		}
+	if (RofsCount)
+		{
+		DPrimaryMediaBase* pR = new DPrimaryMediaBase;
+		if (!pR)
+			return KErrNoMemory;
+		pR->iDfcQ = q;				// same queue: one thread owns the SDHCI
+		_LIT(KRofsName, "SDRofs");
+		r = LocDrv::RegisterMediaDevice(EFixedMedia2, RofsCount, &RofsDrives[0], pR, 1, KRofsName);
+		RofsMediaId = pR->iMediaId;
+		pR->iMsgQ.Receive();
+		Kern::Printf("totoro SD: ROFS media on local drives %d..%d (%d)", RofsDrives[0], RofsDrives[RofsCount - 1], r);
+		}
+	return KErrNone;
 	}

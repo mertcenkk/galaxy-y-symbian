@@ -262,7 +262,7 @@ RestartEntry	ROUT
 	EXPORT	GetRamBanks
 GetRamBanks	ROUT
 	    push    {r1-r3,lr}
-; totoro: one fixed bank, 0x82000000 + 352 MB; the stub and this ROM image
+; totoro: one fixed bank, 0x85800000 + 296 MB; the stub and this ROM image
 ; sit below it, the modem's RAM below those.
 		ldr		r1, =KHwRamBaseAddr		; R1 = base address of usable RAM area
 		ldr		r2, =KHwRamSize			; R2 = size of usable RAM area

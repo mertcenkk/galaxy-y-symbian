@@ -187,7 +187,7 @@ static void chain_if_requested(void)
     d[0] = 0u;
     bcm_crumb(CRUMB_CHAIN_ROM, rom);
     bcm_crumb(CRUMB_CHAIN_SIZE, size);
-    if (rom != BCM_CHAIN_ROM_ADDR || size == 0u || size > 0x00800000u) {
+    if (rom != BCM_CHAIN_ROM_ADDR || size == 0u || size > BCM_CHAIN_ROM_MAX) {
         bcm_uart_puts("chain: bad descriptor\n");
         return;
     }
@@ -196,6 +196,22 @@ static void chain_if_requested(void)
     bcm_uart_puts(" size ");
     bcm_uart_puthex(size);
     bcm_uart_puts("\n");
+    /* Board config for qembian's stand-ins (BoardConfig()): the "key=value;..."
+     * string from the descriptor page, NUL-padded, into the scratch-RAM window. */
+    {
+        const volatile uint8_t *src = (const volatile uint8_t *)(BCM_CHAIN_DESC_ADDR + BCM_CHAIN_CONFIG_OFF);
+        volatile uint8_t *dst = (volatile uint8_t *)BCM_BOARD_CONFIG_ADDR;
+        uint32_t i, end = 0;
+        for (i = 0; i < BCM_CHAIN_CONFIG_MAX; i++) {
+            uint8_t c = end ? 0 : src[i];
+            if (!c) end = 1;
+            dst[i] = c;
+        }
+        ((volatile uint32_t *)BCM_CRUMB_ADDR)[CRUMB_CHAIN_CFG_LEN] = d[3] | ((uint32_t)dst[0] << 16);
+        bcm_uart_puts("chain: board config ");
+        bcm_uart_puthex(d[3]);
+        bcm_uart_puts(" bytes\n");
+    }
     bcm_intc_mask_all();                  /* Linux left sources enabled */
     bcm_crumb(CRUMB_WDT_CR, bcm_wdt_start(CHAIN_WDT_TIMEOUT_S));
     stage(STAGE_CHAIN);

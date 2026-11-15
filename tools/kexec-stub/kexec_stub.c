@@ -85,7 +85,9 @@ static struct kexec_segment seg;
  */
 #define CHAIN_DESC_ADDR  0x816FF000ul
 #define CHAIN_ROM_ADDR   0x81800000ul
-#define CHAIN_ROM_MAX    (8ul * 1024ul * 1024ul)
+#define CHAIN_ROM_MAX    (64ul * 1024ul * 1024ul)
+#define CHAIN_CONFIG_OFF 0x100ul       /* board config string, BCM_CHAIN_CONFIG_OFF */
+#define CHAIN_CONFIG_MAX 0x400ul
 #define CHAIN_MAGIC      0x314E4843ul   /* "CHN1" */
 
 /* Log ring in scratch RAM: must match BCM_LOG_* in bcm21553.h. */
@@ -332,7 +334,7 @@ static ulong page_up(ulong v)
     return (v + PAGE - 1) & ~(PAGE - 1);
 }
 
-static int do_chain(const char *stub_path, const char *rom_path)
+static int do_chain(const char *stub_path, const char *rom_path, const char *cfg_path)
 {
     long stub_len, rom_len, r;
     unsigned char *rom;
@@ -359,6 +361,18 @@ static int do_chain(const char *stub_path, const char *rom_path)
     chain_desc[1] = CHAIN_ROM_ADDR;
     chain_desc[2] = (unsigned int)rom_len;
     chain_desc[3] = 0;
+    if (cfg_path) {
+        long n = read_file(cfg_path, (unsigned char *)chain_desc + CHAIN_CONFIG_OFF, CHAIN_CONFIG_MAX - 1);
+        if (n < 0) {
+            return 1;
+        }
+        while (n > 0 && (((unsigned char *)chain_desc)[CHAIN_CONFIG_OFF + n - 1] == '\n' ||
+                         ((unsigned char *)chain_desc)[CHAIN_CONFIG_OFF + n - 1] == '\r')) {
+            n--;
+        }
+        ((unsigned char *)chain_desc)[CHAIN_CONFIG_OFF + n] = 0;
+        chain_desc[3] = (unsigned int)n;
+    }
 
     segs[0].buf = image;
     segs[0].bufsz = (size_t)stub_len;
@@ -433,8 +447,8 @@ static int do_log(void)
 
 static int main_c(int argc, char **argv)
 {
-    if (argc == 4 && streq(argv[1], "chain")) {
-        return do_chain(argv[2], argv[3]);
+    if ((argc == 4 || argc == 5) && streq(argv[1], "chain")) {
+        return do_chain(argv[2], argv[3], argc == 5 ? argv[4] : 0);
     }
     if (argc == 2 && streq(argv[1], "log")) {
         return do_log();
@@ -457,7 +471,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | chain <stub> <rom> | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | log\n");
+    say("usage: kexec_stub load <file> | chain <stub> <rom> [config] | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | log\n");
     return 2;
 }
 

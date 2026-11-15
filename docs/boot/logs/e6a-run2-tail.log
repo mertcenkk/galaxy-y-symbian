@@ -1,0 +1,91 @@
+63:totoro estart: write test: free 63310069760 after 0 s
+64:Exec::ChunkAdjust estart.exe::Main::$HEAP type 4 a1=19000 a2=0
+68:totoro estart: write test: create E:\TOTORO_RW.TXT r=0
+69:totoro estart: write test: wrote 100160 bytes r=0 flush=0
+70:Exec::ChunkAdjust estart.exe::Main::$HEAP type 4 a1=19000 a2=0
+72:totoro estart: write test: read back 100160 bytes r=0, MATCH
+73:totoro estart: write test: FinaliseDrive(EFinal_RW) r=0
+74:Exec::ChunkAdjust estart.exe::Main::$HEAP type 3 a1=19000 a2=19000
+76:Exec::ChunkAdjust estart.exe::Main::$HEAP type 3 a1=0 a2=19000
+78:totoro estart: drive E: volume r=0 size 63311151104 free 63310069760
+79:Exec::ChunkAdjust estart.exe::Main::$HEAP type 4 a1=1000 a2=0
+81:Exec::ChunkAdjust estart.exe::Main::$HEAP type 2 a1=101000 a2=1000
+83:Exec::ChunkAdjust estart.exe::Main::$HEAP type 2 a1=102000 a2=1000
+85:totoro estart: E:\ has 8 entries (r=0)
+86:totoro estart:   .android_secure\ 0
+87:totoro estart:   .estrongs\ 0
+88:totoro estart:   Android\ 0
+89:totoro estart:   backups\ 0
+90:totoro estart:   clockworkmod\ 0
+91:totoro estart:   Download\ 0
+92:totoro estart:   LOST.DIR\ 0
+93:totoro estart:   TOTORO_RW.TXT 100160
+94:Exec::ChunkAdjust estart.exe::Main::$HEAP type 3 a1=101000 a2=2000
+96:totoro estart: Y: is write-protected, no write test
+97:totoro estart: drive Y: volume r=0 size 0 free 0
+98:Exec::ChunkAdjust estart.exe::Main::$HEAP type 2 a1=101000 a2=1000
+100:Exec::ChunkAdjust estart.exe::Main::$HEAP type 2 a1=102000 a2=1000
+102:Exec::ChunkAdjust estart.exe::Main::$HEAP type 4 a1=1000 a2=0
+104:totoro estart: Y:\ has 7 entries (r=0)
+105:totoro estart:   DevIcon.fil 86667
+106:totoro estart:   DevLogo.fil 1579
+107:totoro estart:   feeds_view_template.html 1682
+108:totoro estart:   private\ 7498
+109:totoro estart:   Resource\ 1046
+110:totoro estart:   Sys\ 48
+111:totoro estart:   System\ 138
+112:Exec::ChunkAdjust estart.exe::Main::$HEAP type 3 a1=101000 a2=2000
+114:Exec::ChunkAdjust estart.exe::Main::$HEAP type 3 a1=0 a2=1000
+158:DMemModelProcess estart.exe RemoveChunk estart.exe::Main::$HEAP
+160:Completing process logons for estart.exe
+161:Process estart.exe Release()
+166:DMemModelProcess estart.exe RemoveChunk estart.exe::$DAT
+182:totoro: board config at end [modem.imei=490154203237518;exyin.rotate=270;d_display.caps=27;d_display.native=]
+DMemModelProcess::AddChunk eshell.exe::$DAT to eshell.exe
+AddThread eshell.exe::Main to eshell.exe
+DProcess::Create returns 0
+DProcess::Loaded
+AddThread EWSRV.EXE::NotifierServer to EWSRV.EXE
+DMemModelProcess::AddChunk EWSRV.EXE::NotifierServer::$HEAP to EWSRV.EXE
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust EWSRV.EXE::NotifierServer::$HEAP type 2 a1=100000 a2=2000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c8030d68 to c802eb90 (Access count incremented to 2)
+DMemModelProcess EWSRV.EXE RemoveChunk EWSRV.EXE::NotifierServer::$HEAP
+Chunk access count 2
+DMemModelProcess estart.exe RemoveChunk estart.exe::Main::$HEAP
+Chunk access count 1
+Completing process logons for estart.exe
+Process estart.exe Release()
+Deleting handles
+Closing DLL$LOCK mutex
+Closing owning process
+Closing DataBssStack chunk
+DMemModelProcess estart.exe RemoveChunk estart.exe::$DAT
+Chunk access count 1
+Calling FinalRelease()
+Closing $LOCK mutex
+Closing process
+DMemModelProcess::AddChunk eshell.exe::Main::$HEAP to eshell.exe
+DMemModelProcess::AddChunk returns 0
+Exec::ChunkAdjust eshell.exe::Main::$HEAP type 2 a1=100000 a2=1000
+Exec::ChunkAdjust returns 0
+DMemModelProcess::AddChunk c802ea00 to c802fda8 (Access count incremented to 2)
+DMemModelProcess eshell.exe RemoveChunk eshell.exe::Main::$HEAP
+Chunk access count 2
+Exec::ChunkAdjust EWSRV.EXE::Main::$HEAP type 2 a1=101000 a2=1000
+Exec::ChunkAdjust returns 0
+Exec::ChunkAdjust eshell.exe::Main::$HEAP type 2 a1=101000 a2=1000
+Exec::ChunkAdjust returns 0
+totoro: board config at end [modem.imei=490154203237518;exyin.rotate=270;d_display.caps=27;d_display.native=]
+totoro E1: 122880 ticks, stopping watchdog kicks -> reset
+
+--- end ---
+0x280050c0 = 0x00004246
+0x280050c4 = 0xe2266633
+0x280050c8 = 0x000000ce
+0x280050cc = 0x006d0063
+0x280050d0 = 0x65646f6d
+0x280050d4 = 0x006d0080
+0x280050d8 = 0x96e221c8
+0x280050dc = 0x48a180e1
