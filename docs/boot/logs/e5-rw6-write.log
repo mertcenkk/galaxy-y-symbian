@@ -1,0 +1,8 @@
+totoro estart: write test: free 63846809600 after 0 s
+totoro estart: write test: create E:\TOTORO_RW.TXT r=0
+totoro estart: write test: wrote 100160 bytes r=0 flush=0
+totoro estart: write test: read back 100160 bytes r=0, MATCH
+totoro estart: write test: FinaliseDrive(EFinal_RW) r=0
+totoro estart: drive E: volume r=0 size 63846842368 free 63846678528
+totoro estart: E:\ has 1 entries (r=0)
+totoro estart:   TOTORO_RW.TXT 100160

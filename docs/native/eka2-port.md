@@ -74,7 +74,7 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 | E2 crash monitor + reboot ✅ | a forced `Kern::Fault` produces an EXMON dump in the ring and a reset into CWM |
 | E3 file server ✅ | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
 | E4 screen ✅ | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
-| E5 SD as a drive ✅ (read-only) | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
+| E5 SD as a drive ✅ (read-only data card, read-write dedicated card) | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
 | E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
 | E7 cold boot | stub flashed as `boot`, ROM loaded from SD, PMU + pinmux init without Linux |
 
@@ -186,3 +186,23 @@ with `CTrapCleanup` + `TRAP`.
 **Writes are a decision for the user**: this card holds their files and the only backup
 copies of the NAND dumps (also kept on the PC). Options: a dedicated second card, or a
 separate partition, before any write path is enabled.
+
+## E5 writes (2026-11-15): dedicated card, CID allowlist
+
+- Second card: SanDisk `SD64G`, CID `035344534436344785e2e51714017b00`, came NTFS. With the user's
+  go-ahead it was retyped `0x0C` and formatted FAT32 (`newfs_msdos -F 32 -L SYMBIANRW`) from CWM,
+  after re-checking the CID. 1,948,451 clusters of 32 KB, partition at LBA 2048.
+- MEDSD writes only to cards in `KWritableCids` (Linux sysfs CID strings); the user's data card
+  (`275048534431364760c92416b2017c00`) is excluded, enforced by `tests/test_sd_cid.py`. Writes:
+  CMD24 single block, read-modify-write for partial sectors, DAT0 busy wait. No format support.
+- **Bug found:** with `FS_SYNC_DRIVE`, efat32 skips its free-space scan thread ("the drive is
+  synchronous, skipping"), so a dirty FAT32 volume shows 0 free and every allocation fails with
+  KErrDirFull/KErrDiskFull. Fixed: E: is mounted asynchronously (flags `0`). Found with the
+  FAT driver's own trace (`RFs::SetDebugRegister(KFSYS)` from ESTART).
+- ESTART calls `RFs::FinaliseDrive(EFinal_RW)` after writing, so the FAT32 clean bit and FSInfo are
+  set before the run ends in a watchdog reset.
+
+Run (`docs/boot/logs/e5-rw6-write.log`): free 63,846,809,600 bytes at mount; wrote
+`E:\TOTORO_RW.TXT` (100,160 bytes), read back **MATCH**, FinaliseDrive r=0 (clean bit set),
+208 SD block writes. **Checked independently in Linux (CWM)**: same size, header text and all
+100,000 pattern bytes match; `fsck_msdos -n` clean apart from an advisory FSInfo next-free hint.

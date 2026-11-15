@@ -7,4 +7,6 @@
 #
 
 C:  0  ELOCAL  FAT   0       FS_FORMAT_COLD,FS_SYNC_DRIVE       # IRAM
-E:  1  ELOCAL  FAT   0       FS_SYNC_DRIVE                      # SD card, READ-ONLY (MEDSD.PDD); never a format flag here
+# E: is asynchronous (own drive thread, flags "0"): on a synchronous drive the
+# FAT32 driver skips its free-space scan thread and a dirty volume shows 0 free.
+E:  1  ELOCAL  FAT   0       0                                  # SD card (MEDSD.PDD; writable only if allowlisted); never a format flag here

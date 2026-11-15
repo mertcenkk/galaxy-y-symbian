@@ -49,6 +49,7 @@ const TUint32 KIntCmdComplete = 1u << 0, KIntXferComplete = 1u << 1, KIntBufWrit
 // (128-bit hex, CRC byte included). Empty = every card is read-only.
 static const char* const KWritableCids[] =
 	{
+	"035344534436344785e2e51714017b00",	// SanDisk SD64G, dedicated to Symbian, FAT32 "SYMBIANRW" (2026-11-15)
 	0	// terminator; add dedicated cards above this line
 	};
 const TUint32 KIntError = 1u << 15, KIntErrMask = 0xFFFF0000u;
