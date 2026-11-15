@@ -176,3 +176,21 @@ Result on the handset's 16 GB card (`SD16G`). Every value matches Linux:
 For a cold boot (no Linux before us), the stub will also need to:
 switch on the PMU `sd_a_vdd` regulator, set the SD3 pin mux, pulls and
 drive strength (`board_sysconfig`), and read card detect from GPIO 16.
+
+## Dedicated SD card layout (2026-11-15)
+
+SanDisk `SD64G`, CID `035344534436344785e2e51714017b00` (MEDSD write allowlist), 124,735,488
+sectors. Repartitioned with the user's approval by patching the MBR's partition table (boot code and
+disk signature kept) and writing it with `dd` from CWM, after a CID check:
+
+| Part | Start LBA | Sectors | Type | Content |
+|---|---|---|---|---|
+| p1 | 2048 | 123,684,864 (59 GiB) | `0x0C` FAT32, label `SYMBIANRW` | Symbian drive (C:/E:) |
+| p2 | 123,686,912 | 1,048,576 (512 MiB) | `0xDA` non-FS data | raw ROFS image(s) |
+
+p2 holds the 5800's `hybrid.img.rofs` (qembian `romcompose.py` format: 4 KB header
+`SYBROFS\0`, version 2, 3 images: ROFS1 → local drive 9, 58,030,840 bytes at +0; ROFS2 → drive
+10, 37,023,396 at +58,032,128; ROFS3 → drive 11, 1,277,192 at +95,055,872; data from +0x1000).
+96,337,920 bytes, MD5 `429a5861534b598bd87ccfb3964468bd`, read back from p2 and matched.
+
+The user's data card (CID `275048534431364760c92416b2017c00`) was not touched.

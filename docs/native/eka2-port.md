@@ -250,5 +250,8 @@ easily, and is also what a cold boot (E7) needs). Fallback: mmap-streamed kexec 
    RAM bank `0x8B800000`).
 3. E6c: totoro `medrofs` (RAM address), `d_display` + scaled LCD, `exyin` on F760, S60 key map
    (Home = application key, Menu/Back = soft keys, volume).
+   ROFS now lives on the dedicated card's raw partition p2 (`docs/boot/device-facts.md`):
+   a totoro `medrofs` reads the header from p2's first sector and serves drives 9/10/11 through
+   the shared SD code (one SDHCI owner, with a mutex between MEDSD and MEDROFS).
 4. E6d: boot and read the log ring for the S60 start-up chain (starter, SysAp, AknCapServer,
    home screen), one blocker at a time.
