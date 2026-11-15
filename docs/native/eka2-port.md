@@ -146,3 +146,24 @@ kicks, **510 frames** pushed (about 7 frames/s). Then the planned E1 stop: no ki
 
 Open points: no input yet (keypad/touch), colour order and orientation not yet checked
 against a known pattern, PIO refresh costs CPU (DMA + TE later), RAM drive only.
+
+## Input (2026-11-15): keypad and touchscreen work
+
+Found on the live phone (`/sys/bus/i2c`, dmesg): touch = **Silicon Labs F760** at I2C `0x20`
+(vendor 0x15, HW 1, SW 0xa) on the GPIO bit-banged bus `i2c-3` (SCL GPIO 26, SDA GPIO 27,
+INT GPIO 30); keypad = BRCM keypad block (IRQ 5); power key = MAX8986 PMU.
+
+`baseport/totoro/input` (EINPUT.DLL, kernel extension, original code), polled every 20 ticks:
+- keypad: `~KPSSR0` at `0x088CE0A0`, bit = col + (row % 4) * 8 → Vol+ (bit 0) =
+  `EStdKeyIncVolume`, Vol- (bit 8) = `EStdKeyDecVolume`, Home (bit 16) = `EStdKeyApplication0`;
+- F760 over bit-banged I2C: write `{0xAA, 0x02}`, read 13 bytes; touch point → `EButton1Down` /
+  `EPointerMove` / `EButton1Up`; the capacitive **Menu/Back keys come from the touch controller**
+  (`buf[1]`), mapped to `EStdKeyDevice0/1` (the S60 soft keys);
+- digitiser HAL: 240x320, no offset.
+
+Test run (`docs/boot/logs/input-run1-events.log`): every key (Vol+, Vol-, Home, Menu,
+Back) produced down/up events; taps and drags produced pointer events with sensible
+coordinates. 4,741 controller reads, **0 I2C errors**, 38 key and 314 pointer events.
+
+Open: power key (PMU interrupt), interrupt-driven touch instead of 50 Hz polling,
+calibration and orientation checked against the S60 UI.

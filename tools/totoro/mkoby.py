@@ -36,6 +36,11 @@ def convert(lines, var):
         if low.startswith("bootbinary="):
             out.append(line.replace("_syborg_bootloader", "_totoro_bootloader"))
             continue
+        if "_syborg_lcd.dll" in low:
+            out.append(line.replace("_syborg_", "_totoro_"))
+            # totoro-only extension, right after the display driver
+            out.append(line.replace("_syborg_lcd.dll", "_totoro_einput.dll").replace("LCD.DLL", "EINPUT.DLL"))
+            continue
         m = re.search(r"_syborg_([A-Za-z0-9_]+\.[A-Za-z0-9]+)", line)
         if m:
             if m.group(1).lower() in KEEP:

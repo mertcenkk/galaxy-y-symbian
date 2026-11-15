@@ -1,0 +1,58 @@
+totoro key VolUp down (scan 0xa2)
+totoro key VolUp up (scan 0xa2)
+totoro key VolDown down (scan 0xa3)
+totoro key VolDown up (scan 0xa3)
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+totoro touch-key Back down
+totoro touch-key Back up
+totoro touch-key Menu down
+totoro touch-key Menu up
+totoro touch-key Menu down
+totoro touch-key Menu up
+totoro touch-key Back down
+totoro touch-key Back up
+totoro touch down 34,153
+totoro touch up 34,153
+totoro touch down 80,156
+totoro touch up 80,156
+totoro touch down 45,111
+totoro touch up 10,117
+totoro touch down 111,178
+totoro touch up 19,91
+totoro key VolUp down (scan 0xa2)
+totoro key VolUp up (scan 0xa2)
+totoro key VolDown down (scan 0xa3)
+totoro key VolDown up (scan 0xa3)
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+totoro touch-key Menu down
+totoro touch-key Menu up
+totoro touch-key Back down
+totoro touch-key Back up
+totoro touch down 132,184
+totoro touch up 4,70
+totoro touch down 132,147
+totoro touch up 24,107
+totoro touch down 128,177
+totoro touch up 112,105
+totoro touch down 80,162
+totoro touch up 4,110
+totoro touch down 168,155
+totoro touch up 73,133
+totoro touch down 187,163
+totoro touch up 129,158
+totoro key VolUp down (scan 0xa2)
+totoro key VolUp up (scan 0xa2)
+totoro key VolUp down (scan 0xa2)
+totoro key VolUp up (scan 0xa2)
+totoro key VolDown down (scan 0xa3)
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro key VolDown up (scan 0xa3)
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+totoro touch-key Menu down
+totoro touch-key Menu up
+totoro touch-key Back down
+totoro touch-key Back up

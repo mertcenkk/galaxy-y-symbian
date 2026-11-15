@@ -83,10 +83,10 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 	((NTimerQ*)aPtr)->Tick();
 }
 
-// E1 (no screen, no input yet): stop kicking after ~60 s of ticks, so even a
+// E1 bring-up: stop kicking after ~2 min of ticks, so even a
 // fully working boot ends in a watchdog reset into CWM with the log ring
 // intact, instead of needing a battery pull that would wipe it.
-const TUint32 KE1RunTicks = 60 * 1024;
+const TUint32 KE1RunTicks = 120 * 1024;	// 2 minutes: time to try keys and touch
 
 void SyborgInterrupt::KickWatchdog()
 {
