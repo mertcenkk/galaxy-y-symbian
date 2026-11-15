@@ -18,7 +18,7 @@ not from live JTAG.
 | CPU | ARM1136JF-S, ARMv6, 1 core, 832 MHz (DVFS can force this) |
 | L2 | ARM L210 at `0x084A1000`, config word `0x00030012` |
 | GPU | VideoCore IV / V3D at `0x08950000` (BCM2763 class) |
-| RAM | 384 MB physically, ~290 MB left for an OS after I/O |
+| RAM | 384 MB physically, ~290 MB left for an OS after I/O; AP DRAM starts at `0x81600000` (`CONFIG_SDRAM_BASE_ADDR`), zreladdr `0x81608000`. Below that is not given to Linux (CP side): never write there |
 | NAND | OneNAND at `0x00000000` (~180 MB usable) |
 | Display | 3.0" TFT, 240×320, 18-bit, TE supported, LCDC `0x08030000` |
 
@@ -73,6 +73,13 @@ Full numbering lives in `s5360/hw.py` (`IRQ` enum).
 - Watchdogs: `0x088A0000`, `0x088A0010`
 - Slow-clock calibration: `0x08870010`
 
+GPT register layout (`plat-bcmap/gpt.c`): `ISR` at `+0x00` (bit n =
+channel n pending), then per channel n: `CSR` `+0x10n+0x04`, `RELOAD`
+`+0x10n+0x08`, `VALUE` `+0x10n+0x0C`. CSR bits: EN 31, CLKSEL 30
+(26 MHz), INT_EN 27, CLKSEL1 25 (1 MHz; neither = 32 kHz), TIMER_PWRON
+24, INT_FLAG 0 (write 1 to clear). The counter auto-reloads. All
+channels share IRQ 11; Linux uses channel 1 as its clock event.
+
 EKA2 nanokernel tick should use **GPT1 (IRQ 11)** at 1 kHz. Do not
 enable the BCM21553 “CPUFreq governor” DVFS until the port is stable;
 Linux custom kernels documented an “832 MHz crisis” when DVFS fought
@@ -97,8 +104,17 @@ Native hello-world: poll UART-A THR until LSR shows THRE.
 - SYSCFG_LCD muxes GPIO25/24 off IOCR6 when LCD is enabled
 - Backlight: AAT1401 or PWM (`CONFIG_BACKLIGHT_AAT1401` / PWM)
 
-First native picture: RGB565 (or RGB666 packed) test bars through LCDC
-list + TE. Do not touch V3D until 2D works.
+The LCDC is a DBI/8080 command + data FIFO into the panel's own GRAM,
+not a scan-out engine (`reg_lcdc.h`): `CMDR` `+0x00`, `DATR` `+0x04`,
+`CR` `+0x18`, `STATUS` `+0x1C` (FIFO_EMPTY bit 31, FIFO_FULL bit 30).
+AHB clock gate: write 1 to `0x0888012C`. Panels are ILI9341 / S6D04H0
+(DCS: `0x2A` column, `0x2B` page, `0x2C` memory write); Linux drives
+them at 32 bpp with `CR.UNPACKED_RGB888` (bit 7) for PIO pixel writes.
+
+First native picture: test bars by PIO into the panel (window
+`0x2A/0x2B`, `0x2C`, then one DATR write per pixel), relying on the
+bootloader's panel init. DMA and TE later. Do not touch V3D until 2D
+works.
 
 ## Touch and keys
 

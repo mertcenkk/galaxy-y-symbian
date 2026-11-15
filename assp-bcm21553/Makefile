@@ -14,14 +14,14 @@ CC      = $(CROSS_COMPILE)gcc
 LD      = $(CROSS_COMPILE)ld
 OBJCOPY = $(CROSS_COMPILE)objcopy
 
-VPATH   = src
+VPATH   = src:../variant-totoro
 
 CFLAGS  = -mcpu=arm1136j-s -marm -O2 -ffreestanding -fno-builtin \
-          -Wall -Wextra -Iinclude
+          -Wall -Wextra -Werror -Iinclude
 
-LDFLAGS = -nostdlib -T src/link.ld
+LDFLAGS = -nostdlib -T src/link.ld --no-warn-rwx-segments
 
-OBJS    = startup.o bcm21553.o boot_stub.o
+OBJS    = startup.o bcm21553.o boot_stub.o totoro.o
 
 all: boot_stub.elf boot_stub.bin
 

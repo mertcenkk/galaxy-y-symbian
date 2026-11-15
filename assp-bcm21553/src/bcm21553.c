@@ -1,90 +1,106 @@
 /*
- * BCM21553 native ASSP support: UART hello, INTC, GPT tick, LCDC test bars.
+ * BCM21553 native ASSP support: UART console, INTC, GPT tick, LCDC bars.
  *
- * Original code (MIT). Register facts transcribed from the GPL Linux
- * mach-bcm215xx tree (hardware.h, irqs.h, reg_irq.h, reg_uart.h,
- * entry-macro.S, uncompress.h). See docs/hardware/bcm21553-totoro.md.
+ * Original code (MIT). Register facts checked against the GPL Galaxy Y
+ * kernel (androidarmv6/android_kernel_samsung_bcm21553-common, cm-11.0):
+ *   mach-bcm215xx/include/mach/{hardware.h,irqs.h,reg_irq.h,uncompress.h}
+ *   plat-bcmap/gpt.c
+ *   drivers/video/broadcom/dss/bcm215xx/{lcdc.c,reg_lcdc.h}
+ *   plat-bcmap/csl/csl_lcdc.c, plat-bcmap/include/plat/rdb/brcm_rdb_lcdc.h
+ *   drivers/video/broadcom/displays/lcd_ili9341_boe_rev05.h
  *
- * This file mirrors the host MMIO models in s5360/ (uart.py, intc.py,
- * gpt.py, lcdc.py) so ``python -m unittest discover -s tests`` locks the
- * register behaviour before an ARM toolchain is involved.
+ * Mirrors the host models in s5360/ (uart.py, intc.py, gpt.py, lcdc.py).
  */
 
 #include "bcm21553.h"
 
 /*
- * Interrupt controller (INTC) at 0x08810000.
- * Three banks; the bank-2 stride is 0x80, not 0x100 (see reg_irq.h):
- *   IMR  (mask / enable)  0x000  0x100  0x180
- *   ISR  (raw status)     0x004  0x104  0x184
- *   IMSR (masked status)  0x00C  0x10C  0x18C   (read-only)
- * A set IMR bit enables that source; IMSR = ISR & IMR.
+ * Interrupt controller (reg_irq.h). Bank-2 stride is 0x80, not 0x100:
+ *   IMR  (enable)        0x000  0x100  0x180
+ *   ISR  (raw status)    0x004  0x104  0x184
+ *   IMSR (masked status) 0x00C  0x10C  0x18C
  */
 #define INTC_IMR0  0x000u
 #define INTC_IMR1  0x100u
 #define INTC_IMR2  0x180u
-#define INTC_ICCR  0x024u
 
 static const uint32_t INTC_IMR[3] = { INTC_IMR0, INTC_IMR1, INTC_IMR2 };
 
 /*
- * UART-A is an 8250 with a 4-byte register stride (UART_SHIFT = 2).
- * THR = index 0, LSR = index 5 (5 << 2 == 0x14). See reg_uart.h /
- * uncompress.h. LSR_THRE is the standard 0x20 bit.
+ * UART-A: 8250 with a 4-byte stride, byte accesses (uncompress.h:
+ * uart_base[UART_LSR << 2]). The bootloader has already set the baud
+ * rate; we only poll THRE and write THR.
  */
-#define UART_THR      0x000u
-#define UART_LSR      0x014u
+#define UART_THR      (0u << 2)
+#define UART_LSR      (5u << 2)
 #define UART_LSR_THRE 0x20u
 
-/*
- * GPT1 channel registers. These match s5360/gpt.py; the exact byte
- * offsets must be re-confirmed against the Linux timer driver in
- * linux-ref/kernel before silicon (the mach include tree does not ship a
- * reg_gpt.h header).
- */
-#define GPT_CTRL      0x00u
-#define GPT_LOAD      0x04u
-#define GPT_COUNT     0x08u
-#define GPT_CTRL_EN   0x01u
-#define GPT_CTRL_IRQ  0x02u
-#define GPT_CTRL_PER  0x04u
-
-/* GPT is clocked from the 32 kHz slow clock; 1 kHz tick -> load 32. */
-#define GPT_TICK_HZ   1000u
+/* GPT: 32 kHz slow clock when neither CLKSEL bit is set. */
 #define GPT_CLK_HZ    32768u
+#define GPT_TICK_HZ   1000u
 
-/*
- * LCDC registers. Match s5360/lcdc.py; confirm against the Linux LCD
- * driver in linux-ref/kernel (reg_lcdc.h is not shipped in mach include).
- */
-#define LCDC_CTRL     0x00u
-#define LCDC_LIST     0x08u
-#define LCDC_STATUS   0x0Cu
-#define LCDC_CTRL_EN  0x01u
-#define LCDC_CTRL_TE  0x02u
+/* LCDC is a DBI/8080 command+data interface, not a scan-out engine. */
+#define LCDC_CMDR             0x00u
+#define LCDC_DATR             0x04u
+#define LCDC_CR               0x18u
+#define LCDC_STATUS           0x1Cu
+#define LCDC_CR_UNPACKED_888  (1u << 7)
+#define LCDC_STATUS_FIFO_EMPTY (1u << 31)
+#define LCDC_STATUS_FIFO_FULL  (1u << 30)
 
-/* Test pattern target: scratch RAM (see hardware.h). */
-#define TESTBARS_BUF  0x28000000u
+/* MIPI DCS commands used by the totoro ILI9341/S6D04H0 panels. */
+#define DCS_SET_COLUMN   0x2Au
+#define DCS_SET_PAGE     0x2Bu
+#define DCS_WRITE_MEMORY 0x2Cu
 
 volatile uint32_t *bcm_reg(uint32_t phys, uint32_t off)
 {
-    /* MMU-off identity map; ASSP must keep the I/O window 1:1. */
+    /* MMU off: physical == virtual. */
     return (volatile uint32_t *)(phys + off);
+}
+
+static volatile uint8_t *uart_reg8(uint32_t off)
+{
+    return (volatile uint8_t *)(BCM21553_UART_A_BASE + off);
+}
+
+/* ---- UART ---------------------------------------------------------- */
+
+void bcm_uart_putc(char c)
+{
+    while (!(*uart_reg8(UART_LSR) & UART_LSR_THRE)) {
+        /* spin until the transmit holding register drains */
+    }
+    *uart_reg8(UART_THR) = (uint8_t)c;
+}
+
+void bcm_uart_puts(const char *s)
+{
+    while (*s) {
+        if (*s == '\n') {
+            bcm_uart_putc('\r');
+        }
+        bcm_uart_putc(*s++);
+    }
+}
+
+void bcm_uart_puthex(uint32_t v)
+{
+    static const char hex[] = "0123456789abcdef";
+    int shift;
+
+    bcm_uart_puts("0x");
+    for (shift = 28; shift >= 0; shift -= 4) {
+        bcm_uart_putc(hex[(v >> shift) & 0xFu]);
+    }
 }
 
 void bcm_uart_hello(void)
 {
-    volatile uint32_t *thr = bcm_reg(BCM21553_UART_A_BASE, UART_THR);
-    volatile uint32_t *lsr = bcm_reg(BCM21553_UART_A_BASE, UART_LSR);
-    const char *s = "totoro eka2\r\n";
-
-    while (*s) {
-        while (!(*lsr & UART_LSR_THRE)) {
-            /* spin until the transmit holding register drains */
-        }
-        *thr = (uint32_t)(unsigned char)*s++;
-    }
+    bcm_uart_puts("totoro eka2\n");
 }
+
+/* ---- INTC ---------------------------------------------------------- */
 
 void bcm_intc_enable(unsigned irq)
 {
@@ -98,43 +114,98 @@ void bcm_intc_enable(unsigned irq)
     *bcm_reg(BCM21553_INTC_BASE, INTC_IMR[bank]) |= (1u << bit);
 }
 
+/* ---- GPT ----------------------------------------------------------- */
+
 void bcm_gpt_start_1khz(void)
 {
-    volatile uint32_t *load = bcm_reg(BCM21553_GPTIMER_BASE, GPT_LOAD);
-    volatile uint32_t *ctrl = bcm_reg(BCM21553_GPTIMER_BASE, GPT_CTRL);
+    const unsigned n = GPT_TICK_CHANNEL;
+    volatile uint32_t *csr = bcm_reg(BCM21553_GPTIMER_BASE, GPT_CSR(n));
+    volatile uint32_t *reload = bcm_reg(BCM21553_GPTIMER_BASE, GPT_RELOAD(n));
 
-    *load = GPT_CLK_HZ / GPT_TICK_HZ;                 /* 32 */
-    *ctrl = GPT_CTRL_EN | GPT_CTRL_IRQ | GPT_CTRL_PER; /* periodic + IRQ */
+    /* Same order as gpt_config()/gpt_start(): power on, 32 kHz clock,
+     * reload, then enable with the interrupt (and a stale flag cleared). */
+    *csr = GPT_CSR_TIMER_PWRON;
+    *reload = GPT_CLK_HZ / GPT_TICK_HZ;   /* 32 -> 1.024 kHz */
+    *csr = GPT_CSR_TIMER_PWRON | GPT_CSR_INT_EN | GPT_CSR_INT_FLAG |
+           GPT_CSR_EN;
 }
 
-static void lcdc_test_bars_rgb565(void)
+int bcm_gpt_poll_tick(void)
 {
-    /* 4 vertical colour bands, RGB565, 240x320 (153600 bytes). */
-    volatile uint16_t *fb = (volatile uint16_t *)TESTBARS_BUF;
-    const uint16_t colours[4] = { 0xF800u, 0x07E0u, 0x001Fu, 0xFFFFu };
-    unsigned band = SCREEN_W / 4u;
-    unsigned x, y;
+    const unsigned n = GPT_TICK_CHANNEL;
+    volatile uint32_t *isr = bcm_reg(BCM21553_GPTIMER_BASE, GPT_ISR);
+    volatile uint32_t *csr = bcm_reg(BCM21553_GPTIMER_BASE, GPT_CSR(n));
 
-    for (y = 0; y < SCREEN_H; y++) {
-        for (x = 0; x < SCREEN_W; x++) {
-            unsigned c = x / (band ? band : 1u);
-            if (c > 3u) {
-                c = 3u;
-            }
-            fb[y * SCREEN_W + x] = colours[c];
-        }
+    if (!(*isr & (1u << n))) {
+        return 0;
     }
+    *csr |= GPT_CSR_INT_FLAG;               /* write-1-to-clear */
+    return 1;
+}
+
+/* ---- LCDC ---------------------------------------------------------- */
+
+static void lcdc_wait_not_full(void)
+{
+    while (*bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS) & LCDC_STATUS_FIFO_FULL) {
+    }
+}
+
+static void lcdc_cmd(uint32_t c)
+{
+    lcdc_wait_not_full();
+    *bcm_reg(BCM21553_LCDC_BASE, LCDC_CMDR) = c;
+}
+
+static void lcdc_data(uint32_t d)
+{
+    lcdc_wait_not_full();
+    *bcm_reg(BCM21553_LCDC_BASE, LCDC_DATR) = d;
+}
+
+static void lcdc_window(unsigned x0, unsigned y0, unsigned x1, unsigned y1)
+{
+    lcdc_cmd(DCS_SET_COLUMN);
+    lcdc_data(x0 >> 8);
+    lcdc_data(x0 & 0xFFu);
+    lcdc_data(x1 >> 8);
+    lcdc_data(x1 & 0xFFu);
+    lcdc_cmd(DCS_SET_PAGE);
+    lcdc_data(y0 >> 8);
+    lcdc_data(y0 & 0xFFu);
+    lcdc_data(y1 >> 8);
+    lcdc_data(y1 & 0xFFu);
+    lcdc_cmd(DCS_WRITE_MEMORY);
 }
 
 void bcm_lcdc_test_bars(void)
 {
-    volatile uint32_t *ctrl = bcm_reg(BCM21553_LCDC_BASE, LCDC_CTRL);
-    volatile uint32_t *list = bcm_reg(BCM21553_LCDC_BASE, LCDC_LIST);
+    /* 4 vertical bands, xRGB8888 (the totoro panel driver is 32 bpp). */
+    static const uint32_t colours[4] = {
+        0x00FF0000u, 0x0000FF00u, 0x000000FFu, 0x00FFFFFFu
+    };
+    volatile uint32_t *cr = bcm_reg(BCM21553_LCDC_BASE, LCDC_CR);
+    unsigned band = SCREEN_W / 4u;
+    unsigned x, y;
 
-    lcdc_test_bars_rgb565();
-    /* TODO: program the LCDC DMA list descriptor for TESTBARS_BUF and
-     * enable the panel. The descriptor format comes from the Linux LCD
-     * driver (linux-ref/kernel). Until then, only the FB is staged. */
-    *list = TESTBARS_BUF;      /* placeholder; real list base TBD */
-    *ctrl = LCDC_CTRL_EN | LCDC_CTRL_TE;
+    /*
+     * The bootloader has already powered and initialised the panel
+     * (Samsung logo). We only open the AHB clock, set a full-screen
+     * window and push pixels through the FIFO by PIO, as Linux does in
+     * lcd_update_column() for 32 bpp.
+     */
+    *(volatile uint32_t *)BCM21553_LCDC_AHB_CLK = 1u;
+
+    lcdc_window(0, 0, SCREEN_W - 1u, SCREEN_H - 1u);
+
+    *cr |= LCDC_CR_UNPACKED_888;
+    for (y = 0; y < SCREEN_H; y++) {
+        for (x = 0; x < SCREEN_W; x++) {
+            unsigned c = x / band;
+            lcdc_data(colours[c > 3u ? 3u : c]);
+        }
+    }
+    while (!(*bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS) & LCDC_STATUS_FIFO_EMPTY)) {
+    }
+    *cr &= ~LCDC_CR_UNPACKED_888;
 }

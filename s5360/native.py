@@ -1,9 +1,23 @@
-"""Native bring-up sequence: UART hello, INTC, GPT tick, LCD bars."""
+"""Native bring-up sequence: UART hello, INTC, GPT tick, LCD bars.
 
-from .gpt import GPT_CTRL, GPT_CTRL_EN, GPT_CTRL_IRQ, GPT_CTRL_PERIODIC, GPT_LOAD, GptChannel, hz_to_load
+Mirrors bcm_boot_main() in assp-bcm21553/src/boot_stub.c.
+"""
+
+from .gpt import (
+    GPT_CSR,
+    GPT_CSR_EN,
+    GPT_CSR_INT_EN,
+    GPT_CSR_INT_FLAG,
+    GPT_CSR_TIMER_PWRON,
+    GPT_ISR,
+    GPT_RELOAD,
+    GPT_TICK_CHANNEL,
+    GptBlock,
+    hz_to_load,
+)
 from .hw import Irq
 from .intc import Intc
-from .lcdc import Lcdc
+from .lcdc import Lcdc, draw_test_bars
 from .uart import Uart16550
 
 
@@ -17,10 +31,28 @@ def uart_hello(uart: Uart16550 | None = None) -> str:
     return uart.text()
 
 
+def gpt_start_1khz(gpt: GptBlock) -> int:
+    n = GPT_TICK_CHANNEL
+    load = hz_to_load(1000)
+    gpt.write32(GPT_CSR(n), GPT_CSR_TIMER_PWRON)
+    gpt.write32(GPT_RELOAD(n), load)
+    gpt.write32(GPT_CSR(n), GPT_CSR_TIMER_PWRON | GPT_CSR_INT_EN
+                | GPT_CSR_INT_FLAG | GPT_CSR_EN)
+    return load
+
+
+def gpt_poll_tick(gpt: GptBlock) -> bool:
+    n = GPT_TICK_CHANNEL
+    if not gpt.read32(GPT_ISR) & (1 << n):
+        return False
+    gpt.write32(GPT_CSR(n), gpt.read32(GPT_CSR(n)) | GPT_CSR_INT_FLAG)
+    return True
+
+
 def bring_up() -> dict:
     uart = Uart16550()
     intc = Intc()
-    gpt = GptChannel()
+    gpt = GptBlock()
     lcd = Lcdc()
 
     text = uart_hello(uart)
@@ -28,23 +60,23 @@ def bring_up() -> dict:
     intc.enable(Irq.GPT1)
     intc.enable(Irq.LCD_TEAR)
 
-    load = hz_to_load(1000)
-    gpt.write32(GPT_LOAD, load)
-    gpt.write32(GPT_CTRL, GPT_CTRL_EN | GPT_CTRL_IRQ | GPT_CTRL_PERIODIC)
-    # expire one period
-    gpt.step(load + 1)
-    if gpt.irq_pending:
+    load = gpt_start_1khz(gpt)
+    gpt.step(load + 1)                 # expire one period
+    if gpt.irq_pending():
         intc.raise_irq(Irq.GPT1)
+    ticked = gpt_poll_tick(gpt)
 
-    lcd.write32(0, 0x3)  # EN|TE
-    bars = lcd.test_bars()
+    draw_test_bars(lcd)
     intc.raise_irq(lcd.tear())
 
     return {
         "hello": text.strip(),
-        "tick": gpt.ticks,
+        "tick": gpt.ch[GPT_TICK_CHANNEL].ticks,
+        "polled": ticked,
+        "isr_after_ack": gpt.read32(GPT_ISR),
         "irqs": intc.pending_masked(),
         "cpu_irq": intc.cpu_irq_level(),
-        "fb_bytes": len(bars),
+        "pixels": len(lcd.gram),
+        "corners": (lcd.gram[0], lcd.gram[lcd.width - 1]),
         "load": load,
     }
