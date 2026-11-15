@@ -255,3 +255,43 @@ easily, and is also what a cold boot (E7) needs). Fallback: mmap-streamed kexec 
    the shared SD code (one SDHCI owner, with a mutex between MEDSD and MEDROFS).
 4. E6d: boot and read the log ring for the S60 start-up chain (starter, SysAp, AknCapServer,
    home screen), one blocker at a time.
+
+## E6 findings (2026-11-15, continued): what the 5800 user side really needs from the board
+
+Read from qembian's sources (`scripts/build-standins.sh`, `src/standins`, `src/hosted`):
+
+1. **Build path.** `build-standins.sh` builds the profile's stand-ins against `kernel.baseport` and
+   lays them into `epoc32/rom/<bp>/<bp>_tshell_ARMV5_<var>_rom.oby` after the first `device[]`
+   line, giving `kernel-side.img`; `romcompose.py` keeps only its kernel side. Profiles inherit with
+   `extends = "<id>"` (arrays of tables merge by `name`, `remove = [...]` drops entries), so a
+   `totoro-5800` profile can override just `kernel.baseport`, drives, config and stand-ins.
+   Needed: `mkoby.py` writes `totoro_tshell_ARMV5_udeb_rom.oby`; the profile is installed into
+   qembian's `models/` from this repo.
+2. **Board config.** Stand-ins read settings with `BoardConfig()`, a `key=value;` string at
+   `KHwSVPPlatformDevice + 0x400` (QEMU's platform device). 5800 string:
+   `modem.imei=…;modem.power_off_ms=3000;modem.ind=09ef0506@35>09c0;modem.simst=01:01;exyin.rotate=270;audio.ring_units=16;audio.lead_pct=25;d_display.caps=27;d_display.native=landscape;d_display.pitch=2560;d_display.rows=360`.
+   Totoro: point `KHwSVPPlatformDevice` into scratch RAM (string at `0x28006000`), written by
+   the boot stub from the kexec chain descriptor.
+3. **Display.** `d_display` takes geometry and the framebuffer from the LCD HAL; its only
+   hardware use is the Syborg fb ORIENTATION/PARTIAL registers (+ an optional GL device, unused
+   for the 5800). Totoro: `KHwBaseClcd` → a scratch "virtual fb register" page that our LCD
+   driver reads (rotation). `lcd_n95` builds the baseport's `fb/syborg_fb.cpp`, i.e. our LCD.DLL:
+   take width/height from board config (360x640, landscape HAL, 2560-byte pitch) and push to the
+   panel at 1/2 scale (180x320 picture, 30-pixel bars; 360x640 at 2/3 would be 427 rows high).
+4. **Modem.** The ISC stand-ins talk to QEMU's `syborg-modem` registers, and the CMT peer
+   (ISI replies, SIM, SMS, power) runs **in QEMU** (`syborg_modem_core.c`). That core is a plain C
+   library also used by hosted EKA2 (`src/hosted/variant/hmodem.cpp`, `__HOSTED__` register hooks
+   in `_shared/iscpeer.inl`). Totoro: host the core in a kernel extension (timers on NTimer/DFC,
+   "interrupts" as DFC callbacks) and route `ModemRead/ModemWrite` to it, as hosted EKA2 does.
+5. **Touch.** `exyin` reads the Syborg pointer registers after `EIntPointer`. Totoro: a
+   virtual pointer page fed by EINPUT's F760 code, plus a callback/soft interrupt into exyin's ISR.
+6. **Audio.** `aamdaifdriver` uses QEMU's audio device (`_shared/sybsnd.h`). Totoro: a silent
+   stub page (as hosted EKA2's `hsnd.cpp`).
+7. **ROFS.** MEDSD also registers drives 9/10/11 (`EFixedMedia2`, `KPartitionTypeRofs`) from the
+   card's p2 (SYBROFS v2 header), sharing MEDSD's DFC queue so one thread owns the SDHCI.
+8. **Memory.** Core `hybrid.img` 45 MB at `0x81800000` (64 MB slot); EKA2 RAM `0x85800000`–
+   `0x97FFFFFF` (296 MB). kexec stages 45 MB (fits CWM's 237 MB free and 128 MB `/tmp`).
+
+**Order:** (a) ROFS in MEDSD + memory/loader + board config, (b) modem core in-kernel, (c) profile +
+kernel-side build + hybrid compose, (d) display scaling, (e) touch bridge and audio stub, (f) boot and
+work through the S60 start-up in the log ring.
