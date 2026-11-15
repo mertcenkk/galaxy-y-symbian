@@ -16,10 +16,10 @@
 ;*/
 		
 		GBLL	__VARIANT_S__       ; indicates that this is platform-specific code
-		GBLL	__SYBORG_S__		; indicates which source file this is
+		GBLL	__TOTORO_S__		; indicates which source file this is
 
 		INCLUDE	bootcpu.inc
-		INCLUDE syborg.inc
+		INCLUDE totoro.inc
 ;
 ;*******************************************************************************
 ;
@@ -75,20 +75,25 @@ InitialiseHardware	ROUT
 ;*******************************************************************************
 DoInitialiseHardware	ROUT
 		
-; Hardware memory size is 128MB - 32MB reserved for bootloader
-; qembian: the board's RAM size (syborg-platform RAM_MB, word 3; MMU off: physical address),
-; KHwRamSizeMb when it reads 0 (an older board), so a device's RAM needs no bootstrap rebuild
-		mov		r1, #0xc0000000
-		orr		r1, r1, #0x11000
-		ldr		r4, [r1, #12]
-		cmp		r4, #0
-		moveq	r4, #KHwRamSizeMb
-
+; totoro: fixed RAM bank 0x82000000 + 352 MB (totoro.inc). Entered from the
+; boot stub (assp-bcm21553 bcm_chain_jump) with the MMU and caches off, UART-A
+; powered up, the INTC masked and the watchdog armed.
 		bl		InitDebugPort
+
+; Fast counter: GPT channel 0 free-running from the 32 kHz clock, counting
+; down from 0xFFFFFFFF (specific/highrestimer.h). Linux left it on 26 MHz.
+		ldr		r1, =KHwBaseGptPage
+		mov		r0, #KGptCsrPwrOn
+		str		r0, [r1, #KHoGptCsr0]
+		mvn		r0, #0
+		str		r0, [r1, #KHoGptReload0]
+		mov		r0, #KGptCsrPwrOn
+		orr		r0, r0, #KGptCsrEn
+		str		r0, [r1, #KHoGptCsr0]
 
 		ldr		r7, =CFG_HWVD					; variant number
 
-		lsl		r10, r4, #20				    ; R10 = top of RAM
+		ldr		r10, =KHwRamBaseAddr + KHwRamSize	; R10 = top of RAM
 		sub		r10, #0x2000				    ; put super page at end for now
 
 ; Set up the required super page values
@@ -173,27 +178,19 @@ GetHwBanks	ROUT
 		adr		r0, %FT1
 		bx      lr
 1
-		HW_MAPPING		KHwBaseSic,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseRtc,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseTimer,			1,	HW_MULT_4K	
-		HW_MAPPING		KHwBaseKmiKeyboard,		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseKmiPointer,		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseClcd,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseUart0,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseUart1,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseUart2,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseUart3,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseHostFs,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseSnap,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseNet,			1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseNand,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseAudio,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwBaseWebcamera,    		1,	HW_MULT_4K
-		HW_MAPPING		KHwNVMemoryDevice,		1,	HW_MULT_4K
-		HW_MAPPING		KHwBasePlatform,    		8,	HW_MULT_4K
-		HW_MAPPING		KHwBaseModem,    		4,	HW_MULT_4K	; qembian: linear = KHwBasePeripherals + 0x19000
-		HW_MAPPING		KHwBaseSensor,    		1,	HW_MULT_4K	; qembian: linear = KHwBasePeripherals + 0x1d000
-	
+; totoro: order = linear slot order (totoro.inc KHwLinBase*, specific/syborg.h)
+		HW_MAPPING		KHwBaseIntc,		1,	HW_MULT_4K	; slot 0x00
+		HW_MAPPING		KHwBaseGptPage,		1,	HW_MULT_4K	; slot 0x01
+		HW_MAPPING		KHwBaseUartA,		1,	HW_MULT_4K	; slot 0x02
+		HW_MAPPING		KHwBaseLcdc,		1,	HW_MULT_4K	; slot 0x03
+		HW_MAPPING		KHwBaseClkPwr,		1,	HW_MULT_4K	; slot 0x04
+		HW_MAPPING		KHwBaseSysCfg,		1,	HW_MULT_4K	; slot 0x05
+		HW_MAPPING		KHwBaseWdt,		1,	HW_MULT_4K	; slot 0x06
+		HW_MAPPING		KHwBaseSoftRst,		1,	HW_MULT_4K	; slot 0x07
+		HW_MAPPING		KHwBaseSdio3,		1,	HW_MULT_4K	; slot 0x08
+		HW_MAPPING		KHwBaseGpio,		1,	HW_MULT_4K	; slot 0x09
+		HW_MAPPING		KHwBaseScratch,		16,	HW_MULT_4K	; slots 0x0A-0x19
+
 		DCD     0   ; terminator
 
 ;*******************************************************************************
@@ -227,23 +224,18 @@ RestartEntry	ROUT
 		orr		r1, #0xC0
 		SETCPSR	r1										; disable interrupts
 
-        ldr     r10, =KSuperPageLinAddr
-        adr     r0, Run_Physical
-        bl      RomLinearToPhysical                 ; physical address in r0
-
-; Disable MMU
-		mrc		p15, 0, r1, c1, c0, 0		        ; get MMUCR
-		bic		r1, #MMUCR_M		                ; clear M bit
-		mcr		p15, 0, r1, c1, c0, 0		        ; set MMUCR
-        bx      r0                                  ; jump to the physical address
-        
-; Now running from physical address
-
-Run_Physical
-        mov     r3, #KHwNorFlashBaseAddr            ; r3 = NOR flash image base
-        
-; Jump to the NOR flash image
-        bx      r3                              
+; totoro: as Linux arch_reset("recovery"): tell the bootloader to boot the
+; recovery kernel (CWM) through INFORM3 in scratch RAM, then pulse SOFTRST.
+; Scratch RAM survives, so the log ring can be read afterwards.
+		GET_ADDRESS	r2, KHwBaseScratch, KHwLinBaseScratch
+		ldr		r1, =KRebootRecovery
+		ldr		r3, =KHoInform3
+		str		r1, [r2, r3]
+		GET_ADDRESS	r2, KHwBaseSoftRst, KHwLinBaseSoftRst
+		mov		r1, #KSoftRstSoftRst
+		str		r1, [r2]
+1
+		b		%BT1
 
 ;*******************************************************************************
 ; Get a pointer to the list of RAM banks
@@ -270,15 +262,11 @@ Run_Physical
 	EXPORT	GetRamBanks
 GetRamBanks	ROUT
 	    push    {r1-r3,lr}
-		mov		r1, #0xc0000000			; qembian: RAM_MB of the board, as in DoInitialiseHardware
-		orr		r1, r1, #0x11000
-		ldr		r0, [r1, #12]
-		cmp		r0, #0
-		moveq	r0, #KHwRamSizeMb
-		lsl		r2, r0, #20			    ; R2 = RAM size in bytes
-		mov		r1, #KHwRamBaseAddr		; R1 = base address of usable RAM area
-		sub		r2, r1				    ; R2 = size of usable RAM area
-		orr		r1, #RAM_VERBATIM   	; prevent testing (overlay would break it)
+; totoro: one fixed bank, 0x82000000 + 352 MB; the stub and this ROM image
+; sit below it, the modem's RAM below those.
+		ldr		r1, =KHwRamBaseAddr		; R1 = base address of usable RAM area
+		ldr		r2, =KHwRamSize			; R2 = size of usable RAM area
+		orr		r1, #RAM_VERBATIM   	; no probing: size is known
 		mov		r3, #0
 		mov		lr, #0					; terminator
 		add		r0, r10, #CpuPageOffset	;
@@ -316,11 +304,11 @@ GetRamBanks	ROUT
 ;*******************************************************************************
 	EXPORT	GetRomBanks
 GetRomBanks	ROUT
-        adr		r0, RomBanksFlashTable      ; NOR flash
+        adr		r0, RomBanksFlashTable      ; image in RAM, placed by kexec_stub
         bx      lr
 
 RomBanksFlashTable
-		ROM_BANK	KHwNorFlashBaseAddr, KHwNorFlashCodeSize, 0, ROM_WIDTH_32, ERomTypeXIPFlash, 0, 0
+		ROM_BANK	KHwRomImageBase, KHwRomImageMax, 0, ROM_WIDTH_32, ERomTypeXIPFlash, 0, 0
 		DCD		0,0,0,0			; terminator
 
 ;*******************************************************************************
@@ -453,73 +441,60 @@ FinalInitialise ROUT
 ;*******************************************************************************
 	EXPORT	DoWriteC
 DoWriteC	ROUT
-	IF	CFG_DebugBootRom
-		push    {r1,lr}
-		bl		GetDebugPortBase			; r1 = base address of UART registers
-	
-		str		r0, [r1, #4]				; Store to data register
+; totoro: every character goes to the scratch-RAM log ring (read on the phone
+; with "kexec_stub log", survives resets) and to UART-A (8250, byte access,
+; bounded THRE wait so a dead UART cannot stall the boot).
+		push    {r1-r3,lr}
+		GET_ADDRESS	r1, KHwBaseScratch, KHwLinBaseScratch
+		ldr		r2, =KHoLogHdr
+		add		r2, r1, r2					; r2 = ring header
+		ldr		r3, [r2, #4]				; r3 = chars written
+		ldr		lr, =KLogSize-1
+		and		lr, r3, lr
+		add		lr, lr, r1
+		add		lr, lr, #KHoLogData
+		strb	r0, [lr]
+		add		r3, r3, #1
+		str		r3, [r2, #4]
 
-		pop     {r1,pc}
-	ELSE
-		bx      lr
-	ENDIF
+		GET_ADDRESS	r1, KHwBaseUartA, KHwLinBaseUartA
+		ldr		r2, =KUartSpinMax
+1
+		ldrb	r3, [r1, #KHoUartLsr]
+		tst		r3, #KUartLsrThre
+		bne		%FT2
+		subs	r2, r2, #1
+		bne		%BT1
+		b		%FT3
+2
+		strb	r0, [r1, #KHoUartThr]
+3
+		pop     {r1-r3,pc}
 
 ;*******************************************************************************
 ; Initialise the debug port
 ;
-; Enter with :
-;		R12 points to ROM header
-;		There is no valid stack
-;
-; Leave with :
-;		R0-R2 modified
-;		Other registers unmodified
+; totoro: nothing to do. The boot stub has powered up UART-A (clocks, IOCR3,
+; UCR) and set 115200 8N1, and opened the log ring.
 ;*******************************************************************************
 InitDebugPort	ROUT
-		GET_ADDRESS	r1, KHwBaseUart0, KHwLinBaseUart0
-		ldr		r0,[r1, #0]		
 		bx		lr
 
 ;*******************************************************************************
 ; Get the base address of the debug UART
 ;
-; Enter with :
-;		R12 points to ROM header
-;		There may be no stack
-;
 ; Leave with :
 ;		R1 = base address of port, 0 for JTAG
 ;		Z flag set for JTAG, clear for non-JTAG
 ;		No other registers modified
+; totoro: every port number means UART-A.
 ;*******************************************************************************
 GetDebugPortBase	ROUT
 		ldr		r1, [r12, #TRomHeader_iDebugPort]
 		cmp		r1, #42							; JTAG?
 		moveqs	r1, #0
 		bxeq	lr							    ; yes - return 0 and set Z
-		cmp		r1, #1
-        blo     GetUartPort0          
-        beq     GetUartPort1
-		cmp		r1, #3
-        blo     GetUartPort2
-		beq		GetUartPort3
-GetUartPort0
-		GET_ADDRESS	r1, KHwBaseUart0, KHwLinBaseUart0
-		movs	r1, r1							; clear Z
-		bx      lr
-
-GetUartPort1
-		GET_ADDRESS	r1, KHwBaseUart1, KHwLinBaseUart1
-		movs	r1, r1							; clear Z
-		bx      lr
-
-GetUartPort2
-		GET_ADDRESS	r1, KHwBaseUart2, KHwLinBaseUart2
-		movs	r1, r1							; clear Z
-		bx      lr
-
-GetUartPort3
-		GET_ADDRESS	r1, KHwBaseUart3, KHwLinBaseUart3
+		GET_ADDRESS	r1, KHwBaseUartA, KHwLinBaseUartA
 		movs	r1, r1							; clear Z
 		bx      lr
 

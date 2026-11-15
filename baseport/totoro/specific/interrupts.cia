@@ -47,50 +47,9 @@ __NAKED__ void SyborgWFIIdle()
 }
 
 /********************************************************************
- * Service 1ms tick interrupt & timer 1 interrupt
+ * totoro: the 1 ms tick ISR and the IRQ dispatcher are C++ now
+ * (interrupts.cpp: BCM21553 INTC, three banks; GPT channel 1).
  ********************************************************************/
-
-__NAKED__ void SyborgInterrupt::MsTimerTick(TAny* /*aPtr*/)
-{
-	// Service 1ms tick interrupt
-	asm("ldr r1, __KHwCounterTimer");
-	asm("push {r0}");
-	asm("mov r0, #1");
-	asm("str r0, [r1, #24]");
-	asm("pop {r0}");
-	asm("b "CSM_ZN7NTimerQ4TickEv);
-	asm("bx lr");
-
-	asm("__KHwCounterTimer:");
-	asm(".word %a0" : : "i" ((TInt)KHwBaseCounterTimer));
-}
-
-/********************************************************************
- * Interrupt handling/dispatch
- ********************************************************************/
-// IRQ dispatcher
-// Enter with r0-r3, r12 and return address on IRQ stack
-// Must preserve r4-r11
-// Uses r4,r5,r12
-__NAKED__ void SyborgInterrupt::IrqDispatch()
-{
-	asm("push {r4,r5,lr} ");
-	asm("ldr r4, __KHwBaseSic");
-	asm("ldr r12, __SicHandlerStart");
-	asm("ldr r5, [r4, #8]");  // r5 - pending interrupt
-	asm("adr lr, Clear");
-	asm("add r12, r5, lsl #3");
-	asm("ldm r12, {r0, pc}");
-	
-	asm("Clear:");
-	//	asm("str r5, [r4, #16]");        // TODO: error
-	asm("pop {r4,r5,pc}");
-
-	asm("__KHwBaseSic:");
-	asm(".word %a0" : : "i" ((TInt)KHwBaseSic));
-	asm("__SicHandlerStart:");
-	asm(".word %a0" : : "i" (&Handlers[0]));
-}
 
 __NAKED__ void SyborgInterrupt::FiqDispatch()
 {

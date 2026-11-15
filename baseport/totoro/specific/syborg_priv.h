@@ -26,8 +26,8 @@
 #define	_LOCK		TInt irq=NKern::DisableAllInterrupts();
 #define	_UNLOCK		NKern::RestoreInterrupts(irq);
 
-const TUint32 K1000HzTickMatchLoad = 100;	// qembian: 100 kHz timer / 100 = 1 kHz (was 1000 = 10 ms)
-const TInt KNumSyborgInts = 64;
+const TUint32 K1000HzTickMatchLoad = 32;	// totoro: GPT 32768 Hz / 32 = 1024 Hz (KMsTickPeriod 977 us)
+const TInt KNumSyborgInts = 96;		// totoro: BCM21553 INTC, 3 banks of 32
 
 class SyborgInterrupt : public Interrupt
 {
@@ -38,7 +38,9 @@ public:
 	static void Init1();
 	static void Init3();
 	static void Spurious(TAny* anId);
-    static void MsTimerTick(TAny* aPtr);
+	static void MsTimerTick(TAny* aPtr);
+	static void KickWatchdog();
+	static TUint32 TickCount;
 
 	static SInterruptHandler Handlers[KNumSyborgInts];
 };
@@ -59,6 +61,7 @@ public:
 
 	IMPORT_C void DebugInit();
 	IMPORT_C virtual void DebugOutput(TUint aChar);
+	static void LogPutc(TUint aChar);		// totoro: scratch-RAM log ring
 
 	// Timing
 	IMPORT_C virtual TInt MsTickPeriod();

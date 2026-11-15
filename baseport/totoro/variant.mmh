@@ -111,8 +111,8 @@ macro __DEBUGGER_SUPPORT__
 macro FASTTRACE_KERNEL_ALL
 macro __EMI_SUPPORT__
 
-#define VariantTarget(name,ext)     _syborg_##name##.##ext
-#define AsspNKernIncludePath        /sf/adapt/qemu/baseport/syborg/specific
+#define VariantTarget(name,ext)     _totoro_##name##.##ext   // totoro
+#define AsspNKernIncludePath        /sf/adapt/qemu/baseport/totoro/specific
 #define VariantMediaDefIncludePath  /epoc32/include/syborg        
 #define PlatformLib		   		    kasyborg.lib
 

@@ -66,7 +66,7 @@ void Syborg::Idle()
 
 TUint32 Syborg::NanoWaitCalibration()
 {
-	return 17;	// 2 cycles approx 17ns at 125MHz
+	return 3;	// totoro: ARM1136 at 832 MHz, 2 cycles approx 2.4 ns
 }
 
 TInt Syborg::VariantHal(TInt aFunction, TAny* a1, TAny* a2)
@@ -79,7 +79,7 @@ TInt Syborg::VariantHal(TInt aFunction, TAny* a1, TAny* a2)
 		{
 			TVariantInfoV01Buf infoBuf;
 			TVariantInfoV01& info = infoBuf();
-			TUint clock=0;
+			TUint clock=832000;	// totoro: kHz
 			info.iRomVersion = Epoc::RomHeader().iVersion;
     		info.iMachineUniqueId = (TInt64(HALData::EMachineUid_OmapH4)<<32);
    			info.iLedCapabilities = (8<<16) + KLedMaskGreen1;
@@ -179,23 +179,13 @@ EXPORT_C TMachineStartupType Syborg::StartupReason()
 	return EStartupColdReset;
 }
 
-// qembian: hardware RTC = QEMU syborg-rtc register 4 (WALL, UTC seconds since 2000-01-01;
-// host time plus an offset that QEMU persists with -global syborg-rtc.offset-file=...).
-const TUint8 KSyborgRtcWall = 4;
-
-// Initial-time hook: the default one (P::DefaultInitialTime) ignores the RTC on a cold start and
-// every QEMU launch is one, so the clock always restarted at the ROM timestamp.
-static TInt SyborgInitialTime()
-{
-	TInt s = (TInt)ReadReg(KHwBaseRtc, KSyborgRtcWall);
-	Kern::Printf("SYBRTC: initial time %d s from 2000", s);
-	return s < 0 ? KErrCorrupt : s;	// negative = before 2000: fall back to the ROM timestamp
-}
+// totoro: no RTC driver yet (the BCM21553 RTC sits behind the PMU). The
+// kernel falls back to the ROM timestamp, and set-time requests are kept in RAM.
+static TInt TotoroTimeOffset;
 
 EXPORT_C void Syborg::Init1()
 {
-	__DEBUG_PRINT("Syborg::Init1()");
-	Kern::SetInitialTimeHandler(SyborgInitialTime);	// before K::StartTickQueue (K::Init3)
+	__DEBUG_PRINT("Syborg::Init1() [totoro]");
 
 	// Enable the CLCD in the System registers
 	SyborgInterrupt::Init1();
@@ -206,27 +196,26 @@ EXPORT_C void Syborg::Init3()
 	NTimerQ& m = *(NTimerQ*)NTimerQ::TimerAddress();
 	m.iRounding = -5;
 		
-	TInt r = Interrupt::Bind(EIntTimer1,SyborgInterrupt::MsTimerTick,&m);
+	// totoro: nanokernel tick = GPT channel 1, 32 kHz, reload 32 (IRQ 11)
+	const TUint tick = KHwBaseGpt + 0x10*KGptTickChannel;
+	TInt r = Interrupt::Bind(EIntGpt,SyborgInterrupt::MsTimerTick,&m);
 	if (r != KErrNone)
 	{
 		Kern::Fault("BindMsTick",r);
 	}
-
 	TSyborg::Init3();
-	TSyborg::ClearTimerInt(KHwBaseCounterTimer);
-
-	r = Interrupt::Enable(EIntTimer1);
+	TSyborg::EnableTimer(tick, TSyborg::EDisable);
+	TSyborg::ClearTimerInt(tick);
+	TSyborg::SetTimerLoad(tick, K1000HzTickMatchLoad);
+	TSyborg::EnableTimerInterrupt(tick);
+	r = Interrupt::Enable(EIntGpt);
 	if (r != KErrNone)
 	{
 		Kern::Fault("EnbMsTick",r);
 	}
-
-	TSyborg::SetTimerLoad(KHwBaseCounterTimer, K1000HzTickMatchLoad);
-	//	TSyborg::SetTimerLoad(KHwBaseCounterTimer, 1000000);
-	TSyborg::SetTimerMode(KHwBaseCounterTimer, TSyborg::ETimerModePeriodic);	
-	TSyborg::EnableTimerInterrupt(KHwBaseCounterTimer);
-	TSyborg::EnableTimer(KHwBaseCounterTimer, TSyborg::EEnable);
-	
+	TSyborg::EnableTimer(tick, TSyborg::EEnable);
+	SyborgInterrupt::KickWatchdog();
+	Kern::Printf("totoro: GPT1 tick on, %d us", KMsTickPeriod);
 	SyborgInterrupt::Init3();
 
 	// !@!
@@ -253,26 +242,40 @@ EXPORT_C void Syborg::Init3()
 EXPORT_C void Syborg::DebugInit()
 {
 	iDebugPortBase = TSyborg::DebugPortAddr();
+}
 
-    if(iDebugPortBase != (TUint32)KNullDebugPort)   // supress debug output
-    {
-	  TUint8 res = ReadReg(iDebugPortBase, 0);
-    }
+// totoro: scratch-RAM log ring (shared with the boot stub and bootstrap;
+// read on the phone with "kexec_stub log"). Survives resets.
+void Syborg::LogPutc(TUint aChar)
+{
+	TUint32 hdr = KHwBaseScratch + KHoLogHdr;
+	if (Reg32(hdr) != KLogMagic)
+		return;
+	TUint32 idx = Reg32(hdr + 4);
+	*(volatile TUint8*)(KHwBaseScratch + KHoLogData + (idx & (KLogSize - 1))) = (TUint8)aChar;
+	SetReg32(hdr + 4, idx + 1);
 }
 
 //
-// Output a character to the debug port
+// Output a character to the debug port: log ring + UART-A (bounded wait)
 //
 EXPORT_C void Syborg::DebugOutput(TUint aLetter)
 {
+	LogPutc(aLetter);
 	if(!iDebugPortBase)
     {
 		DebugInit();
 	}
-
     if(iDebugPortBase != (TUint32)KNullDebugPort)   // supress debug output
     {
-	  WriteReg(iDebugPortBase,1,aLetter);
+		for (TInt i = 0; i < 0x10000; i++)
+		{
+			if (Reg8(iDebugPortBase + KHoUartLsr) & KUartLsrThre)
+			{
+				SetReg8(iDebugPortBase + KHoUartThr, (TUint8)aLetter);
+				break;
+			}
+		}
     }
 }
 
@@ -283,14 +286,12 @@ EXPORT_C TInt Syborg::MsTickPeriod()
 
 EXPORT_C TInt Syborg::SystemTimeInSecondsFrom2000(TInt& aTime)
 {
-	aTime = (TInt)ReadReg(KHwBaseRtc, KSyborgRtcWall);
-	__KTRACE_OPT(KHARDWARE,Kern::Printf("RTC READ: %d",aTime));
-	return KErrNone;
+	aTime = TotoroTimeOffset;
+	return TotoroTimeOffset ? KErrNone : KErrNotSupported;
 }
 
 EXPORT_C TInt Syborg::SetSystemTimeInSecondsFrom2000(TInt aTime)
 {
-	Kern::Printf("SYBRTC: set %d (was %d)", aTime, (TInt)ReadReg(KHwBaseRtc, KSyborgRtcWall));
-	WriteReg(KHwBaseRtc, KSyborgRtcWall, (TUint32)aTime);
+	TotoroTimeOffset = aTime;
 	return KErrNone;
 }

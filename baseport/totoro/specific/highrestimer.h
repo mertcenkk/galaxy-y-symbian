@@ -52,17 +52,19 @@
 // counter must run at that rate (was: LATCH=1 then DATA_LOW, a 1 MHz counter, which made
 // FastCounter-paced apps run unthrottled).
 #define GET_HIGH_RES_TICK_COUNT(Rd)						         \
-  asm("ldr "#Rd", =%a0"               : : "i" (KHwBaseRtc + 20)); \
+  asm("ldr "#Rd", =%a0"               : : "i" (KHwBaseGpt + 0x0C)); \
   asm("ldr "#Rd", ["#Rd", #%a0]"      : : "i" (0));
 
 /**
  * The frequency of the timer in Hz.
+ * totoro: GPT channel 0, 32 kHz slow clock, free-running from 0xFFFFFFFF
+ * (started in the bootstrap, DoInitialiseHardware). Matches the 32768 Hz
+ * fast counter the S60 hal.dll expects (qembian H-fastcounter-32k).
  */
 const TInt KHighResTimerFrequency = 32768;
 
 /**
- * Macro indicating that the timer counts up if defined.
+ * totoro: the GPT counts DOWN, so HIGH_RES_TIMER_COUNTS_UP is not defined.
  */
-#define HIGH_RES_TIMER_COUNTS_UP
 
 #endif  // __HIGHRESTIMER_H__

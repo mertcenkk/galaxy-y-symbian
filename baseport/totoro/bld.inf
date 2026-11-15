@@ -10,28 +10,18 @@
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
+* symbian-s5360: totoro (BCM21553) E1 kernel-only build.
 *
 * Description:
 *
 */
 
+// totoro E1: only the variant-specific kernel-side pieces of a kernel ROM.
+// Shared binaries (EFILE, EFSRV, ESHELL, ...) come from the Syborg build in
+// the same epocroot; the ROM itself is composed by tools/totoro/build.sh.
+
 PRJ_PLATFORMS
 ARMV5
-
-PRJ_EXPORTS
-syborg.oby						/epoc32/rom/include/	//
-//MattD - don't export the base.iby as you end up fighting with the kernel and everyone else...
-//base.iby						/epoc32/rom/include/	//
-rom/base_syborg.iby				/epoc32/rom/include/	//
-rom/header.iby					/epoc32/rom/syborg/		//
-rom/kernel.iby					/epoc32/rom/syborg/		//
-specific/syborg.cfg				/epoc32/rom/syborg/		//
-estart.txt						/epoc32/rom/syborg/		//
-syborg.dtb						/epoc32/rom/syborg/		//
-trk_l1.ini						/epoc32/data/Z/trk/trk_syborg.ini
-webcamera/webcamera_driver.h				/epoc32/include/syborg/
-webcamera/webcamera_driver.inl				/epoc32/include/syborg/
-specific/variantmediadef.h /epoc32/include/syborg/variantmediadef.h
 
 PRJ_EXTENSIONS
 start		extension		base/genexec
@@ -48,59 +38,14 @@ PRJ_MMPFILES
 ../../../../os/kernelhwsrv/kernel/eka/kernel/kc_exe
 ../../../../os/kernelhwsrv/kernel/eka/kernel/exmoncommon
 ../../../../os/kernelhwsrv/kernel/eka/drivers/medint/medint
-../../../../os/kernelhwsrv/userlibandfileserver/fileserver/etshell/eshell
 ../../../../os/kernelhwsrv/kernel/eka/drivers/trace/btracex
 ../../../../os/kernelhwsrv/kernel/eka/euser/variant_euser
-
-// SYBORG components
-kasyborg						// Variant library
-serial/serial					// Serial / UART ports
-fb/fb							// Framebuffer
-
-
-keyboard/keyboard				// Keyboard
-pointer/pointer					// Pointer
-
-pointer/pointer_landscape.mmp
-pointer/pointer_portrait.mmp
-
-monitor/monap					// Crash Debugger output
-
-keymap/keymap					// Key mapping library
-
-estart/estart				// Customised estart to kick-start hostfs files system
-
-
-// platform device library - for flattened device tree (FDT)
-svpplatform/fdt
-
-//Host Filesystem
-svphostfs/svphostfs
-svphostfs/svphostfsdriver
-svphostfs/svphostfsstart
-svphostfs/svphostfsy
-
-//Snap Device
-svpsnapdriver/svpsnapdriver
-svpsnapdriver/snapapp
-
-//NGA framebuffer
-svpframebuffer/svpframebuffer
-
-//Add Sound Driver
-soundsc\soundsc
-
-//Webcamera Device
-webcamera/webcamera_pdd
-webcamera/webcamera_ldd
-webcamera/webcamera_app
-
-//Non volatile memory device
-mednvmemory\mednvmemory
+kasyborg						// Variant library (BCM21553 underneath)
+monitor/monap					// Crash debugger output -> log ring + UART-A
 
 PRJ_EXTENSIONS
 start		extension		base/config
-option		PREFIX			_syborg_
+option		PREFIX			_totoro_
 option		HALPATH			$(EXTENSION_ROOT)/../../../../os/kernelhwsrv/halservices
 option		SOURCE			$(EXTENSION_ROOT)/hal
 end
@@ -118,30 +63,11 @@ option INC_PATH  $(EPOCROOT)epoc32/include/platform
 #ifdef GCCE
 option		GCCE			GCCE
 #endif
-#ifdef ARMCC
-option		ARMCC			ARMCC
-#endif
-option		NAME			_syborg_bootloader_bootrom
+option		NAME			_totoro_bootloader_bootrom
 option		MEMMODEL		multiple
-//option		MEMMODEL		flexible
-//option		MEMMODEL		moving
-option		SOURCES			syborg.s
-//option		INCLUDES		$(EXTENSION_ROOT)/config.inc $(EXTENSION_ROOT)/bootstrap/syborg.inc
-option		INCLUDES		config.inc syborg.inc
+option		SOURCES			totoro.s
+option		INCLUDES		config.inc totoro.inc
 option		E32PATH			$(EXTENSION_ROOT)/../../../../os/kernelhwsrv/kernel
 option		EXTRA_INC_PATH	$(EXTENSION_ROOT)/bootstrap
 option		EXTRA_SRC_PATH	$(EXTENSION_ROOT)/bootstrap
-end
-
-// Build image armv5 for urel and udeb
-PRJ_EXTENSIONS
-start	extension	base/rom
-#ifdef ARMCC
-option ROM_DEFS ARMCC
-#endif
-#ifdef GCCE
-option ROM_DEFS GCCE
-#endif
-option	REE_TARGET	syborg
-option	TYPE	tshell
 end

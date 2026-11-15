@@ -10,81 +10,82 @@
 ;* Nokia Corporation - initial contribution.
 ;*
 ;* Contributors:
+;* symbian-s5360: totoro (Samsung GT-S5360, Broadcom BCM21553) board, derived
+;* from the Syborg bootstrap. Register facts: docs/hardware/bcm21553-totoro.md
+;* and docs/boot/device-facts.md in the symbian-s5360 repository.
 ;*
-;* Description:
+;* Description: totoro bootstrap hardware definitions
 ;*
 ;*/
 
-;---------------------------------------------------------------------------
-;  Physical Addresses of Memory                                             
-;---------------------------------------------------------------------------
+;-------------------------------------------------------------------------------
+; Physical memory (see docs/native/eka2-port.md)
+;   0x80000000-0x815FFFFF  modem (CP) side: never RAM for us
+;   0x81600000-0x817FFFFF  boot stub + its vectors
+;   0x81800000-0x81FFFFFF  this ROM image, as placed by kexec_stub "chain"
+;   0x82000000-0x97FFFFFF  EKA2 RAM (Linux had mem=362M from 0x81600000)
+;-------------------------------------------------------------------------------
+KHwRamBaseAddr		EQU	0x82000000
+KHwRamSizeMb		EQU	352
+KHwRamSize		EQU	0x16000000
 
-KHwRamBaseAddr		EQU    0x00000000
+KHwRomImageBase		EQU	0x81800000	; BCM_CHAIN_ROM_ADDR
+KHwRomImageMax		EQU	0x00800000	; 8 MB
 
-; More ram required to boot SF image
-; qembian: 168 MB = 58 MB core ROM image (kept in RAM, unpaged) + ~19 MB used by the N95 system
-; at idle + ~90 MB free, the N95 8GB's "~90 MB free executable RAM" (it has 128 MB and pages its ROM)
-KHwRamSizeMb            EQU    168
-;KHwRamSizeMb            EQU    256			; 256MB
+;-------------------------------------------------------------------------------
+; I/O, physical. Each is one 4K page except scratch RAM (16 pages).
+;-------------------------------------------------------------------------------
+KHwBaseIntc		EQU	0x08810000
+KHwBaseGptPage		EQU	0x08830000	; GPT block at +0x100
+KHwBaseUartA		EQU	0x08820000
+KHwBaseLcdc		EQU	0x08030000
+KHwBaseClkPwr		EQU	0x08140000
+KHwBaseSysCfg		EQU	0x08880000
+KHwBaseWdt		EQU	0x088A0000	; WDT2 (Linux's) at +0x10
+KHwBaseSoftRst		EQU	0x088E0000
+KHwBaseSdio3		EQU	0x08400000
+KHwBaseGpio		EQU	0x088CE000
+KHwBaseScratch		EQU	0x28000000	; 64K on-chip scratch RAM
 
-
-KHwNorFlashBaseAddr     EQU    0x40000000
-KHwNorFlashSize         EQU    0x04000000   ; 64MB
-KHwNorFlashCodeSize     EQU    0x02000000   ; 32MB for code, 32MB for LFFS
-
-;---------------------------------------------------------------------------
-;  Physical Addresses of Peripherals
-;---------------------------------------------------------------------------
-
-KHwBaseRegisters	EQU     0xC0000000
-
-KHwBaseSic		EQU	KHwBaseRegisters + 0x00000
-KHwBaseRtc		EQU	KHwBaseRegisters + 0x01000
-KHwBaseTimer		EQU	KHwBaseRegisters + 0x02000
-KHwBaseKmiKeyboard	EQU     KHwBaseRegisters + 0x03000
-KHwBaseKmiPointer	EQU     KHwBaseRegisters + 0x04000
-KHwBaseClcd		EQU	KHwBaseRegisters + 0x05000
-KHwBaseUart0		EQU	KHwBaseRegisters + 0x06000
-KHwBaseUart1		EQU	KHwBaseRegisters + 0x07000
-KHwBaseUart2		EQU	KHwBaseRegisters + 0x08000
-KHwBaseUart3		EQU     KHwBaseRegisters + 0x09000
-KHwBaseHostFs		EQU     KHwBaseRegisters + 0x0a000
-KHwBaseSnap		EQU     KHwBaseRegisters + 0x0b000
-KHwBaseNet		EQU     KHwBaseRegisters + 0x0c000
-KHwBaseNand		EQU     KHwBaseRegisters + 0x0d000
-KHwBaseAudio		EQU     KHwBaseRegisters + 0x0e000
-KHwBaseWebcamera	EQU     KHwBaseRegisters + 0x0f000
-KHwNVMemoryDevice			EQU		KHwBaseRegisters + 0x10000
-KHwBasePlatform		EQU     KHwBaseRegisters + 0x11000
-KHwBaseModem		EQU     KHwBaseRegisters + 0x19000	; qembian: fake modem, 4 pages (after the platform's 8)
-KHwBaseSensor		EQU     KHwBaseRegisters + 0x1d000	; qembian: accelerometer, 1 page (after the modem)
-
-;-----------------------------------------------------------------------------
-; Module linear bases
-;-----------------------------------------------------------------------------
-
-; Register group linear separation: 4K
+;-------------------------------------------------------------------------------
+; Linear addresses: HW banks are mapped in GetHwBanks order from
+; KPrimaryIOBase, one slot per 4K page. Must match specific/syborg.h.
+;-------------------------------------------------------------------------------
 KHwLinSeparation	EQU	0x1000
-
 KHwLinBaseRegisters	EQU	KPrimaryIOBase
+KHwLinBaseIntc		EQU	KHwLinBaseRegisters + 0x00*KHwLinSeparation
+KHwLinBaseGptPage	EQU	KHwLinBaseRegisters + 0x01*KHwLinSeparation
+KHwLinBaseUartA		EQU	KHwLinBaseRegisters + 0x02*KHwLinSeparation
+KHwLinBaseLcdc		EQU	KHwLinBaseRegisters + 0x03*KHwLinSeparation
+KHwLinBaseClkPwr	EQU	KHwLinBaseRegisters + 0x04*KHwLinSeparation
+KHwLinBaseSysCfg	EQU	KHwLinBaseRegisters + 0x05*KHwLinSeparation
+KHwLinBaseWdt		EQU	KHwLinBaseRegisters + 0x06*KHwLinSeparation
+KHwLinBaseSoftRst	EQU	KHwLinBaseRegisters + 0x07*KHwLinSeparation
+KHwLinBaseSdio3		EQU	KHwLinBaseRegisters + 0x08*KHwLinSeparation
+KHwLinBaseGpio		EQU	KHwLinBaseRegisters + 0x09*KHwLinSeparation
+KHwLinBaseScratch	EQU	KHwLinBaseRegisters + 0x0A*KHwLinSeparation
 
-KHwLinBaseSic		EQU	KHwLinBaseRegisters + 0x00*KHwLinSeparation
-KHwLinBaseRtc		EQU	KHwLinBaseRegisters + 0x01*KHwLinSeparation
-KHwLinBaseTimer		EQU	KHwLinBaseRegisters + 0x02*KHwLinSeparation
-KHwLinBaseKmiKeyboard	EQU	KHwLinBaseRegisters + 0x03*KHwLinSeparation   
-KHwLinBaseKmiPointer    EQU	KHwLinBaseRegisters + 0x04*KHwLinSeparation
-KHwLinBaseClcd		EQU	KHwLinBaseRegisters + 0x05*KHwLinSeparation
-KHwLinBaseUart0		EQU	KHwLinBaseRegisters + 0x06*KHwLinSeparation
-KHwLinBaseUart1		EQU	KHwLinBaseRegisters + 0x07*KHwLinSeparation
-KHwLinBaseUart2		EQU	KHwLinBaseRegisters + 0x08*KHwLinSeparation
-KHwLinBaseUart3		EQU	KHwLinBaseRegisters + 0x09*KHwLinSeparation
-KHwLinBaseHostFs	EQU	KHwLinBaseRegisters + 0x0a*KHwLinSeparation
-KHwLinBaseSnap		EQU	KHwLinBaseRegisters + 0x0b*KHwLinSeparation
-KHwLinBaseNet		EQU	KHwLinBaseRegisters + 0x0c*KHwLinSeparation
-KHwLinBaseNand		EQU	KHwLinBaseRegisters + 0x0d*KHwLinSeparation
-KHwLinBaseAudio		EQU	KHwLinBaseRegisters + 0x0e*KHwLinSeparation
-KHwLinBaseWebcameraDevice	EQU	KHwLinBaseRegisters + 0x0f*KHwLinSeparation
-KHwLinBaseNVMemory	EQU	KHwLinBaseRegisters + 0x10*KHwLinSeparation
-KHwLinBasePlatform	EQU	KHwLinBaseRegisters + 0x11*KHwLinSeparation
-	
+;-------------------------------------------------------------------------------
+; Register offsets used by the bootstrap
+;-------------------------------------------------------------------------------
+KHoUartThr		EQU	0x00		; 8250, 4-byte stride, byte access
+KHoUartLsr		EQU	0x14
+KUartLsrThre		EQU	0x20
+KUartSpinMax		EQU	0x10000
+
+KHoGptCsr0		EQU	0x104		; GPT block at +0x100 in its page
+KHoGptReload0		EQU	0x108
+KGptCsrEn		EQU	0x80000000
+KGptCsrPwrOn		EQU	0x01000000
+
+KSoftRstSoftRst		EQU	0x08
+KHoInform3		EQU	0x4010		; scratch RAM: reboot mode for the bootloader
+KRebootRecovery		EQU	0x12345674	; REBOOT_PREFIX | REBOOT_MODE_RECOVERY
+
+; Log ring (BCM_LOG_* in assp-bcm21553/include/bcm21553.h)
+KHoLogHdr		EQU	0x5100		; { magic, chars written }
+KHoLogData		EQU	0x1000
+KLogSize		EQU	0x2000
+KLogMagic		EQU	0x31474F4C	; "LOG1"
+
 	END

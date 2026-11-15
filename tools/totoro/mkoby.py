@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""Derive the totoro E1 kernel ROM .oby from Syborg's generated tshell .oby.
+
+Variant-specific binaries we build for totoro are renamed _syborg_ -> _totoro_;
+every Syborg hardware driver (and what only it uses) is dropped; kernel trace
+is raised to KHARDWARE|KBOOT so the boot is visible in the log ring.
+"""
+import re
+import sys
+
+KEEP = {"ekern.exe", "btracex.ldd", "kasyborg.dll", "exmoncommon.dll",
+        "exmondebug.dll", "medint.pdd", "euser.dll", "hal.dll"}
+DROP_FILES = {"svphostfsy.fsy", "svphostfs.exe", "snapapp.exe",
+              "webcamera_app.exe"}
+
+
+def convert(lines, var):
+    out, dropped = [], []
+    for line in lines:
+        low = line.lower()
+        if low.startswith("romname="):
+            out.append(f"romname=totoro_e1_ARMV5_{var}.img\n")
+            continue
+        if low.startswith("kerneltrace"):
+            out.append("kerneltrace 0x80000003\n")      # KPANIC | KBOOT | KHARDWARE
+            continue
+        if low.startswith("bootbinary="):
+            out.append(line.replace("_syborg_bootloader", "_totoro_bootloader"))
+            continue
+        m = re.search(r"_syborg_([A-Za-z0-9_]+\.[A-Za-z0-9]+)", line)
+        if m:
+            if m.group(1).lower() in KEEP:
+                out.append(line.replace("_syborg_", "_totoro_"))
+            else:
+                dropped.append(line.strip())
+            continue
+        if any(f in low for f in DROP_FILES):
+            dropped.append(line.strip())
+            continue
+        out.append(line)
+    return out, dropped
+
+
+def main():
+    src, dst, var = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "udeb"
+    out, dropped = convert(open(src).readlines(), var)
+    open(dst, "w").writelines(out)
+    print(f"wrote {dst}: {len(out)} lines, dropped {len(dropped)}:")
+    for d in dropped:
+        print("  -", d[:110])
+
+
+if __name__ == "__main__":
+    main()

@@ -10,6 +10,7 @@
 * Nokia Corporation - initial contribution.
 *
 * Contributors:
+* symbian-s5360: totoro (BCM21553) timer and interrupt accessors.
 *
 * Description:
 *
@@ -18,84 +19,106 @@
 #include <syborg_priv.h>
 
 //#define DEBUG
-
 #ifdef DEBUG
 #define __DEBUG_PRINT(format...)    Kern::Printf(format)
 #else
 #define __DEBUG_PRINT(format...)    __KTRACE_OPT(KBOOT,Kern::Printf(format))
 #endif
 
+// totoro: a "timer base" is the register block of one GPT channel,
+// KHwBaseGpt + 0x10*n: CSR at +4, RELOAD at +8, VALUE at +0xC (gpt.c).
+static inline TUint32 Csr(TUint aTimerBase)    { return aTimerBase + 0x04; }
+static inline TUint32 Reload(TUint aTimerBase) { return aTimerBase + 0x08; }
+static inline TUint32 Value(TUint aTimerBase)  { return aTimerBase + 0x0C; }
+
 void TSyborg::Init3()
 {
-//  SetTimerMode(KHwBaseCounterTimer, ETimerModePeriodic);
-//  EnableTimer(KHwBaseCounterTimer, EEnable);
+}
+
+EXPORT_C void TSyborg::SetTimerLoad(TUint aTimerBase, TUint32 aValue)
+{
+	SetReg32(Reload(aTimerBase), aValue);
+}
+
+EXPORT_C TUint TSyborg::TimerLoad(TUint aTimerBase)
+{
+	return Reg32(Reload(aTimerBase));
+}
+
+EXPORT_C TUint TSyborg::TimerValue(TUint aTimerBase)
+{
+	return Reg32(Value(aTimerBase));
+}
+
+EXPORT_C void TSyborg::ClearTimerInt(TUint aTimerBase)
+{
+	SetReg32(Csr(aTimerBase), Reg32(Csr(aTimerBase)) | KGptCsrIntFlag);	// W1C
 }
 
 EXPORT_C TBool TSyborg::IsTimerEnabled(TUint aTimerBase)
 {
-  __DEBUG_PRINT("TSyborg::IsTimerEnabled");
-  return ReadReg(aTimerBase, 1);
+	return (Reg32(Csr(aTimerBase)) & KGptCsrEn) != 0;
 }
 
 EXPORT_C void TSyborg::EnableTimerInterrupt(TUint aTimerBase)
 {
-  __DEBUG_PRINT("TSyborg::EnableTimerInterrupt");
-  WriteReg(aTimerBase,5,1);
+	SetReg32(Csr(aTimerBase), Reg32(Csr(aTimerBase)) | KGptCsrIntEn);
 }
 
 EXPORT_C void TSyborg::DisableTimerInterrupt(TUint aTimerBase)
 {
-  __DEBUG_PRINT("TSyborg::DisableTimerInterrupt");
-  WriteReg(aTimerBase,5,0);
+	SetReg32(Csr(aTimerBase), Reg32(Csr(aTimerBase)) & ~(KGptCsrIntEn | KGptCsrIntFlag));
 }
 
+// 32 kHz clock (neither CLKSEL bit), powered; the counter reloads by itself.
 EXPORT_C void TSyborg::EnableTimer(TUint aTimerBase, TState aState)
 {
-  __DEBUG_PRINT("TSyborg::EnableTimer");
-  //  TUint32 mode = ReadReg(aTimerBase, 1);
-  if (aState == EEnable)
-	WriteReg(aTimerBase, 1, 1);
-  else
-	WriteReg(aTimerBase, 1, 0);
+	TUint32 csr = Reg32(Csr(aTimerBase)) & ~KGptCsrIntFlag;
+	if (aState == EEnable)
+		{
+		SetReg32(Csr(aTimerBase), csr | KGptCsrPwrOn);
+		SetReg32(Csr(aTimerBase), csr | KGptCsrPwrOn | KGptCsrEn);
+		}
+	else
+		SetReg32(Csr(aTimerBase), csr & ~KGptCsrEn);
 }
 
-EXPORT_C TSyborg::TTimerMode TSyborg::TimerMode(TUint aTimerBase)
+EXPORT_C TSyborg::TTimerMode TSyborg::TimerMode(TUint /*aTimerBase*/)
 {
-  __DEBUG_PRINT("TSyborg::TimerMode");
-  if (ReadReg(aTimerBase, 2))
-	return ETimerModeOneShot;
-  else
-	return ETimerModePeriodic;
+	return ETimerModePeriodic;		// GPT always reloads; one-shot is done in software
 }
 
-EXPORT_C void TSyborg::SetTimerMode(TUint aTimerBase, TTimerMode aValue)
+EXPORT_C void TSyborg::SetTimerMode(TUint /*aTimerBase*/, TTimerMode /*aValue*/)
 {
-  __DEBUG_PRINT("TSyborg::SetTimerMode");
-  if (aValue == ETimerModePeriodic)
-	WriteReg(aTimerBase, 2, 0);
-  else
-	WriteReg(aTimerBase, 2, 1);
 }
 
-// Return base address of debug UART
-// (as selected in obey file or with eshell debugport command)
+// INTC enable bits: read-modify-write with interrupts off
+EXPORT_C void TSyborg::EnableInt(TUint anId)
+{
+	if (anId >= (TUint)KNumSyborgInts)
+		return;
+	TInt irq = NKern::DisableAllInterrupts();
+	TUint32 a = KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcImr;
+	SetReg32(a, Reg32(a) | (1u << (anId & 31)));
+	NKern::RestoreInterrupts(irq);
+}
+
+EXPORT_C void TSyborg::DisableInt(TUint anId)
+{
+	if (anId >= (TUint)KNumSyborgInts)
+		return;
+	TInt irq = NKern::DisableAllInterrupts();
+	TUint32 a = KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcImr;
+	SetReg32(a, Reg32(a) & ~(1u << (anId & 31)));
+	NKern::RestoreInterrupts(irq);
+}
+
+// Every debug port number means UART-A on totoro.
 EXPORT_C TUint32 TSyborg::DebugPortAddr()
 {
-	// Defaults to UART 0
-    switch (Kern::SuperPage().iDebugPort)
-    {
-        case KNullDebugPort:        // debug supressed
-            return (TUint32)KNullDebugPort;
-        case 1:
-            return KHwBaseUart1;
-        case 2:
-            return KHwBaseUart2;
-        case 3:
-            return KHwBaseUart3;
-        case 0:
-        default:
-            return KHwBaseUart0;
-    }
+	if (Kern::SuperPage().iDebugPort == (TUint32)KNullDebugPort)
+		return (TUint32)KNullDebugPort;
+	return KHwBaseUartA;
 }
 
 EXPORT_C void TSyborg::MarkDebugPortOff()
@@ -105,26 +128,15 @@ EXPORT_C void TSyborg::MarkDebugPortOff()
 
 EXPORT_C TInt TSyborg::VideoRamSize()
 {
-
-  return 4*854*854; // Now allow for 854 x 854 display, instead of 480 x 640
-
+	return 240*320*4;		// totoro panel, 32 bpp
 }
 
-// !@!
 EXPORT_C TPhysAddr TSyborg::VideoRamPhys()
 {
-#if 0
-  __KTRACE_OPT(KEXTENSION,Kern::Printf("TSyborg::VideoRamPhys: VideoRamPhys=0x%x", Syborg::VideoRamPhys));
-#endif
-  return 0;
-
+	return 0;
 }
 
 EXPORT_C TPhysAddr TSyborg::VideoRamPhysSecure()
 {
-#if 0
-  return Syborg::VideoRamPhysSecure;
-#endif
-  return 0;
+	return 0;
 }
-

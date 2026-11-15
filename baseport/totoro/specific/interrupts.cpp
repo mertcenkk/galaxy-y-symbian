@@ -18,26 +18,79 @@
 #include <syborg_priv.h>
 
 SInterruptHandler SyborgInterrupt::Handlers[KNumSyborgInts];
+TUint32 SyborgInterrupt::TickCount;
 
+// totoro: BCM21553 INTC. Mask and clear every source in all three banks
+// (Linux or the bootloader may have left some enabled).
 void SyborgInterrupt::DisableAndClearAll()
 {
-  WriteReg(KHwBaseSic, 3, 0);
+	for (TInt b = 0; b < 3; b++)
+	{
+		SetReg32(KHwBaseIntc + KIntcBank[b] + KHoIntcImr, 0);
+		SetReg32(KHwBaseIntc + KIntcBank[b] + KHoIntcIcr, 0xFFFFFFFFu);
+	}
 }
 
 void SyborgInterrupt::Init1()
 {
-	__KTRACE_OPT(KBOOT,Kern::Printf("SyborgInterrupt::Init1()"));
-
+	__KTRACE_OPT(KBOOT,Kern::Printf("SyborgInterrupt::Init1() [totoro BCM21553 INTC]"));
 	for(TUint i = 0; i < KNumSyborgInts; i++)
 	{
 		Handlers[i].iPtr = (TAny*)i;
 		Handlers[i].iIsr = Spurious;
 	}
-
 	DisableAndClearAll();
-	
 	Arm::SetIrqHandler((TLinAddr)SyborgInterrupt::IrqDispatch);
 	Arm::SetFiqHandler((TLinAddr)SyborgInterrupt::FiqDispatch);
+}
+
+// IRQ dispatcher, called by the kernel's IRQ entry with r0-r3, r12 and the
+// return address saved; an AAPCS function preserves r4-r11 as required.
+// Level-triggered as in Linux (plat-bcmap/irq.c): the ISR clears its
+// source, then the INTC line is cleared through ICR.
+void SyborgInterrupt::IrqDispatch()
+{
+	for (TInt b = 0; b < 3; b++)
+	{
+		TUint32 st = Reg32(KHwBaseIntc + KIntcBank[b] + KHoIntcImsr);
+		while (st)
+		{
+			TUint bit = 31 - __builtin_clz(st & (0u - st));	// lowest pending line (CLZ)
+			TUint id = (TUint)(b << 5) + bit;
+			st &= ~(1u << bit);
+			SInterruptHandler& h = Handlers[id];
+			(*h.iIsr)(h.iPtr);
+			SetReg32(KHwBaseIntc + KIntcBank[b] + KHoIntcIcr, 1u << bit);
+		}
+	}
+}
+
+// Nanokernel tick (GPT channel 1, IRQ 11, shared by all GPT channels):
+// clear the channel flag, kick the watchdog about once a second, tick.
+void SyborgInterrupt::MsTimerTick(TAny* aPtr)
+{
+	TUint32 gpt = KHwBaseGpt;
+	SetReg32(gpt + KHoGptCsr(KGptTickChannel),
+			 Reg32(gpt + KHoGptCsr(KGptTickChannel)) | KGptCsrIntFlag);
+	if ((++TickCount & 1023) == 0)
+		KickWatchdog();
+	((NTimerQ*)aPtr)->Tick();
+}
+
+// E1 (no screen, no input yet): stop kicking after ~60 s of ticks, so even a
+// fully working boot ends in a watchdog reset into CWM with the log ring
+// intact, instead of needing a battery pull that would wipe it.
+const TUint32 KE1RunTicks = 60 * 1024;
+
+void SyborgInterrupt::KickWatchdog()
+{
+	if (TickCount >= KE1RunTicks)
+	{
+		if (TickCount == KE1RunTicks)
+			Kern::Printf("totoro E1: %d ticks, stopping watchdog kicks -> reset", TickCount);
+		return;
+	}
+	SetReg32(KHwBaseWdt2, KWdtCrEn | KWdtCrSrstEn | KWdtTimeoutS);	// 1 Hz clock; any write reloads
 }
 
 void SyborgInterrupt::Init3()
@@ -136,6 +189,7 @@ EXPORT_C TInt Interrupt::Clear(TInt anId)
 	__KTRACE_OPT(KHARDWARE,Kern::Printf("Interrupt::Clear(%d)",anId));
 	if((anId >= 0) && ((TUint)anId < KNumSyborgInts))
 	{
+		SetReg32(KHwBaseIntc + KIntcBank[anId >> 5] + KHoIntcIcr, 1u << (anId & 31));
         return KErrNone;
 	}
 	return KErrArgument;

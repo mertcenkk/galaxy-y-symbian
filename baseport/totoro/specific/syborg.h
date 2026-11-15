@@ -30,53 +30,76 @@
 #define __SYBORG__
 #endif
 
-const TUint KHwBasePeripherals  = KPrimaryIOBase;       
+// totoro (BCM21553): linear I/O slots in bootstrap GetHwBanks order
+// (bootstrap/totoro.inc KHwLinBase*). Physical addresses in comments.
+const TUint KHwBasePeripherals  = KPrimaryIOBase;
 const TUint KHwLinSeparation	= 0x1000;
-const TInt KMsTickPeriod	= 1000;	// qembian: 1 ms nanokernel tick as on the N95 (its hal.dll reports ENanoTickPeriod 1000)
 
-const TUint KHwBaseSic				= KHwBasePeripherals + 0x00*KHwLinSeparation;
-// intended for use as a free-running counter. Reading the value register of a free-running syborg counter returns a microsec value
-const TUint KHwBaseRtc				= KHwBasePeripherals + 0x01*KHwLinSeparation;
-// intended for use as an alarm generating timer with a resolution of 1 microsecond
-const TUint KHwBaseCounterTimer			= KHwBasePeripherals + 0x02*KHwLinSeparation;
-const TUint KHwBaseKmiKeyboard			= KHwBasePeripherals + 0x03*KHwLinSeparation;
-const TUint KHwBaseKmiMouse			= KHwBasePeripherals + 0x04*KHwLinSeparation;
-const TUint KHwBaseKmiPointer			= KHwBasePeripherals + 0x04*KHwLinSeparation;
-const TUint KHwBaseClcd				= KHwBasePeripherals + 0x05*KHwLinSeparation;
-const TUint KHwBaseUart0			= KHwBasePeripherals + 0x06*KHwLinSeparation;
-const TUint KHwBaseUart1			= KHwBasePeripherals + 0x07*KHwLinSeparation;
-const TUint KHwBaseUart2			= KHwBasePeripherals + 0x08*KHwLinSeparation;
-const TUint KHwBaseUart3			= KHwBasePeripherals + 0x09*KHwLinSeparation;
-const TUint KHwSVPHostFileSystemDevice		= KHwBasePeripherals + 0x0a*KHwLinSeparation;
-const TUint KHwSVPSnapDevice			= KHwBasePeripherals + 0x0b*KHwLinSeparation;
-const TUint KHwSVPNetDevice			= KHwBasePeripherals + 0x0c*KHwLinSeparation;
-const TUint KHwSVPNandDevice			= KHwBasePeripherals + 0x0d*KHwLinSeparation;
-const TUint KHwSVPAudioDevice			= KHwBasePeripherals + 0x0e*KHwLinSeparation;
-const TUint KHwSVPWebcameraDevice		= KHwBasePeripherals + 0x0f*KHwLinSeparation;
-const TUint KHwNVMemoryDevice			= KHwBasePeripherals + 0x10*KHwLinSeparation;
-const TUint KHwSVPPlatformDevice		= KHwBasePeripherals + 0x11*KHwLinSeparation;
-// qembian: the fake BB5 modem (QEMU syborg-modem), after the platform device's 8 pages: two ports of 2 pages
-const TUint KHwBaseModem			= KHwBasePeripherals + 0x19*KHwLinSeparation;
-// qembian: the accelerometer (QEMU syborg-sensor), after the modem's 4 pages: X/Y/Z set by the host
-const TUint KHwBaseSensor			= KHwBasePeripherals + 0x1d*KHwLinSeparation;
-	
+// Nanokernel tick: GPT channel 1 at 32768 Hz with reload 32 = 976.5625 us.
+const TInt KMsTickPeriod	= 977;
+
+const TUint KHwBaseIntc			= KHwBasePeripherals + 0x00*KHwLinSeparation;	// 0x08810000
+const TUint KHwBaseGpt			= KHwBasePeripherals + 0x01*KHwLinSeparation + 0x100;	// 0x08830100
+const TUint KHwBaseUartA		= KHwBasePeripherals + 0x02*KHwLinSeparation;	// 0x08820000
+const TUint KHwBaseLcdc			= KHwBasePeripherals + 0x03*KHwLinSeparation;	// 0x08030000
+const TUint KHwBaseClkPwr		= KHwBasePeripherals + 0x04*KHwLinSeparation;	// 0x08140000
+const TUint KHwBaseSysCfg		= KHwBasePeripherals + 0x05*KHwLinSeparation;	// 0x08880000
+const TUint KHwBaseWdt2			= KHwBasePeripherals + 0x06*KHwLinSeparation + 0x10;	// 0x088A0010
+const TUint KHwBaseSoftRst		= KHwBasePeripherals + 0x07*KHwLinSeparation;	// 0x088E0000
+const TUint KHwBaseSdio3		= KHwBasePeripherals + 0x08*KHwLinSeparation;	// 0x08400000
+const TUint KHwBaseGpio			= KHwBasePeripherals + 0x09*KHwLinSeparation;	// 0x088CE000
+const TUint KHwBaseScratch		= KHwBasePeripherals + 0x0A*KHwLinSeparation;	// 0x28000000, 64K
+
+// INTC: three banks of 32 (bank 2 at +0x180, not +0x200)
+const TUint KHoIntcImr		= 0x00;		// enable
+const TUint KHoIntcIcr		= 0x08;		// clear (write 1)
+const TUint KHoIntcImsr		= 0x0C;		// masked status
+const TUint KIntcBank[3]	= { 0x000, 0x100, 0x180 };
+
+// GPT (plat-bcmap/gpt.c): ISR at +0, then per channel n CSR/RELOAD/VALUE at 0x10*n + 4/8/C
+#define KHoGptCsr(n)		(0x10*(n) + 0x04)
+#define KHoGptReload(n)		(0x10*(n) + 0x08)
+#define KHoGptValue(n)		(0x10*(n) + 0x0C)
+const TUint KGptCsrEn		= 0x80000000;
+const TUint KGptCsrIntEn	= 0x08000000;
+const TUint KGptCsrPwrOn	= 0x01000000;
+const TUint KGptCsrIntFlag	= 0x00000001;	// write 1 to clear
+const TUint KGptTickChannel	= 1;
+const TUint KGptFastCounterChannel = 0;		// free-running, started by the bootstrap
+
+// UART-A: 8250, 4-byte stride, byte access
+const TUint KHoUartThr		= 0x00;
+const TUint KHoUartLsr		= 0x14;
+const TUint KUartLsrThre	= 0x20;
+
+// Watchdog 2 (Linux's): one register, every write reloads
+const TUint KWdtCrEn		= 0x8000;
+const TUint KWdtCrSrstEn	= 0x4000;
+const TUint KWdtTimeoutS	= 10;
+
+// Soft reset + reboot mode for the bootloader (mach/system.h)
+const TUint KSoftRstSoftRst	= 0x08;
+const TUint KHoInform3		= 0x4010;	// in scratch RAM
+const TUint KRebootRecovery	= 0x12345674;
+
+// Log ring in scratch RAM (assp-bcm21553 BCM_LOG_*): header { magic, chars written }
+const TUint KHoLogHdr		= 0x5100;
+const TUint KHoLogData		= 0x1000;
+const TUint KLogSize		= 0x2000;
+const TUint KLogMagic		= 0x31474F4C;	// "LOG1"
+
+// Interrupt ids = BCM21553 INTC lines (mach/irqs.h); 96..159 are GPIO (not yet)
 enum TSyborgInterruptId
 {
-  EIntTimer0 = 0,     /* RTC -- not used */
-  EIntTimer1 = 1,     /* Interval Timer */
-  EIntKeyboard = 2,
-    EIntPointer = 3,
-  //  EIntMouse = 3,
-  EIntFb = 4,
-  EIntSerial0 = 5,
-  EIntSerial1 = 6,
-  EIntSerial2 = 7,
-  EIntSerial3 = 8,
-  EIntNet0 = 9,
-  EIntAudio0 = 10,
-  EIntNVMemoryDevice = 12,
-  EIntModem0 = 15,		// qembian: syborg-modem port 0 (ISC channels 0..31, ISA 0..63)
-  EIntModem1 = 16		// port 1 (ISC extension channels 32..63)
+	EIntUartA = 2,
+	EIntKeypad = 5,
+	EIntGpt = 11,			// all GPT channels
+	EIntSdio1 = 27,
+	EIntSdio3 = 57,
+	EIntLcdTear = 83,
+	EIntIpcA2C = 94,
+	EIntIpcC2A = 95,
+	EIntTimer1 = EIntGpt		// Syborg name kept for shared code
 };
 
 // Timer Mode
@@ -131,14 +154,32 @@ public:
 	IMPORT_C static void MarkDebugPortOff();
 };
 
-static inline TUint32 ReadReg(TUint32 base, TUint8 aReg)
+static inline TUint32 ReadReg(TUint32 base, TUint aReg)
 {
   return *(volatile TUint32 *)(base + (aReg << 2));
 }
 
-static inline void WriteReg(TUint32 base, TUint8 aReg, TUint32 aVal)
+static inline void WriteReg(TUint32 base, TUint aReg, TUint32 aVal)
 {
   *(volatile TUint32*)(base + (aReg<<2)) = aVal;
+}
+
+// totoro: byte-offset register accessors (BCM registers are not word-indexed)
+static inline TUint32 Reg32(TUint32 aAddr)
+{
+  return *(volatile TUint32*)aAddr;
+}
+static inline void SetReg32(TUint32 aAddr, TUint32 aVal)
+{
+  *(volatile TUint32*)aAddr = aVal;
+}
+static inline TUint8 Reg8(TUint32 aAddr)
+{
+  return *(volatile TUint8*)aAddr;
+}
+static inline void SetReg8(TUint32 aAddr, TUint8 aVal)
+{
+  *(volatile TUint8*)aAddr = aVal;
 }
 
 #endif  // __SYBORG_H__
