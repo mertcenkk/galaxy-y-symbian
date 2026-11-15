@@ -115,6 +115,36 @@ bcm_irq_disable:
     cpsid   i
     bx      lr
 
+/*
+ * void bcm_chain_jump(uint32_t rom_phys): hand the CPU to a Symbian ROM's
+ * bootstrap the way a reset would: SVC, IRQ/FIQ masked, MMU, caches and
+ * high vectors off, TLBs and caches invalidated. We run identity-mapped
+ * (Linux's kexec map or our own), so clearing SCTLR.M keeps executing
+ * the next instruction at the same address. With the D-cache possibly on
+ * (our own stub may have enabled it), clean it first.
+ */
+    .global bcm_chain_jump
+bcm_chain_jump:
+    cpsid   if
+    mov     r4, r0
+    mov     r0, #0
+    mcr     p15, 0, r0, c7, c14, 0      /* clean + invalidate entire D-cache */
+    mcr     p15, 0, r0, c7, c10, 4      /* drain write buffer */
+    mrc     p15, 0, r1, c1, c0, 0
+    bic     r1, r1, #0x0005             /* M, C */
+    bic     r1, r1, #0x1000             /* I */
+    bic     r1, r1, #0x2000             /* V: low vectors, as at reset */
+    mcr     p15, 0, r1, c1, c0, 0
+    mcr     p15, 0, r0, c7, c5, 4       /* prefetch flush */
+    mcr     p15, 0, r0, c7, c7, 0       /* invalidate I + D caches */
+    mcr     p15, 0, r0, c8, c7, 0       /* invalidate TLBs */
+    mcr     p15, 0, r0, c7, c5, 6       /* flush BTAC */
+    mcr     p15, 0, r0, c7, c10, 4      /* drain write buffer */
+    mov     r1, #0
+    mov     r2, #0
+    mov     r3, #0
+    bx      r4
+
 /* uint32_t bcm_svc_call(uint32_t a, uint32_t b): issues "svc #0x42". */
     .global bcm_svc_call
 bcm_svc_call:

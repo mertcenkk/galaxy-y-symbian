@@ -76,6 +76,25 @@
  * well clear of the stub at 0x81608000).
  */
 #define BCM_VECTOR_SECTION_PA  0x81700000u
+
+/*
+ * Chain load (EKA2 E1): kexec_stub "chain" puts a descriptor page here and
+ * the Symbian ROM image at BCM_CHAIN_ROM_ADDR. Must match kexec_stub.c.
+ */
+#define BCM_CHAIN_DESC_ADDR    0x816FF000u
+#define BCM_CHAIN_ROM_ADDR     0x81800000u
+#define BCM_CHAIN_MAGIC        0x314E4843u   /* "CHN1" */
+
+/*
+ * Log ring in scratch RAM, shared with the totoro bootstrap (DoWriteC) and
+ * variant (debug output). Header: { magic, chars written }. Data is
+ * untouched by Linux and the bootloader (checked on device) and survives
+ * watchdog/soft resets. Read with "kexec_stub log".
+ */
+#define BCM_LOG_HDR_ADDR       0x28005100u
+#define BCM_LOG_DATA_ADDR      0x28001000u
+#define BCM_LOG_SIZE           0x2000u
+#define BCM_LOG_MAGIC          0x31474F4Cu   /* "LOG1" */
 enum {
     CRUMB_MAGIC = 0,     /* BCM_CRUMB_MAGIC once the stub ran */
     CRUMB_STAGE,         /* last stage reached (STAGE_*) */
@@ -125,6 +144,8 @@ enum {
     CRUMB_SD_CAPS,
     CRUMB_SD_CID3,       /* 46: manufacturer / OEM id */
     CRUMB_SD_PRESENT,    /* 47: PRESENT_STATE at init */
+    CRUMB_CHAIN_ROM = 46,  /* reuses SD slots: chain runs skip the SD probe */
+    CRUMB_CHAIN_SIZE = 47,
 };
 enum {
     STAGE_ENTRY = 1,
@@ -144,6 +165,7 @@ enum {
     STAGE_SD_SPEED,      /* 15: 256-sector read timed */
     STAGE_HOLD_DONE,     /* 16: 5 s hold done on the IRQ tick */
     STAGE_WDT_TEST,      /* 17: (BOOTSTUB_WDT_TEST) waiting for WDT reset */
+    STAGE_CHAIN = 0x20,  /* jumped to an EKA2 ROM (kexec_stub chain) */
 };
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
@@ -231,6 +253,10 @@ uint32_t bcm_lcdc_cr(void);
 uint32_t bcm_lcdc_status(void);
 
 void bcm_soft_reset(uint32_t reboot_mode) __attribute__((noreturn));
+
+void bcm_log_init(void);
+void bcm_log_putc(char c);
+void bcm_chain_jump(uint32_t rom_phys) __attribute__((noreturn));  /* vectors.S */
 
 uint32_t bcm_wdt_start(uint32_t seconds);   /* returns CR value written */
 void bcm_wdt_kick(void);

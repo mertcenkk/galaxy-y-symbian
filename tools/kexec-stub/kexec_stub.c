@@ -77,6 +77,26 @@ static long sys6(long n, long a, long b, long c, long d, long e, long f)
 static unsigned char image[MAX_IMAGE] __attribute__((aligned(4096)));
 static struct kexec_segment seg;
 
+/*
+ * Chain load (EKA2): segment 0 = boot stub at LOAD_ADDR, segment 1 = a
+ * descriptor page at CHAIN_DESC_ADDR, segment 2 = the Symbian ROM image at
+ * CHAIN_ROM_ADDR. The stub sees the descriptor and jumps to the ROM.
+ * Must match BCM_CHAIN_* in assp-bcm21553/include/bcm21553.h.
+ */
+#define CHAIN_DESC_ADDR  0x816FF000ul
+#define CHAIN_ROM_ADDR   0x81800000ul
+#define CHAIN_ROM_MAX    (8ul * 1024ul * 1024ul)
+#define CHAIN_MAGIC      0x314E4843ul   /* "CHN1" */
+
+/* Log ring in scratch RAM: must match BCM_LOG_* in bcm21553.h. */
+#define LOG_HDR_ADDR     0x28005100ul
+#define LOG_DATA_ADDR    0x28001000ul
+#define LOG_SIZE         0x2000ul
+#define LOG_MAGIC        0x31474F4Cul   /* "LOG1" */
+
+static unsigned int chain_desc[1024] __attribute__((aligned(4096)));
+static struct kexec_segment segs[3];
+
 static size_t slen(const char *s)
 {
     size_t n = 0;
@@ -282,8 +302,143 @@ static int do_peek(ulong addr, int raw)
     return 0;
 }
 
+static long read_file(const char *path, unsigned char *buf, ulong max)
+{
+    long fd = sys4(NR_open, (long)path, 0, 0, 0);
+    long n, total = 0;
+
+    if (fd < 0) {
+        say("open failed: ");
+        say(path);
+        say("\n");
+        return -1;
+    }
+    while ((n = sys4(NR_read, fd, (long)(buf + total), (long)(max - (ulong)total),
+                     0)) > 0) {
+        total += n;
+        if ((ulong)total == max) {
+            say("file too large: ");
+            say(path);
+            say("\n");
+            return -1;
+        }
+    }
+    sys4(NR_close, fd, 0, 0, 0);
+    return n < 0 ? -1 : total;
+}
+
+static ulong page_up(ulong v)
+{
+    return (v + PAGE - 1) & ~(PAGE - 1);
+}
+
+static int do_chain(const char *stub_path, const char *rom_path)
+{
+    long stub_len, rom_len, r;
+    unsigned char *rom;
+
+    stub_len = read_file(stub_path, image, MAX_IMAGE);
+    if (stub_len < 0x30 || *(unsigned int *)(image + 0x24) != 0x016F2818u ||
+        *(unsigned int *)(image + 0x28) != LOAD_ADDR) {
+        say("stub: not a boot_stub image\n");
+        return 1;
+    }
+    rom = (unsigned char *)sys6(NR_mmap2, 0, (long)CHAIN_ROM_MAX,
+                                3 /* PROT_READ|PROT_WRITE */,
+                                0x22 /* MAP_PRIVATE|MAP_ANONYMOUS */, -1, 0);
+    if ((long)rom < 0 && (long)rom > -4096) {
+        say("mmap failed\n");
+        return 1;
+    }
+    rom_len = read_file(rom_path, rom, CHAIN_ROM_MAX);
+    if (rom_len <= 0) {
+        return 1;
+    }
+
+    chain_desc[0] = CHAIN_MAGIC;
+    chain_desc[1] = CHAIN_ROM_ADDR;
+    chain_desc[2] = (unsigned int)rom_len;
+    chain_desc[3] = 0;
+
+    segs[0].buf = image;
+    segs[0].bufsz = (size_t)stub_len;
+    segs[0].mem = LOAD_ADDR;
+    segs[0].memsz = (size_t)page_up((ulong)stub_len);
+    segs[1].buf = chain_desc;
+    segs[1].bufsz = PAGE;
+    segs[1].mem = CHAIN_DESC_ADDR;
+    segs[1].memsz = PAGE;
+    segs[2].buf = rom;
+    segs[2].bufsz = (size_t)rom_len;
+    segs[2].mem = CHAIN_ROM_ADDR;
+    segs[2].memsz = (size_t)page_up((ulong)rom_len);
+
+    r = sys4(NR_kexec_load, (long)LOAD_ADDR, 3, (long)segs, 0);
+    if (r != 0) {
+        say("kexec_load failed: ");
+        say_num(r);
+        say("\n");
+        return 1;
+    }
+    say("staged stub ");
+    say_num(stub_len);
+    say(" bytes + ROM ");
+    say_num(rom_len);
+    say(" bytes at 0x81800000\n");
+    return 0;
+}
+
+static int do_log(void)
+{
+    long fd = sys4(NR_open, (long)"/dev/mem", 0x101000, 0, 0);
+    volatile unsigned int *hdr;
+    volatile unsigned char *data;
+    long m1, m2;
+    unsigned int idx, start, i;
+    char c[1];
+
+    if (fd < 0) {
+        say("open /dev/mem failed\n");
+        return 1;
+    }
+    m1 = sys6(NR_mmap2, 0, (long)PAGE, 1, 1, fd, (long)((LOG_HDR_ADDR & ~(PAGE - 1)) >> 12));
+    m2 = sys6(NR_mmap2, 0, (long)LOG_SIZE, 1, 1, fd, (long)(LOG_DATA_ADDR >> 12));
+    if ((m1 < 0 && m1 > -4096) || (m2 < 0 && m2 > -4096)) {
+        say("mmap failed\n");
+        return 1;
+    }
+    hdr = (volatile unsigned int *)(m1 + (long)(LOG_HDR_ADDR & (PAGE - 1)));
+    data = (volatile unsigned char *)m2;
+    if (hdr[0] != LOG_MAGIC) {
+        say("no log (magic ");
+        say_hex(hdr[0]);
+        say(")\n");
+        return 1;
+    }
+    idx = hdr[1];
+    say("--- log: ");
+    say_num((long)idx);
+    say(" chars written ---\n");
+    start = idx > LOG_SIZE ? idx - LOG_SIZE : 0;
+    for (i = start; i < idx; i++) {
+        c[0] = (char)data[i % LOG_SIZE];
+        if (c[0] == '\r') {
+            continue;
+        }
+        sys4(NR_write, 1, (long)c, 1, 0);
+    }
+    say("\n--- end ---\n");
+    return 0;
+}
+
 static int main_c(int argc, char **argv)
 {
+    if (argc == 4 && streq(argv[1], "chain")) {
+        return do_chain(argv[2], argv[3]);
+    }
+    if (argc == 2 && streq(argv[1], "log")) {
+        return do_log();
+    }
     if (argc == 2 && streq(argv[1], "peek")) {
         return do_peek(CRUMB_ADDR, 0);
     }
@@ -302,7 +457,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | unload | exec | peek [hexaddr] | peekb <hexaddr>\n");
+    say("usage: kexec_stub load <file> | chain <stub> <rom> | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | log\n");
     return 2;
 }
 

@@ -26,6 +26,7 @@
 #define GPT_CHECK_POLLS  20000000u  /* bound for the 1 s tick check */
 #define HOLD_TICKS       5000u      /* ~5 s with the bars on screen */
 #define WDT_TIMEOUT_S    10u        /* watchdog period, 1 Hz clock */
+#define CHAIN_WDT_TIMEOUT_S 30u     /* EKA2 boot until the variant kicks it */
 
 /* totoro_init() is supplied by the variant; weak so the ASSP links alone. */
 void __attribute__((weak)) totoro_init(void)
@@ -166,6 +167,41 @@ static void sd_probe(void)
     stage(STAGE_SD_SPEED);
 }
 
+/*
+ * EKA2 chain load: if kexec_stub "chain" left a descriptor, hand over to the
+ * Symbian ROM's bootstrap. The watchdog stays armed (the totoro variant
+ * kicks it from the nanokernel tick), the log ring stays open for the
+ * bootstrap and kernel. The descriptor is consumed so a stale copy in RAM
+ * can never redirect a later plain run.
+ */
+static void chain_if_requested(void)
+{
+    volatile uint32_t *d = (volatile uint32_t *)BCM_CHAIN_DESC_ADDR;
+    uint32_t rom, size;
+
+    if (d[0] != BCM_CHAIN_MAGIC) {
+        return;
+    }
+    rom = d[1];
+    size = d[2];
+    d[0] = 0u;
+    bcm_crumb(CRUMB_CHAIN_ROM, rom);
+    bcm_crumb(CRUMB_CHAIN_SIZE, size);
+    if (rom != BCM_CHAIN_ROM_ADDR || size == 0u || size > 0x00800000u) {
+        bcm_uart_puts("chain: bad descriptor\n");
+        return;
+    }
+    bcm_uart_puts("totoro chain -> EKA2 ROM at ");
+    bcm_uart_puthex(rom);
+    bcm_uart_puts(" size ");
+    bcm_uart_puthex(size);
+    bcm_uart_puts("\n");
+    bcm_intc_mask_all();                  /* Linux left sources enabled */
+    bcm_crumb(CRUMB_WDT_CR, bcm_wdt_start(CHAIN_WDT_TIMEOUT_S));
+    stage(STAGE_CHAIN);
+    bcm_chain_jump(rom);
+}
+
 void bcm_boot_main(uint32_t machine, uint32_t atags)
 {
     uint32_t ticks;
@@ -187,6 +223,9 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     bcm_crumb(CRUMB_UART_DIV, bcm_uart_power_up());
     bcm_crumb(CRUMB_UART_UCR, *bcm_reg(BCM21553_UART_A_BASE, 0x100u));
     bcm_crumb(CRUMB_UART_LSR_UP, bcm_uart_lsr());
+
+    bcm_log_init();
+    chain_if_requested();
 
     bcm_uart_hello();
     bcm_uart_puts("machine ");

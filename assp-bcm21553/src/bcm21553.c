@@ -179,10 +179,37 @@ uint32_t bcm_uart_power_up(void)
     return div;
 }
 
+/* ---- log ring ------------------------------------------------------ */
+
+static int log_on;
+
+void bcm_log_init(void)
+{
+    volatile uint32_t *hdr = (volatile uint32_t *)BCM_LOG_HDR_ADDR;
+
+    hdr[1] = 0u;
+    hdr[0] = BCM_LOG_MAGIC;
+    log_on = 1;
+}
+
+void bcm_log_putc(char c)
+{
+    volatile uint32_t *hdr = (volatile uint32_t *)BCM_LOG_HDR_ADDR;
+    uint32_t idx;
+
+    if (!log_on) {
+        return;
+    }
+    idx = hdr[1];
+    ((volatile uint8_t *)BCM_LOG_DATA_ADDR)[idx % BCM_LOG_SIZE] = (uint8_t)c;
+    hdr[1] = idx + 1u;
+}
+
 void bcm_uart_putc(char c)
 {
     unsigned spins = 0;
 
+    bcm_log_putc(c);
     if (bcm_diag_flags & DIAG_UART_TIMEOUT) {
         return;  /* UART is dead; don't stall every character */
     }
