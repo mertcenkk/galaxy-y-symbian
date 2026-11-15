@@ -237,8 +237,11 @@ panel downscaled by 2/3; touch is scaled by 3/2. Native QVGA resources are a lat
 | `0x85800000`-`0x8B7FFFFF` | ROFS image (96 MB slot), mapped by medrofs |
 | `0x8B800000`-`0x97FFFFFF` | EKA2 RAM, about 200 MB (the 5800 had 128 MB) |
 
-kexec has to stage about 141 MB: check CWM's free memory first. If it's short, serve ROFS from
-the SD card through MEDSD instead of RAM.
+**Measured (2026-11-15):** CWM has 263 MB RAM, 237 MB free, and a 128 MB `/tmp`; `hybrid.img` is
+45.0 MB and `hybrid.img.rofs` is 96.3 MB. Staging all 141 MB through kexec (a user copy plus the
+kernel's copy) does not fit. Preferred: **ROFS from a raw partition on the dedicated SD card**,
+read by a totoro `medrofs` through the MEDSD code; kexec stages only the 45 MB core (fits
+easily, and is also what a cold boot (E7) needs). Fallback: mmap-streamed kexec of everything.
 
 **Steps**
 1. E6a: a totoro device profile for the 5800 firmware (baseport `totoro`, stand-ins as above),
