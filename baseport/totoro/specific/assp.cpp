@@ -244,6 +244,7 @@ EXPORT_C void Syborg::Init3()
 	if (r != KErrNone)
 		Kern::Printf("totoro modem: init %d", r);
 	}
+	TotoroAudioTestInit();
 	SyborgInterrupt::Init3();
 
 	// !@!

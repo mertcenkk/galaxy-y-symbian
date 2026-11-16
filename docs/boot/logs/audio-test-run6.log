@@ -1,0 +1,29 @@
+122:totoro audio: test start (two 1 kHz beeps: FIR, then IIR)
+123:totoro audio: as left: POLY 0002 FIFOCTRL 3f40 FIFOST 0180 PLRCH 000a SLOP 0000/0000 APRR 0000
+124:totoro audio: as left: MIXSEL 0001 MIXGAIN 2000 BIQUAD 00c0 SDM 0000 ANACR0 000000ff ANACR10 0000003f CLK140 00000021
+125:totoro audio: amp as left: 80 48 2 c0 0 21 ff 0 90 1
+126:totoro audio: PR IIR as left: 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000
+127:totoro audio: PR EQ as left: 0 0 0 0 1000 | 0 0 0 0 1000 | 0 0 0 0 1000 | 0 0 0 0 1000 | 0 0 0 0 1000
+128:totoro audio: PR IIR loaded: 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000 | 0 0 0 0 2000
+129:totoro audio: ANACR1 00000180 ANACR3 00010000 as left
+137:totoro audio: amp on: 90 48 2 c0 0 21 ff 0 90 1
+138:totoro audio: MPM DGA 0 was 0000 1fff
+139:totoro audio: MPM DGA 1 was 0000 0000
+140:totoro audio: MPM DGA 2 was 0000 0000
+141:totoro audio: MPM DGA 3 was 0000 0000
+142:totoro audio: beep FIR: POLY 1401 FIFOCTRL 4041 FIFOST 0009 PLRCH 000a SLOP 81ff/81ff APRR 0080
+143:totoro audio: beep FIR: MIXSEL 000c MIXGAIN 1fc6 BIQUAD c000 SDM 0000 ANACR0 240020d4 ANACR10 0000003f CLK140 00000000
+144:totoro audio: fed 48000 frames in 999599 us, 0 underflow polls
+145:totoro audio: fed 4800 frames in 99928 us, 0 underflow polls
+146:totoro audio: MPM DGA 0 was 0000 1fff
+147:totoro audio: MPM DGA 1 was 0000 0000
+148:totoro audio: MPM DGA 2 was 0000 0000
+149:totoro audio: MPM DGA 3 was 0000 0000
+150:totoro audio: beep IIR: POLY 1405 FIFOCTRL 4041 FIFOST 000a PLRCH 000a SLOP 81ff/81ff APRR 0080
+151:totoro audio: beep IIR: MIXSEL 000c MIXGAIN 1fc6 BIQUAD c000 SDM 0000 ANACR0 240020d4 ANACR10 0000003f CLK140 00000000
+152:totoro audio: fed 48000 frames in 999580 us, 0 underflow polls
+153:totoro audio: fed 4800 frames in 99932 us, 0 underflow polls
+154:totoro audio: after: POLY 0000 FIFOCTRL 4041 FIFOST 000c PLRCH 000a SLOP a000/a000 APRR 0000
+155:totoro audio: after: MIXSEL 000c MIXGAIN 1fc6 BIQUAD c000 SDM 0000 ANACR0 240020ff ANACR10 0000003f CLK140 00000000
+156:totoro audio: amp after: 90 48 2 c0 0 21 ff 0 0 1
+157:totoro audio: test done

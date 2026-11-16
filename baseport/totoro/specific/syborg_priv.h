@@ -32,7 +32,8 @@ const TInt KFirstVirtualInt = 160;	// after the GPIO range 96..159 (not yet)
 const TInt KNumVirtualInts = 4;		// EIntModem0/1, EIntFb, EIntPointer
 const TInt KNumSyborgInts = KFirstVirtualInt + KNumVirtualInts;
 
-TInt TotoroModemInit();		// totoro_modem.cpp: qembian's fake modem core
+TInt TotoroModemInit();
+void TotoroAudioTestInit();	// totoro_audio.cpp: board config audio.test=1		// totoro_modem.cpp: qembian's fake modem core
 
 class SyborgInterrupt : public Interrupt
 {

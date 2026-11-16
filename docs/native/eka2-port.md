@@ -527,3 +527,32 @@ Runs (`docs/boot/logs/keymap-runs.log`): the owner confirmed Home → Menu, Call
 profile menu. Volume keys reach the 5800 with the right codes but show nothing on the home screen
 (no call, no media; audio is absent on this port), to recheck with audio. Seen during the End-key
 tests: `Telephone` Panic ViewSrv 11 and `PhoneServer` Panic USER 70 (open).
+
+## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
+
+Background: the 5800's own audio (RAPIDO DSP shared memory) is unsolved in qembian too, so full sound
+needs (A) a Galaxy Y PCM output and (B) PCM out of the 5800's audio engine. This is A.
+
+Path (Linux `drivers/staging/bcm21553/.../alsa_athena`, AP only, no DSP/modem): AUDVOC poly-ringer FIFO
+(phys `0x30800604`, 128 stereo frames) → mixer DAC1 → loudspeaker DAC (SYSCFG ANACR0) → MAX8986 audio
+amplifier (I2C1 slave 0x4D; the 0x08 slave with the regulators is only ever read).
+`specific/totoro_audio.cpp` (board config `audio.test=1`, E1 ROM, 30 s after boot) plays two 1 kHz beeps.
+
+Captured from Android 4.4.4 (CyanogenMod-based, root adb, Samsung USB driver needed on Windows) while a
+ringtone played, with new peek-tool commands (`peekh`, `i2cdump`, `coefdump`, `poke`/`pokeh`, `audtone`):
+`docs/boot/logs/audio-capture-*.txt`. Findings:
+
+- In Android's working state, CPU feeding works: `audtone` (DMA off, CPU writes into the FIFO) was
+  heard. Mixer biquads at 0, and CWM's values of ANACR5/6/8 and IOCR0, do not silence it.
+- Android's state copied into the test: ANACR0 `0x240020D4`, ANACR1 `0xC0000180`, ANACR3 `0x12400`,
+  CLKPWR `0x140` bits 0/5 clear, mixer DAC1 ← PL|PR, mixer gains `0x1FC6`, slope gains `0x81FF`,
+  identity PR IIR / PR EQ tables (25 words, `[0,0,0,0,unity]`×5), amplifier `08=0x90`, `05=0x21`.
+- **MPM DGA reset**: turning the poly path off (PLYEN 0) with the other paths off resets the MPM ALGC
+  table; DGA 0 then reads `0x1FFF` = Linux's `AUDDRV_MUTE_MPMDGA1`. The test now writes the DGAs after
+  enabling the path. With that, the owner heard a power on/off buzz from the speaker, still no tone.
+- Full CWM-vs-Android dumps (SYSCFG, CLKPWR, TL3R, PMU) differ elsewhere only in clocks/monitors/pin
+  drive, none audio.
+
+Next: read the run that logs the MPM ALGC table after writing (`MPM ALGC after:`), check the DGA
+slope/attack values, and if needed bisect in Android with `poke` (the test's order of operations).
+Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps.

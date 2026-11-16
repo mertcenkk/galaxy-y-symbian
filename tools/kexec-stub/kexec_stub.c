@@ -22,6 +22,7 @@ typedef unsigned int   size_t;
 #define NR_open        5
 #define NR_close       6
 #define NR_sync        36
+#define NR_ioctl       54
 #define NR_reboot      88
 #define NR_kexec_load  347
 
@@ -296,11 +297,180 @@ static int do_peek(ulong addr, int raw)
         if (raw == 2) {
             /* byte read, as Linux UPIO_MEM 8250 ports need */
             say_hex(*(volatile unsigned char *)&p[i]);
+        } else if (raw == 3) {
+            /* two 16-bit reads (low, high halfword), as the AUDVOC control registers need */
+            say_hex(((unsigned int)((volatile unsigned short *)&p[i])[1] << 16) |
+                    ((volatile unsigned short *)&p[i])[0]);
         } else {
             say_hex(p[i]);
         }
         say("\n");
     }
+    return 0;
+}
+
+/* read-only I2C register dump (Linux i2c-dev): i2cdump <bus> <hex addr> <hex count>; for each register a
+ * one-byte write of its number, then a one-byte read. I2C_SLAVE_FORCE because a kernel driver owns the
+ * device. Never writes a register value. */
+static int do_i2cdump(const char *bus, ulong addr, ulong count)
+{
+    char path[16] = "/dev/i2c-";
+    unsigned char reg, val;
+    ulong i;
+    long fd;
+
+    path[9] = bus[0];
+    path[10] = bus[1] >= '0' && bus[1] <= '9' ? bus[1] : 0;
+    path[11] = 0;
+    fd = sys4(NR_open, (long)path, 2 /* O_RDWR */, 0, 0);
+    if (fd < 0) {
+        say("open i2c failed\n");
+        return 1;
+    }
+    if (sys4(NR_ioctl, fd, 0x0706 /* I2C_SLAVE_FORCE */, (long)addr, 0) < 0) {
+        say("I2C_SLAVE_FORCE failed\n");
+        return 1;
+    }
+    for (i = 0; i < count && i < 256; i++) {
+        /* one combined transaction (repeated start): the MAX8986 forgets the register number at a STOP */
+        struct { unsigned short addr, flags, len; unsigned char *buf; } msgs[2];
+        struct { void *msgs; unsigned int n; } rdwr;
+        reg = (unsigned char)i;
+        msgs[0].addr = (unsigned short)addr; msgs[0].flags = 0; msgs[0].len = 1; msgs[0].buf = &reg;
+        msgs[1].addr = (unsigned short)addr; msgs[1].flags = 1 /* I2C_M_RD */; msgs[1].len = 1; msgs[1].buf = &val;
+        rdwr.msgs = msgs;
+        rdwr.n = 2;
+        say_hex(i);
+        say(" = ");
+        if (sys4(NR_ioctl, fd, 0x0707 /* I2C_RDWR */, (long)&rdwr, 0) != 2) {
+            say("error\n");
+            continue;
+        }
+        say_hex(val);
+        say("\n");
+    }
+    sys4(NR_close, fd, 0, 0, 0);
+    return 0;
+}
+
+/* indirect table dump (AUDVOC coefficient ports): coefdump <hex page phys> <hex addr reg off> <hex data reg off>
+ * <hex data2 reg off or 0> <hex count>: for i in 0..count-1 writes i to the 16-bit address register, then
+ * reads the 16-bit data register(s). Writes only the address pointer. */
+static int do_coefdump(ulong page, ulong areg, ulong dreg, ulong d2reg, ulong count)
+{
+    long fd = sys4(NR_open, (long)"/dev/mem", 0x101002 /* O_RDWR|O_SYNC */, 0, 0);
+    volatile unsigned short *a, *d, *d2;
+    long m;
+    ulong i;
+
+    if (fd < 0) {
+        say("open /dev/mem failed\n");
+        return 1;
+    }
+    m = sys6(NR_mmap2, 0, (long)PAGE, 3, 1, fd, (long)(page >> 12));
+    if (m < 0 && m > -4096) {
+        say("mmap failed\n");
+        return 1;
+    }
+    a = (volatile unsigned short *)(m + (long)areg);
+    d = (volatile unsigned short *)(m + (long)dreg);
+    d2 = (volatile unsigned short *)(m + (long)d2reg);
+    for (i = 0; i < count && i < 512; i++) {
+        *a = (unsigned short)i;
+        say_hex(i);
+        say(" = ");
+        say_hex(*d);
+        if (d2reg) {
+            say(" ");
+            say_hex(*d2);
+        }
+        say("\n");
+    }
+    return 0;
+}
+
+static volatile unsigned char *map_rw(ulong phys)
+{
+    long fd = sys4(NR_open, (long)"/dev/mem", 0x101002 /* O_RDWR|O_SYNC */, 0, 0);
+    long m;
+
+    if (fd < 0) {
+        say("open /dev/mem failed\n");
+        return 0;
+    }
+    m = sys6(NR_mmap2, 0, (long)PAGE, 3, 1, fd, (long)(phys >> 12));
+    if (m < 0 && m > -4096) {
+        say("mmap failed\n");
+        return 0;
+    }
+    return (volatile unsigned char *)m;
+}
+
+/* poke <hexaddr> <hexvalue> (32-bit) / pokeh (16-bit): one register write, then a read back */
+static int do_poke(ulong addr, ulong value, int half)
+{
+    volatile unsigned char *m = map_rw(addr & ~(PAGE - 1));
+
+    if (!m) {
+        return 1;
+    }
+    m += addr & (PAGE - 1);
+    if (half) {
+        *(volatile unsigned short *)m = (unsigned short)value;
+        say_hex(*(volatile unsigned short *)m);
+    } else {
+        *(volatile unsigned int *)m = (unsigned int)value;
+        say_hex(*(volatile unsigned int *)m);
+    }
+    say("\n");
+    return 0;
+}
+
+/* audtone <hex seconds> <hex rate code>: the AUDVOC poly-ringer FIFO fed from the CPU with a
+ * quarter-scale sine of 48 samples per period (1 kHz at 48 kHz, code 5; 919 Hz at 44.1 kHz, code 8).
+ * POLYAUDMOD keeps its filter bits, DMA_EN is cleared and the rate set; it is restored at the end. */
+static int do_audtone(ulong seconds, ulong rate)
+{
+    static const short quarter[13] = { 0, 1069, 2120, 3135, 4096, 4987, 5793, 6500, 7094, 7568, 7913, 8125, 8192 };
+    volatile unsigned char *a = map_rw(0x30800000);
+    volatile unsigned short *mod, *st;
+    volatile unsigned int *fifo;
+    unsigned short saved;
+    ulong frames, sent = 0, under = 0, polls = 0;
+    int phase = 0;
+
+    if (!a) {
+        return 1;
+    }
+    mod = (volatile unsigned short *)(a + 0xF60);
+    st = (volatile unsigned short *)(a + 0xF64);
+    fifo = (volatile unsigned int *)(a + 0x604);
+    saved = *mod;
+    *mod = (unsigned short)((saved & ~0xBC00u) | (rate << 10) | 1);    /* DMA_EN off, rate, PLYEN */
+    frames = seconds * (rate == 8 ? 44100 : 48000);
+    while (sent < frames && polls < 400000000ul) {
+        unsigned short s = *st;
+        unsigned int n = s & 0xFF;
+        polls++;
+        if (s & 0x200) {
+            under++;
+        }
+        while (n-- && sent < frames) {
+            int q = phase % 24, v = q <= 12 ? quarter[q] : quarter[24 - q];
+            unsigned short x = (unsigned short)(phase < 24 ? v : -v);
+            *fifo = ((unsigned int)x << 16) | x;
+            phase = (phase + 1) % 48;
+            sent++;
+        }
+    }
+    *mod = saved;
+    say("audtone: POLYAUDMOD was ");
+    say_hex(saved);
+    say(", frames ");
+    say_hex(sent);
+    say(", underflow polls ");
+    say_hex(under);
+    say("\n");
     return 0;
 }
 
@@ -462,6 +632,22 @@ static int main_c(int argc, char **argv)
     if (argc == 3 && streq(argv[1], "peekb")) {
         return do_peek(parse_hex(argv[2]), 2);
     }
+    if (argc == 3 && streq(argv[1], "peekh")) {
+        return do_peek(parse_hex(argv[2]), 3);
+    }
+    if (argc == 4 && (streq(argv[1], "poke") || streq(argv[1], "pokeh"))) {
+        return do_poke(parse_hex(argv[2]), parse_hex(argv[3]), argv[1][4] == 'h');
+    }
+    if (argc == 4 && streq(argv[1], "audtone")) {
+        return do_audtone(parse_hex(argv[2]), parse_hex(argv[3]));
+    }
+    if (argc == 7 && streq(argv[1], "coefdump")) {
+        return do_coefdump(parse_hex(argv[2]), parse_hex(argv[3]), parse_hex(argv[4]), parse_hex(argv[5]),
+                           parse_hex(argv[6]));
+    }
+    if (argc == 5 && streq(argv[1], "i2cdump")) {
+        return do_i2cdump(argv[2], parse_hex(argv[3]), parse_hex(argv[4]));
+    }
     if (argc == 3 && streq(argv[1], "load")) {
         return do_load(argv[2]);
     }
@@ -471,7 +657,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | chain <stub> <rom> [config] | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | log\n");
+    say("usage: kexec_stub load <file> | chain <stub> <rom> [config] | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | peekh <hexaddr> | i2cdump <bus> <hexaddr> <hexcount> | log\n");
     return 2;
 }
 
