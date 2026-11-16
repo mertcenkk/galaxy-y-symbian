@@ -553,6 +553,31 @@ ringtone played, with new peek-tool commands (`peekh`, `i2cdump`, `coefdump`, `p
 - Full CWM-vs-Android dumps (SYSCFG, CLKPWR, TL3R, PMU) differ elsewhere only in clocks/monitors/pin
   drive, none audio.
 
-Next: read the run that logs the MPM ALGC table after writing (`MPM ALGC after:`), check the DGA
-slope/attack values, and if needed bisect in Android with `poke` (the test's order of operations).
+Bisecting from CWM (2026-11-16, evening): CWM's kernel has the Broadcom ALSA driver, so the test's steps run
+by hand there (`tools/totoro/audio/cwm-audtest.sh`, peek-tool commands `i2cset`, `alsatone`, `memdump`,
+`biquadload`), with no Symbian reboot per try. Results (heard = the owner listening):
+
+- The test's sequence in CWM: silent, same as under Symbian. The `0x1FFF` DGA readback was a latch artifact:
+  re-read with `coefdump`, the MPM table is 0, as in Android.
+- `alsatone` (S16 stereo 48 kHz through `/dev/snd/pcmC0D0p`): **heard**. CWM's driver plays without the modem.
+  Its state while playing (`rom/out/audio-capture/cwm-alsa-playing-full.txt`) differs from the test's only in
+  AUDVOC slope gains, DMA mode and the **mixer biquads** (`BIQUAD_CFG`, coefficients loaded: `0xF9A` = 240).
+- On top of the driver's state, CPU-fed `audtone` with only the analog side powered up: **heard**. Then
+  `BIQUAD_CFG` = 0 for the 4 mixers (what the test does): **silent**. So the test's "0 biquads" is the
+  silencer.
+- The driver's values come from the sysparm `audio_parm` (CP RAM, index at `0x80094168`, table at
+  `0x80061688`, 8 apps x 9 modes x 1632 bytes, `MPMbiquad_cfg` at +0x52, `AUDVOC_MIXER_IIR[60]` (u32, 22-bit)
+  at +0x474; the kernel's copy matches). Every mode: config `0x0881` (8 biquads, output from stage 8, clip 1;
+  bit 0 reads back as 0). 12 sections of `[0,0,0,0,0x100000]` (identity), except loudspeaker mode 4 which has
+  two real sections (7, 8). Saved as `rom/out/audio-capture/bq-mode4.bin`.
+- **Open**: loading those same coefficients from user space (config first, then 4x60 words through
+  `0xF9A/0xF9C/0xF9E`, as `chal_audiomixer_CfgIirCoeff`) never gave a clean tone: buzz/click or silence,
+  also slowed down, with `MPM_FORCEOFF` set, and on a fresh boot before the mixer ever ran. Bypass
+  (NUM 0 with OUTSEL 8) did not work either. The last runs also mixed in the poly compensation filter mode
+  (FIR coefficients are never loaded on a fresh boot; the working runs were all IIR), so the next round
+  needs a clean control first.
+
+Next: on a fresh CWM boot, replicate the driver's whole `AUDDRV_SetAudioMode` + playback start in order
+(`audio_vdriver_audvoc.c`), confirm it plays, then remove steps to find what the coefficient load depends on.
+Alternative: trace the driver's MMIO writes during its first `alsatone`.
 Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps.

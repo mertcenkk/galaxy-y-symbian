@@ -23,6 +23,7 @@ typedef unsigned int   size_t;
 #define NR_close       6
 #define NR_sync        36
 #define NR_ioctl       54
+#define NR_munmap      91
 #define NR_reboot      88
 #define NR_kexec_load  347
 
@@ -356,6 +357,170 @@ static int do_i2cdump(const char *bus, ulong addr, ulong count)
 /* indirect table dump (AUDVOC coefficient ports): coefdump <hex page phys> <hex addr reg off> <hex data reg off>
  * <hex data2 reg off or 0> <hex count>: for i in 0..count-1 writes i to the 16-bit address register, then
  * reads the 16-bit data register(s). Writes only the address pointer. */
+/* i2cset <bus> <hexaddr> <hexreg> <hexval>: one register write (I2C_SLAVE_FORCE), then a read back.
+ * Only for the audio amplifier (0x4D); the PMU core (0x08) stays read-only. */
+static int do_i2cset(const char *bus, ulong addr, ulong reg, ulong value)
+{
+    char path[16] = "/dev/i2c-";
+    unsigned char buf[2], r, val;
+    struct { unsigned short addr, flags, len; unsigned char *buf; } msgs[2];
+    struct { void *msgs; unsigned int n; } rdwr;
+    long fd;
+
+    if (addr == 0x08) {
+        say("refused: PMU core is read-only\n");
+        return 1;
+    }
+    path[9] = bus[0];
+    path[10] = 0;
+    fd = sys4(NR_open, (long)path, 2 /* O_RDWR */, 0, 0);
+    if (fd < 0) {
+        say("open i2c failed\n");
+        return 1;
+    }
+    buf[0] = (unsigned char)reg;
+    buf[1] = (unsigned char)value;
+    msgs[0].addr = (unsigned short)addr; msgs[0].flags = 0; msgs[0].len = 2; msgs[0].buf = buf;
+    rdwr.msgs = msgs;
+    rdwr.n = 1;
+    if (sys4(NR_ioctl, fd, 0x0707 /* I2C_RDWR */, (long)&rdwr, 0) != 1) {
+        say("write error\n");
+        sys4(NR_close, fd, 0, 0, 0);
+        return 1;
+    }
+    r = (unsigned char)reg;
+    msgs[0].len = 1; msgs[0].buf = &r;
+    msgs[1].addr = (unsigned short)addr; msgs[1].flags = 1; msgs[1].len = 1; msgs[1].buf = &val;
+    rdwr.n = 2;
+    if (sys4(NR_ioctl, fd, 0x0707, (long)&rdwr, 0) == 2) {
+        say_hex(val);
+        say("\n");
+    }
+    sys4(NR_close, fd, 0, 0, 0);
+    return 0;
+}
+
+/* alsatone <hex seconds> <hex rate>: the same sine through the kernel's ALSA driver (/dev/snd/pcmC0D0p,
+ * raw ioctls: HW_PARAMS S16_LE stereo interleaved, PREPARE, WRITEI_FRAMES), for a state dump while
+ * CWM's own audio driver plays. Layout of struct snd_pcm_hw_params for 32-bit ARM (604 bytes). */
+struct snd_interval_k { unsigned int min, max, flags; };
+struct snd_hw_params_k {
+    unsigned int flags;
+    unsigned int masks[8][8];
+    struct snd_interval_k intervals[21];
+    unsigned int rmask, cmask, info, msbits, rate_num, rate_den;
+    unsigned long fifo_size;
+    unsigned char reserved[64];
+};
+static int do_alsatone(ulong seconds, ulong rate)
+{
+    static const short quarter[13] = { 0, 1069, 2120, 3135, 4096, 4987, 5793, 6500, 7094, 7568, 7913, 8125, 8192 };
+    static struct snd_hw_params_k hp;
+    static short buf[2 * 960];
+    struct { long result; void *buf; unsigned long frames; } x;
+    ulong frames = seconds * rate, sent = 0;
+    long fd, r;
+    int i, phase = 0, period = (int)(rate / 1000);
+
+    fd = sys4(NR_open, (long)"/dev/snd/pcmC0D0p", 2, 0, 0);
+    if (fd < 0) {
+        say("open pcm failed: ");
+        say_num(fd);
+        say("\n");
+        return 1;
+    }
+    for (i = 0; i < 8; i++) {
+        int j;
+        for (j = 0; j < 8; j++) {
+            hp.masks[i][j] = ~0u;
+        }
+    }
+    for (i = 0; i < 21; i++) {
+        hp.intervals[i].min = 0;
+        hp.intervals[i].max = ~0u;
+        hp.intervals[i].flags = 0;
+    }
+    for (i = 0; i < 8; i++) {
+        hp.masks[0][i] = hp.masks[1][i] = hp.masks[2][i] = 0;
+    }
+    hp.masks[0][0] = 1u << 3;    /* RW_INTERLEAVED */
+    hp.masks[1][0] = 1u << 2;    /* S16_LE */
+    hp.masks[2][0] = 1u << 0;    /* STD */
+    hp.intervals[10 - 8].min = hp.intervals[10 - 8].max = 2;
+    hp.intervals[11 - 8].min = hp.intervals[11 - 8].max = (unsigned int)rate;
+    hp.rmask = ~0u;
+    r = sys4(NR_ioctl, fd, 0xC25C4111 /* HW_PARAMS */, (long)&hp, 0);
+    say("hw_params ");
+    say_num(r);
+    say(" period ");
+    say_num(hp.intervals[13 - 8].min);
+    say(" buffer ");
+    say_num(hp.intervals[17 - 8].min);
+    say("\n");
+    if (r < 0) {
+        return 1;
+    }
+    r = sys4(NR_ioctl, fd, 0x4140 /* PREPARE */, 0, 0);
+    if (r < 0) {
+        say("prepare failed\n");
+        return 1;
+    }
+    while (sent < frames) {
+        for (i = 0; i < period; i++) {
+            int q = phase % 24, v = q <= 12 ? quarter[q] : quarter[24 - q];
+            buf[2 * i] = buf[2 * i + 1] = (short)(phase < 24 ? v : -v);
+            phase = (phase + 1) % 48;
+        }
+        x.result = 0;
+        x.buf = buf;
+        x.frames = (unsigned long)period;
+        r = sys4(NR_ioctl, fd, 0x400C4150 /* WRITEI_FRAMES */, (long)&x, 0);
+        if (r < 0) {
+            say("writei ");
+            say_num(r);
+            say(" after ");
+            say_num((long)sent);
+            say("\n");
+            if (r == -32) {    /* EPIPE: underrun, prepare again */
+                sys4(NR_ioctl, fd, 0x4140, 0, 0);
+                continue;
+            }
+            return 1;
+        }
+        sent += (ulong)period;
+    }
+    sys4(NR_ioctl, fd, 0x4144 /* DRAIN */, 0, 0);
+    sys4(NR_close, fd, 0, 0, 0);
+    say("alsatone done\n");
+    return 0;
+}
+
+/* memdump <hexaddr> <hexlen> <file>: physical memory to a file, one mapped page at a time (read-only) */
+static int do_memdump(ulong addr, ulong len, const char *path)
+{
+    long mem = sys4(NR_open, (long)"/dev/mem", 0x101000 /* O_RDONLY|O_SYNC */, 0, 0);
+    long out = sys4(NR_open, (long)path, 0x241 /* O_WRONLY|O_CREAT|O_TRUNC */, 0644, 0);
+    ulong off;
+
+    if (mem < 0 || out < 0) {
+        say("open failed\n");
+        return 1;
+    }
+    for (off = 0; off < len; off += PAGE) {
+        long m = sys6(NR_mmap2, 0, (long)PAGE, 1, 1, mem, (long)((addr + off) >> 12));
+        if (m < 0 && m > -4096) {
+            say("mmap failed at ");
+            say_hex(addr + off);
+            say("\n");
+            return 1;
+        }
+        sys4(NR_write, out, m, (long)PAGE, 0);
+        sys4(NR_munmap, m, (long)PAGE, 0, 0);
+    }
+    sys4(NR_close, out, 0, 0, 0);
+    return 0;
+}
+
 static int do_coefdump(ulong page, ulong areg, ulong dreg, ulong d2reg, ulong count)
 {
     long fd = sys4(NR_open, (long)"/dev/mem", 0x101002 /* O_RDWR|O_SYNC */, 0, 0);
@@ -615,6 +780,44 @@ static int do_log(void)
     return 0;
 }
 
+/* biquadload <file> <hexcfg>: the 4 mixers' MPM biquad coefficients (240 little-endian 22-bit words, as
+ * Linux chal_audiomixer_CfgIirCoeff: COEF_ADDR 0, then WDATAH = w >> 6, WDATAL = w & 0x3F, no reads),
+ * BIQUAD_CFG = cfg | mixer << 14 for each mixer written first */
+static void spin(int n)
+{
+    volatile int k;
+
+    for (k = 0; k < n; k++) {
+    }
+}
+
+static int do_biquadload(const char *path, ulong cfg)
+{
+    static unsigned int w[241];
+    volatile unsigned char *a = map_rw(0x30800000);
+    int i;
+
+    if (!a || read_file(path, (unsigned char *)w, sizeof(w)) != 960) {
+        say("need 960 bytes\n");
+        return 1;
+    }
+    /* Linux order (AUDDRV_SetAudioMode): BIQUAD_CFG for the 4 mixers first, then each mixer's 60 words */
+    for (i = 0; i < 4; i++) {
+        *(volatile unsigned short *)(a + 0xFF6) = (unsigned short)(cfg | ((ulong)i << 14));
+    }
+    for (i = 0; i < 240; i++) {
+        if (i % 60 == 0) {
+            *(volatile unsigned short *)(a + 0xF9A) = (unsigned short)i;
+        }
+        *(volatile unsigned short *)(a + 0xF9C) = (unsigned short)(w[i] >> 6);
+        spin(2000);
+        *(volatile unsigned short *)(a + 0xF9E) = (unsigned short)(w[i] & 0x3F);
+        spin(2000);
+    }
+    say("biquadload ok\n");
+    return 0;
+}
+
 static int main_c(int argc, char **argv)
 {
     if ((argc == 4 || argc == 5) && streq(argv[1], "chain")) {
@@ -648,6 +851,18 @@ static int main_c(int argc, char **argv)
     if (argc == 5 && streq(argv[1], "i2cdump")) {
         return do_i2cdump(argv[2], parse_hex(argv[3]), parse_hex(argv[4]));
     }
+    if (argc == 4 && streq(argv[1], "biquadload")) {
+        return do_biquadload(argv[2], parse_hex(argv[3]));
+    }
+    if (argc == 5 && streq(argv[1], "memdump")) {
+        return do_memdump(parse_hex(argv[2]), parse_hex(argv[3]), argv[4]);
+    }
+    if (argc == 4 && streq(argv[1], "alsatone")) {
+        return do_alsatone(parse_hex(argv[2]), parse_hex(argv[3]));
+    }
+    if (argc == 6 && streq(argv[1], "i2cset")) {
+        return do_i2cset(argv[2], parse_hex(argv[3]), parse_hex(argv[4]), parse_hex(argv[5]));
+    }
     if (argc == 3 && streq(argv[1], "load")) {
         return do_load(argv[2]);
     }
@@ -657,7 +872,7 @@ static int main_c(int argc, char **argv)
     if (argc == 2 && streq(argv[1], "exec")) {
         return do_exec();
     }
-    say("usage: kexec_stub load <file> | chain <stub> <rom> [config] | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | peekh <hexaddr> | i2cdump <bus> <hexaddr> <hexcount> | log\n");
+    say("usage: kexec_stub load <file> | chain <stub> <rom> [config] | unload | exec |\n       peek [hexaddr] | peekb <hexaddr> | peekh <hexaddr> | i2cdump <bus> <hexaddr> <hexcount> |\n       i2cset <bus> <hexaddr> <hexreg> <hexval> | poke[h] <hexaddr> <hexval> | audtone <s> <rate> | log\n");
     return 2;
 }
 
