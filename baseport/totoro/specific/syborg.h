@@ -57,7 +57,7 @@ const TUint KHwBaseScratch		= KHwBasePeripherals + 0x0A*KHwLinSeparation;	// 0x2
 const TUint KHwSVPPlatformDevice	= KHwBaseScratch + 0x5C00;
 //  - d_display's ORIENTATION/PARTIAL registers: a virtual page our LCD driver reads.
 const TUint KHwBaseClcd			= KHwBaseScratch + 0x6800;
-//  - exyin's pointer registers: a virtual page fed by EINPUT (E6e).
+//  - exyin's pointer registers: only a token, ReadReg/WriteReg route it to totoro_pointer.cpp.
 const TUint KHwBaseKmiPointer		= KHwBaseScratch + 0x6C00;
 //  - syborg-snd (sybsnd.h): a zero page, so SybSnd::Present() is false (silent audio).
 const TUint KHwSVPAudioDevice		= KHwBaseScratch + 0x7000;
@@ -188,13 +188,28 @@ public:
 	IMPORT_C static void MarkDebugPortOff();
 };
 
+// qembian's exyin reads syborg-pointer registers at KHwBaseKmiPointer: on totoro that
+// device is a FIFO in the variant (totoro_pointer.cpp), fed by EINPUT.
+extern "C" {
+IMPORT_C TUint32 TotoroPointerRead(TUint aReg);
+IMPORT_C void TotoroPointerWrite(TUint aReg, TUint32 aValue);
+IMPORT_C void TotoroPointerPush(TInt aX, TInt aY, TUint aFlags);	// 0..0x7FFF, DOWN 1 UP 2 MOVE 4
+}
+
 static inline TUint32 ReadReg(TUint32 base, TUint aReg)
 {
+  if (base == KHwBaseKmiPointer)
+    return TotoroPointerRead(aReg);
   return *(volatile TUint32 *)(base + (aReg << 2));
 }
 
 static inline void WriteReg(TUint32 base, TUint aReg, TUint32 aVal)
 {
+  if (base == KHwBaseKmiPointer)
+    {
+    TotoroPointerWrite(aReg, aVal);
+    return;
+    }
   *(volatile TUint32*)(base + (aReg<<2)) = aVal;
 }
 

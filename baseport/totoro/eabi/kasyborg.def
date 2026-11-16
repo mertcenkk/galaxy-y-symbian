@@ -40,6 +40,9 @@ EXPORTS
 	TotoroModemWrite @ 39 NONAME
 	_ZN6Syborg19NanoWaitCalibrationEv @ 40 NONAME
 	_ZN6Syborg4IdleEv @ 41 NONAME
-; NEW:
 	TotoroVirtualIrq @ 42 NONAME
+; NEW:
+	TotoroPointerPush @ 43 NONAME
+	TotoroPointerRead @ 44 NONAME
+	TotoroPointerWrite @ 45 NONAME
 

@@ -414,3 +414,22 @@ capacitive Menu key (EINPUT's touch keys), and the **home screen**. Crumbs: UI p
 (E6e). Messaging was killed −33 (as Autolock earlier).
 
 Next: E6e, F760 touch → exyin's virtual pointer page + `EIntPointer`.
+
+## E6e result (2026-11-16): touch works in S60
+
+exyin (qembian's digitiser stand-in) reads syborg-pointer v2 registers. A RAM page cannot be that
+device's FIFO, so totoro's `ReadReg`/`WriteReg` (`specific/syborg.h`) route `KHwBaseKmiPointer` to a
+pointer FIFO in the variant (`specific/totoro_pointer.cpp`: 64 entries; LATCH pops the head into
+X/Y/FLAGS/TS; VERSION 2; exports `TotoroPointerRead/Write/Push`, kasyborg ordinals 43–45). No qembian
+change. EINPUT (with `exyin.*` in the board config) turns each F760 sample into a FIFO entry —
+DOWN/MOVE/UP, x/y in host screen units (0..0x7FFF over the portrait screen, from the panel's middle
+`lcd.width/2` columns; the side bars clamp to the edge) — and each push pulses `EIntPointer`.
+exyin then applies `exyin.rotate=270` and its default calibration onto the 640×360 HAL screen.
+
+Run (`docs/boot/logs/e6e-run1-touch.log`, with `exyin.trace=1`): panel (149,233) → exyin D (465,121),
+i.e. screen (238,466) of 360×640 turned by 270°, as expected. The owner confirmed taps work.
+Home screen at 112 s (UI phase 104). `totoro.run_s` is now 300.
+
+Next candidates: audio stub (exyin-like silent device is already there; check the start-up tone hack),
+S60 key map for the Galaxy Y keys, a persistent C: (SD partition or file), the −33 kills
+(Autolock, Messaging), panel refresh rate, and turning off the E1 watchdog stop for longer sessions.

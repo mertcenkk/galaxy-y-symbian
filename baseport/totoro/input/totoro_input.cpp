@@ -180,6 +180,7 @@ private:
 	void PollKeys();
 	void PollTouch();
 	void Event(const TRawEvent& aEvent);
+	void Pen(TRawEvent::TType aType, TInt aX, TInt aY);
 public:
 	NTimer iTimer;
 	TDfc iDfc;
@@ -189,11 +190,30 @@ public:
 	TBool iTouchKeyDown;
 	TInt iTouchKeyCode;
 	TBool iExyin;		// qembian's exyin owns the digitiser (board config exyin.*)
+	TInt iPicW, iPicX;	// exyin: the screen's columns on the panel (lcd.width / 2, centred)
 	};
 
 DTotoroInput::DTotoroInput()
 	: iDfc(&DTotoroInput::PollDfc, this, Kern::DfcQue0(), 2)
 	{
+	}
+
+// A pen sample in panel pixels: a raw event, or with exyin a FIFO entry in host screen
+// units (0..0x7FFF over the portrait screen, which LCD.DLL draws at 1/2 scale in the
+// panel's middle iPicW columns; touches on the side bars clamp to its edge).
+void DTotoroInput::Pen(TRawEvent::TType aType, TInt aX, TInt aY)
+	{
+	if (!iExyin)
+		{
+		TRawEvent e;
+		e.Set(aType, aX, aY);
+		Event(e);
+		return;
+		}
+	TInt hx = ((aX - iPicX) * 0x8000 + iPicW / 2) / iPicW;
+	TInt hy = (aY * 0x8000 + KLcdHeight / 2) / KLcdHeight;
+	TUint flags = aType == TRawEvent::EButton1Down ? 1 : aType == TRawEvent::EButton1Up ? 2 : 4;
+	TotoroPointerPush(hx, hy, flags);
 	}
 
 void DTotoroInput::Event(const TRawEvent& aEvent)
@@ -247,35 +267,28 @@ void DTotoroInput::PollTouch()
 		return;
 		}
 
-	if (iExyin)
-		return;		// pen events: exyin's (fed through its pointer page in E6e)
-
 	TInt touches = b[0] & 0x0F;
 	if (touches > 0 && (b[2] >> 4) >= 1)
 		{
 		TInt x = (b[3] << 8) | b[4], y = (b[5] << 8) | b[6];
 		if (x >= KLcdWidth) x = KLcdWidth - 1;
 		if (y >= KLcdHeight) y = KLcdHeight - 1;
-		TRawEvent e;
 		if (!iPenDown)
 			{
-			e.Set(TRawEvent::EButton1Down, x, y);
+			Pen(TRawEvent::EButton1Down, x, y);
 			Kern::Printf("totoro touch down %d,%d", x, y);
 			}
 		else if (x != iX || y != iY)
-			e.Set(TRawEvent::EPointerMove, x, y);
+			Pen(TRawEvent::EPointerMove, x, y);
 		else
 			return;
-		Event(e);
 		VarCrumbInc(ECrumbTouchEvents);
 		VarCrumb(ECrumbLastXY, (x << 16) | y);
 		iPenDown = ETrue; iX = x; iY = y;
 		}
 	else if (iPenDown)
 		{
-		TRawEvent e;
-		e.Set(TRawEvent::EButton1Up, iX, iY);
-		Event(e);
+		Pen(TRawEvent::EButton1Up, iX, iY);
 		VarCrumbInc(ECrumbTouchEvents);
 		Kern::Printf("totoro touch up %d,%d", iX, iY);
 		iPenDown = EFalse;
@@ -327,9 +340,13 @@ TInt DTotoroInput::Create()
 	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
 	// EINPUT then keeps the keys only.
 	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
+	iPicW = BoardConfigIntValue("lcd.width", 2 * KLcdWidth) / 2;
+	if (iPicW < 1 || iPicW > KLcdWidth)
+		iPicW = KLcdWidth;
+	iPicX = (KLcdWidth - iPicW) / 2;
 	TInt r = iExyin ? KErrNone : Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
 	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s)", KPollTicks, r,
-				 iExyin ? ", digitiser left to exyin" : "");
+				 iExyin ? ", pen to exyin" : "");
 	iTimer.OneShot(KPollTicks, iDfc);
 	return KErrNone;
 	}
