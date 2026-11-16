@@ -433,3 +433,27 @@ Home screen at 112 s (UI phase 104). `totoro.run_s` is now 300.
 Next candidates: audio stub (exyin-like silent device is already there; check the start-up tone hack),
 S60 key map for the Galaxy Y keys, a persistent C: (SD partition or file), the −33 kills
 (Autolock, Messaging), panel refresh rate, and turning off the E1 watchdog stop for longer sessions.
+
+## E7 (2026-11-16): a persistent C: on the SD card
+
+The SYBROFS partition (p2, 512 MiB) holds 96 MB of ROFS data, so C: lives in the same partition:
+a fixed region 128 MiB after its start, 256 MiB long (LBA p2+0x40000, 0x80000 sectors). No
+repartitioning; the region was all zeros before.
+
+- MEDSD serves it as a third medium (`DMediaDriverSdUser`, `EFixedMedia3`, local drive 2, FAT,
+  internal), set up only on the allowlisted (writable) card and only if the ROFS data ends below the
+  region and the partition is long enough. Every write is bounded to the region; FAT (E:) writes are
+  now bounded to p1 (before: the whole card). Format chunks are acknowledged without erasing
+  (efat32 writes its own boot sector, FATs and root directory).
+- `ESTARTCOMP.TXT`: C: 2 `FS_FORMAT_CORRUPT,FS_SCANDRIVE` (formatted only when it does not mount),
+  D: 0 back on internal RAM (the 5800's D:), E: p1 unchanged.
+
+Runs (`docs/boot/logs/c-drive-runs.log`):
+1. EStart formatted C: (boot sector OEM "EPOC", FAT16; 12 MB used after first boot); the owner chose
+   Turkey at the first-boot query; home screen at 118 s. The ROFS bytes on p2 still match
+   (MD5 `429a5861…`), checked from CWM before and after.
+2. Next boot: home screen at **30 s** (first boots 86–118 s): no first-boot queries, C: kept.
+
+Gotcha: inspecting C: from CWM with a loop mount of a /tmp copy left loop0 attached to the deleted
+file; the next kexec froze CWM (battery pull). Inspect with dd/md5sum only, or detach the loop
+device (`losetup -d`) and reboot CWM before a run.

@@ -289,14 +289,26 @@ TBool TSdCard::CidAllowed() const
 //    data from +0x1000), served read-only on the drives the header names (EFixedMedia2,
 //    KPartitionTypeRofs), as qembian's medrofs stand-in serves it from QEMU's flash window.
 
+//  - USER (C:, E7): a fixed 256 MiB region inside the 0xDA partition, 128 MiB after its start
+//    (the SYBROFS data ends below that), as local drive KSdUserDrive (EFixedMedia3); writable
+//    only for allowlisted cards, every write bounded to the region. EStart formats it on the
+//    first boot (FS_FORMAT_CORRUPT); after that the phone's C: persists.
+
 const TUint8 KPartTypeRofsRaw = 0xDA;
 const TInt KMaxRofs = 4;
+const TInt KSdUserDrive = 2;
+const TUint32 KUserOffsetSectors = 0x40000;		// 128 MiB into the 0xDA partition
+const TUint32 KUserSectors = 0x80000;			// 256 MiB
 
 static TSdCard TheCard;
 static TBool CardOk;
 static TBool CardWritable;
 static TUint32 FatLba, FatSectors, FatType;
 static TUint32 RofsLba;							// first sector of the SYBROFS image (header page)
+static TUint32 RofsSectors;						// the 0xDA partition's length
+static TUint32 UserLba, UserSectors;			// C: region (0: none)
+static TInt UserMediaId = -1;
+static TInt UserDriveNumbers[1] = { KSdUserDrive };
 static TInt RofsCount;
 static TInt RofsDrives[KMaxRofs];
 static TInt RofsOffset[KMaxRofs], RofsLen[KMaxRofs];
@@ -371,6 +383,17 @@ public:
 	virtual void NotifyEmergencyPowerDown() {}
 	};
 
+class DMediaDriverSdUser : public DMediaDriver
+	{
+public:
+	DMediaDriverSdUser(TInt aMediaId) : DMediaDriver(aMediaId) {}
+	virtual TInt Request(TLocDrvRequest& aRequest);
+	virtual void Disconnect(DLocalDrive* aLocalDrive, TThreadMessage* aMsg) { DMediaDriver::Disconnect(aLocalDrive, aMsg); }
+	virtual TInt PartitionInfo(TPartitionInfo& anInfo);
+	virtual void NotifyPowerDown() {}
+	virtual void NotifyEmergencyPowerDown() {}
+	};
+
 DPhysicalDeviceMediaSd::DPhysicalDeviceMediaSd()
 	{
 	iUnitsMask = 0x1;
@@ -392,6 +415,8 @@ TInt DPhysicalDeviceMediaSd::Validate(TInt aDeviceType, const TDesC8*, const TVe
 		return KErrNone;
 	if (aDeviceType == EFixedMedia2 && RofsCount)
 		return KErrNone;
+	if (aDeviceType == EFixedMedia3 && UserSectors)
+		return KErrNone;
 	return KErrNotSupported;
 	}
 
@@ -409,6 +434,11 @@ TInt DPhysicalDeviceMediaSd::Create(DBase*& aChannel, TInt aMediaId, const TDesC
 		{
 		d = new DMediaDriverSdRofs(aMediaId);
 		if (d) d->SetTotalSizeInBytes(RofsSize);
+		}
+	else if (aMediaId == UserMediaId)
+		{
+		d = new DMediaDriverSdUser(aMediaId);
+		if (d) d->SetTotalSizeInBytes((Int64)UserSectors * 512);
 		}
 	else
 		return KErrNotSupported;
@@ -451,13 +481,13 @@ TInt DMediaDriverSdFat::Caps(TLocDrvRequest& m)
 	return KErrCompletion;
 	}
 
-TInt DMediaDriverSdFat::Write(TLocDrvRequest& m)
+// Write the request's data at byte aPos of the card, never outside sectors
+// [aFirst, aFirst + aCount) (the medium's own area).
+static TInt WriteFromClient(TLocDrvRequest& m, Int64 pos, Int64 len, TUint32 aFirst, TUint32 aCount)
 	{
 	if (!CardWritable)
 		return KErrAccessDenied;
-	Int64 pos = m.Pos();
-	Int64 len = m.Length();
-	if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
+	if (pos < (Int64)aFirst * 512 || len < 0 || pos + len > ((Int64)aFirst + aCount) * 512)
 		return KErrArgument;
 	TInt done = 0;
 	while (len > 0)
@@ -483,6 +513,73 @@ TInt DMediaDriverSdFat::Write(TLocDrvRequest& m)
 		VarCrumb(50, ++Writes);	// breadcrumb word 50: SD block writes
 		}
 	return KErrCompletion;
+	}
+
+TInt DMediaDriverSdFat::Write(TLocDrvRequest& m)
+	{
+	Int64 pos = m.Pos(), len = m.Length();
+	if (pos < 0 || len < 0 || pos + len > TotalSizeInBytes())
+		return KErrArgument;
+	return WriteFromClient(m, pos, len, FatLba, FatSectors);		// never outside p1
+	}
+
+// ---- USER medium (C:; positions are relative to the region) ----
+
+TInt DMediaDriverSdUser::PartitionInfo(TPartitionInfo& anInfo)
+	{
+	anInfo.iMediaSizeInBytes = (Int64)UserSectors * 512;
+	anInfo.iPartitionCount = 1;
+	anInfo.iEntry[0].iPartitionBaseAddr = 0;
+	anInfo.iEntry[0].iPartitionLen = (Int64)UserSectors * 512;
+	anInfo.iEntry[0].iPartitionType = KPartitionTypeFAT16;
+	return KErrCompletion;
+	}
+
+TInt DMediaDriverSdUser::Request(TLocDrvRequest& m)
+	{
+	const Int64 size = (Int64)UserSectors * 512;
+	Int64 pos = m.Pos(), len = m.Length();
+	switch (m.Id())
+		{
+		case DLocalDrive::ECaps:
+			{
+			TLocalDriveCapsV6& caps = *(TLocalDriveCapsV6*)m.RemoteDes();
+			caps.iType = EMediaHardDisk;
+			caps.iConnectionBusType = EConnectionBusInternal;
+			caps.iDriveAtt = KDriveAttLocal | KDriveAttInternal;
+			caps.iMediaAtt = CardWritable ? KMediaAttFormattable : KMediaAttWriteProtected;
+			caps.iFileSystemId = KDriveFileSysFAT;
+			caps.iPartitionType = KPartitionTypeFAT16;
+			caps.iSize = m.Drive()->iPartitionLen;
+			caps.iHiddenSectors = 0;
+			caps.iEraseBlockSize = 512;
+			caps.iBlockSize = 512;
+			caps.iSectorSizeInBytes = 512;
+			caps.iNumberOfSectors = UserSectors;
+			caps.iMaxBytesPerFormat = 0x10000;
+			SetTotalSizeInBytes(caps);
+			return KErrCompletion;
+			}
+		case DLocalDrive::ERead:
+			if (pos < 0 || len < 0 || pos + len > size)
+				return KErrArgument;
+			return ReadToClient(m, (Int64)UserLba * 512 + pos, len, Reads);
+		case DLocalDrive::EWrite:
+			if (pos < 0 || len < 0 || pos + len > size)
+				return KErrArgument;
+			return WriteFromClient(m, (Int64)UserLba * 512 + pos, len, UserLba, UserSectors);
+		case DLocalDrive::EFormat:
+			// the FAT file system writes its own boot sector, FATs and root directory:
+			// a format chunk needs no erase (local media bounds the chunks to the region)
+			if (!CardWritable)
+				return KErrAccessDenied;
+			return (pos < 0 || len < 0 || pos + len > size) ? KErrArgument : KErrCompletion;
+		case DLocalDrive::EEnlarge:
+		case DLocalDrive::EReduce:
+			return KErrNotSupported;
+		default:
+			return KErrNotSupported;
+		}
 	}
 
 TInt DMediaDriverSdFat::Request(TLocDrvRequest& m)
@@ -591,7 +688,7 @@ static void ProbeCard()
 		if (!FatSectors && (t == 0x0B || t == 0x0C || t == 0x06 || t == 0x0E))
 			{ FatType = t; FatLba = lba; FatSectors = n; }
 		else if (!RofsLba && t == KPartTypeRofsRaw)
-			RofsLba = lba;
+			{ RofsLba = lba; RofsSectors = n; }
 		}
 	Kern::Printf("totoro SD: FAT partition type %02x at LBA %d, %d sectors", FatType, FatLba, FatSectors);
 	if (!RofsLba || TheCard.ReadBlock(RofsLba, Sector) != KErrNone)
@@ -617,6 +714,17 @@ static void ProbeCard()
 	RofsCount = (TInt)h[4];
 	Kern::Printf("totoro SD: SYBROFS at LBA %d: %d bytes, %d image(s), drives %d..%d",
 		RofsLba, RofsSize, RofsCount, RofsDrives[0], RofsDrives[RofsCount - 1]);
+	// C: region: only on a writable card, after the ROFS data, inside the partition
+	if (CardWritable && (TUint32)(RofsSize + 0x1000 + 511) / 512 <= KUserOffsetSectors &&
+		RofsSectors >= KUserOffsetSectors + KUserSectors)
+		{
+		UserLba = RofsLba + KUserOffsetSectors;
+		UserSectors = KUserSectors;
+		Kern::Printf("totoro SD: C: region at LBA %d, %d sectors (local drive %d)", UserLba, UserSectors, KSdUserDrive);
+		}
+	else
+		Kern::Printf("totoro SD: no C: region (writable %d, ROFS %d bytes, partition %d sectors)",
+			CardWritable, RofsSize, RofsSectors);
 	}
 
 DECLARE_EXTENSION_PDD()
@@ -655,6 +763,18 @@ DECLARE_STANDARD_EXTENSION()
 		RofsMediaId = pR->iMediaId;
 		pR->iMsgQ.Receive();
 		Kern::Printf("totoro SD: ROFS media on local drives %d..%d (%d)", RofsDrives[0], RofsDrives[RofsCount - 1], r);
+		}
+	if (UserSectors)
+		{
+		DPrimaryMediaBase* pU = new DPrimaryMediaBase;
+		if (!pU)
+			return KErrNoMemory;
+		pU->iDfcQ = q;				// same queue: one thread owns the SDHCI
+		_LIT(KUserName, "SDUser");
+		r = LocDrv::RegisterMediaDevice(EFixedMedia3, 1, &UserDriveNumbers[0], pU, 1, KUserName);
+		UserMediaId = pU->iMediaId;
+		pU->iMsgQ.Receive();
+		Kern::Printf("totoro SD: C: media on local drive %d (%d)", KSdUserDrive, r);
 		}
 	return KErrNone;
 	}
