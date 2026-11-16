@@ -58,7 +58,10 @@ void Syborg::Idle()
 #ifdef __EMI_SUPPORT__
 	EMI::EnterIdle();
 #endif
+	TUint32 t0 = TotoroPerfUs();
 	SyborgWFIIdle();
+	TUint32 a = KHwBaseScratch + KHoCrumb + 4 * KCrumbIdleUs;
+	SetReg32(a, Reg32(a) + (TotoroPerfUs() - t0));
 #ifdef __EMI_SUPPORT__
 	EMI::LeaveIdle();
 #endif

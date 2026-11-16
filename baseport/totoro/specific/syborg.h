@@ -83,6 +83,15 @@ const TUint KGptCsrPwrOn	= 0x01000000;
 const TUint KGptCsrIntFlag	= 0x00000001;	// write 1 to clear
 const TUint KGptTickChannel	= 1;
 const TUint KGptFastCounterChannel = 0;		// free-running, started by the bootstrap
+const TUint KGptCsrClkSel1	= 0x02000000;	// 1 MHz (neither CLKSEL: 32 kHz)
+const TUint KGptPerfChannel	= 2;			// 1 MHz free-running, for measurements (Init3)
+
+// Performance counters (crumb words, read after the reset; totoro_perf in interrupts.cpp):
+// 59 ARMAHB clock mode at Init3, 60 LCD push us, 61 idle us (running totals),
+// 62/63 idle / LCD per mille of the last 10 s window.
+enum { KCrumbClkMode = 59, KCrumbLcdUs = 60, KCrumbIdleUs = 61, KCrumbIdlePm = 62, KCrumbLcdPm = 63 };
+// microseconds from the 1 MHz GPT channel (it counts down)
+static inline TUint32 TotoroPerfUs() { return 0u - *(volatile TUint32*)(KHwBasePeripherals + 0x01*KHwLinSeparation + 0x100 + 0x10*2 + 0x0C); }
 
 // UART-A: 8250, 4-byte stride, byte access
 const TUint KHoUartThr		= 0x00;

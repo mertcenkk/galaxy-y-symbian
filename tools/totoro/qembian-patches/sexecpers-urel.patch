@@ -1,0 +1,16 @@
+--- a/build/epocroot/sf/os/kernelhwsrv/kernel/eka/kernel/sexecpers.cpp
++++ b/build/epocroot/sf/os/kernelhwsrv/kernel/eka/kernel/sexecpers.cpp
+@@ -240,6 +240,13 @@
+ 	return r;
+ 	}
+ 
++// symbian-s5360 (urel builds): DObject::ObjectId() is an inline defined only in object.cpp, so an
++// optimised build has no out-of-line copy to link against; the same definition here (ODR-identical)
++inline TUint64 DObject::ObjectId() const
++	{
++	return iObjectId >> 18;
++	}
++
+ TInt Exec92Shim_FindHandleOpen91(TOwnerType aType, TInt aFindHandle)
+ 	{
+ 	TFindHandle fh;

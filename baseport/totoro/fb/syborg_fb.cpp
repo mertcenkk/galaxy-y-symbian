@@ -245,6 +245,7 @@ void DLcdPowerHandler::PushFrame()
 	TInt h = KTotoroLcdHeight;
 	if (!p)
 		return;
+	const TUint32 t0 = TotoroPerfUs();
 
 	SetReg32(KHwBaseSysCfg + KHoSysCfgLcdcAhbClk, 1);
 	TBool ok = LcdcCmd(base, 0x2A) &&
@@ -309,6 +310,8 @@ void DLcdPowerHandler::PushFrame()
 	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) & ~KLcdcCrUnpacked888);
 	++iFrames;
 	VarCrumb(EVarCrumbFrames, iFrames);
+	TUint32 c = KHwBaseScratch + KHoCrumb + 4 * KCrumbLcdUs;
+	SetReg32(c, Reg32(c) + (TotoroPerfUs() - t0));
 	}
 
 void DLcdPowerHandler::RefreshDfcFn(TAny* aPtr)

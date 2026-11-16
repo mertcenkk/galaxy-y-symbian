@@ -1,0 +1,35 @@
+rom/out/p-run4.log:55:totoro prof: 31.1% ekern.exe::DfcThread0
+rom/out/p-run4.log:56:totoro prof: 24.4% ekern.exe::Null
+rom/out/p-run4.log:57:totoro prof: 13.8% EwSrv.exe::Wserv
+rom/out/p-run4.log:58:totoro prof: 10.6% FbServ.exe::!Fontbitmapserver
+rom/out/p-run4.log:59:totoro prof: 4.5% Telephone::Telephone
+rom/out/p-run4.log:60:totoro prof: 4.5% ekern.exe::SD-721983f7
+rom/out/p-run4.log:61:totoro perf: idle 23.5%, LCD push 27.5% (72 frames, 39428 us each), log 502 chars/s, clock mode f
+rom/out/p-run5.log:8:totoro prof: 37.3% ekern.exe::Null
+rom/out/p-run5.log:9:totoro prof: 26.8% ekern.exe::LcdPush-ecc10dce
+rom/out/p-run5.log:10:totoro prof: 6.2% FbServ.exe::!Fontbitmapserver
+rom/out/p-run5.log:11:totoro prof: 5.5% AknIconSrv.exe::!AknIconServer
+rom/out/p-run5.log:12:totoro prof: 4.5% ekern.exe::DfcThread0
+rom/out/p-run5.log:13:totoro prof: 3.5% ekern.exe::SD-2e1937cc
+rom/out/p-run5.log:14:totoro perf: idle 35.5%, LCD push 31.3% (1 frames, 3232106 us each), log 530 chars/s, clock mode f
+rom/out/p-run5.log:91:totoro prof: 26.0% Home screen::Home screen
+rom/out/p-run5.log:92:totoro prof: 19.9% ekern.exe::LcdPush-ecc10dce
+rom/out/p-run5.log:93:totoro prof: 13.8% ekern.exe::SD-2e1937cc
+rom/out/p-run5.log:94:totoro prof: 6.5% phoneui.exe::phoneui
+rom/out/p-run5.log:95:totoro prof: 4.9% ekern.exe::DfcThread0
+rom/out/p-run5.log:96:totoro prof: 3.6% efile.exe::LoaderThread
+rom/out/p-run5.log:97:totoro perf: idle 0.0%, LCD push 34.3% (3 frames, 1180508 us each), log 586 chars/s, clock mode f
+rom/out/p-run6.log:31:totoro prof: 64.0% ekern.exe::Null
+rom/out/p-run6.log:32:totoro prof: 23.0% ekern.exe::LcdPush-ecc10dce
+rom/out/p-run6.log:33:totoro prof: 4.5% ekern.exe::DfcThread0
+rom/out/p-run6.log:34:totoro prof: 1.5% EwSrv.exe::Wserv
+rom/out/p-run6.log:35:totoro prof: 0.8% FbServ.exe::!Fontbitmapserver
+rom/out/p-run6.log:36:totoro prof: 0.8% ekern.exe::SD-2e1937cc
+rom/out/p-run6.log:37:totoro perf: idle 61.0%, LCD push 24.8% (5 frames, 513311 us each), log 342 chars/s, clock mode f
+rom/out/p-run6.log:95:totoro prof: 23.3% ekern.exe::LcdPush-ecc10dce
+rom/out/p-run6.log:96:totoro prof: 21.6% Home screen::Home screen
+rom/out/p-run6.log:97:totoro prof: 15.1% ekern.exe::SD-2e1937cc
+rom/out/p-run6.log:98:totoro prof: 6.8% phoneui.exe::Main
+rom/out/p-run6.log:99:totoro prof: 4.5% ekern.exe::DfcThread0
+rom/out/p-run6.log:100:totoro prof: 3.7% efile.exe::LoaderThread
+rom/out/p-run6.log:101:totoro perf: idle 0.0%, LCD push 24.7% (7 frames, 364177 us each), log 506 chars/s, clock mode f

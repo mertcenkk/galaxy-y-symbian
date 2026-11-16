@@ -7,6 +7,7 @@ remove = ["medrofs", "mednvmem2"]   # ROFS and E: come from the SD card (MEDSD.P
 
 [kernel]
 baseport = "totoro"
+variant = "udeb"                    # "urel": optimised kernel side (slightly smoother; needs tools/totoro/build.sh urel and qembian built urel)
 
 [rom]
 files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]

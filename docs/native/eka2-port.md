@@ -457,3 +457,43 @@ Runs (`docs/boot/logs/c-drive-runs.log`):
 Gotcha: inspecting C: from CWM with a loop mount of a /tmp copy left loop0 attached to the deleted
 file; the next kexec froze CWM (battery pull). Inspect with dd/md5sum only, or detach the loop
 device (`losetup -d`) and reboot CWM before a run.
+
+## Performance (2026-11-16): where the time goes, and what helped
+
+The owner found the 5800 UI laggy. Measurements added to the variant (kept):
+
+- a 1 MHz free-running GPT channel (`KGptPerfChannel` 2) for timing;
+- idle time summed around WFI (`Syborg::Idle`), LCD.DLL's panel push time summed per frame;
+- a sampling profiler: at each 1 ms tick the interrupted thread (names copied from the raw
+  `NameBuf()` at first sight: `DObject::Name` may not run in an ISR, and a thread may exit before
+  the report); every 10 s `totoro prof:` lines (top 6 threads) and a `totoro perf:` line (idle %,
+  LCD push %, log chars/s, ARMAHB clock mode). Crumbs 59–63 keep clock mode, totals and the last
+  window after the reset.
+
+Findings (`docs/boot/logs/perf-runs.log`):
+
+- CPU clock: ARMAHB mode 0xF (APPS PLL / 1.5 = 832 MHz), left by CWM and kept. Not the problem.
+- The 5800 draws in software (no GPU on the 5800), so slow drawing is CPU time.
+- Full-screen PIO push: 39 ms per frame, ~7 frames/s, 27.5 % of the CPU, in DFC thread 0
+  (priority 27, above every app). Window server + font/bitmap server ~24 %, idle ~24 %, SD ~5 %.
+
+Tried and reverted (both felt worse to the owner):
+
+1. Dirty-rectangle push (compose the 1/2-scale frame, compare, send the changed rectangle) at
+   ~20 checks/s from an own DFC thread at priority 12: composing alone cost ~31 % (≈15 ms per
+   check; the frame buffer is mapped uncached, and the rotated reads stride 2560 bytes), and at
+   priority 12 the home screen starved the push: changes reached the panel seconds late.
+2. The same with the frame buffer mapped fully cached and the push at priority 24: composing still
+   ~24 %, and the owner saw overlapping UI remnants (likely cache aliasing between mappings).
+
+What helped (slightly): an optimised (`urel`) kernel side. qembian builds `urel` with
+`scripts/build-kernel.sh urel` then `scripts/build-syborg.sh urel`, after one fix: qembian's
+`sexecpers.cpp` shim calls `DObject::ObjectId()`, an inline defined only in `object.cpp`, which an
+optimised build does not emit out of line (`tools/totoro/qembian-patches/sexecpers-urel.patch`, an
+identical inline definition). `tools/totoro/build.sh urel` and `profile.toml [kernel] variant =
+"urel"` then give a 42.0 MB hybrid (EKERN 420 KB instead of 1.1 MB). The profile stays on `udeb` for
+development.
+
+Open: the LCD push is the largest fixed cost. Candidates: the LCDC DMA path Linux uses
+(`csl_lcdc.c`), pushing only on d_display's frame posts / Wserv activity, or an uncached shadow read
+in memory order for the rotation.

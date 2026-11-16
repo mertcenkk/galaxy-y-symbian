@@ -124,8 +124,11 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 	SetReg32(gpt + KHoGptCsr(KGptTickChannel),
 			 Reg32(gpt + KHoGptCsr(KGptTickChannel)) | KGptCsrIntFlag);
 	VarCrumb(EVarCrumbTicks, ++TickCount);
+	PerfSample();
 	if ((TickCount & 1023) == 0)
 		KickWatchdog();
+	if (TickCount % 10240 == 0)
+		PerfReport();
 	((NTimerQ*)aPtr)->Tick();
 }
 
@@ -152,8 +155,117 @@ void SyborgInterrupt::KickWatchdog()
 	VarCrumbInc(EVarCrumbKicks);
 }
 
+// Where the time goes: a 1 MHz free-running GPT channel; idle time is summed around WFI
+// (Syborg::Idle), LCD.DLL sums its panel pushes; every 10 s a line and crumbs 62/63.
+void SyborgInterrupt::PerfInit()
+{
+	TUint32 gpt = KHwBaseGpt;
+	SetReg32(gpt + KHoGptReload(KGptPerfChannel), 0xFFFFFFFFu);
+	SetReg32(gpt + KHoGptCsr(KGptPerfChannel), KGptCsrEn | KGptCsrPwrOn | KGptCsrClkSel1);
+	for (TInt i = KCrumbClkMode; i <= KCrumbLcdPm; i++)
+		VarCrumb(i, 0);
+	VarCrumb(KCrumbClkMode, Reg32(KHwBaseClkPwr) & 0xF);
+}
+
+// Sampling profiler: at each tick, the thread the tick interrupted; the top ones every 10 s.
+const TInt KProfSlots = 48;
+static NThread* ProfThread[KProfSlots];
+static TUint32 ProfHits[KProfSlots];
+static TUint32 ProfOther;
+// names copied while the thread runs (it may have exited by the report)
+static TBuf8<48> ProfName[KProfSlots];
+
+// ISR-safe: the raw name buffers (DObject::Name takes a lock); the thread is running, so alive
+static void ProfAppend(TDes8& aOut, DObject* aObj, TInt aMax)
+{
+	HBuf* b = aObj ? aObj->NameBuf() : NULL;
+	if (!b)
+		return;
+	TInt n = Min(Min(b->Length(), aMax), aOut.MaxLength() - aOut.Length());
+	for (TInt i = 0; i < n; i++)
+		aOut.Append((TUint8)(*b)[i]);
+}
+
+static void ProfNameOf(NThread* aT, TDes8& aName)
+{
+	DThread* dt = _LOFF(aT, DThread, iNThread);
+	aName.Zero();
+	ProfAppend(aName, dt->iOwningProcess, 22);
+	aName.Append(_L8("::"));
+	ProfAppend(aName, dt, 24);
+}
+
+void SyborgInterrupt::PerfSample()
+{
+	NThread* t = NKern::CurrentThread();
+	for (TInt i = 0; i < KProfSlots; i++)
+	{
+		if (ProfThread[i] == t)
+		{
+			++ProfHits[i];
+			return;
+		}
+		if (!ProfThread[i])
+		{
+			ProfThread[i] = t;
+			ProfHits[i] = 1;
+			ProfNameOf(t, ProfName[i]);
+			return;
+		}
+	}
+	++ProfOther;
+}
+
+static void ProfReport()
+{
+	TUint32 total = ProfOther;
+	for (TInt i = 0; i < KProfSlots; i++)
+		total += ProfHits[i];
+	for (TInt n = 0; n < 6 && total; n++)
+	{
+		TInt best = -1;
+		for (TInt i = 0; i < KProfSlots; i++)
+			if (ProfThread[i] && ProfHits[i] && (best < 0 || ProfHits[i] > ProfHits[best]))
+				best = i;
+		if (best < 0)
+			break;
+		Kern::Printf("totoro prof: %d.%d%% %S", ProfHits[best] * 1000 / total / 10, ProfHits[best] * 1000 / total % 10,
+					 &ProfName[best]);
+		ProfHits[best] = 0;
+	}
+	for (TInt i = 0; i < KProfSlots; i++)
+	{
+		ProfThread[i] = NULL;
+		ProfHits[i] = 0;
+	}
+	ProfOther = 0;
+}
+
+void SyborgInterrupt::PerfReport()		// tick ISR, every 10 s
+{
+	ProfReport();
+	static TUint32 lastUs, lastIdle, lastLcd, lastLog, lastFrames;
+	const volatile TUint32* crumbs = (const volatile TUint32*)(KHwBaseScratch + KHoCrumb);
+	TUint32 now = TotoroPerfUs(), idle = crumbs[KCrumbIdleUs], lcd = crumbs[KCrumbLcdUs];
+	TUint32 log = *(const volatile TUint32*)(KHwBaseScratch + KHoLogHdr + 4), frames = crumbs[EVarCrumbFrames];
+	TUint32 span = now - lastUs;
+	if (lastUs && span)
+	{
+		TUint32 idlePm = (TUint32)((TUint64)(idle - lastIdle) * 1000 / span);
+		TUint32 lcdPm = (TUint32)((TUint64)(lcd - lastLcd) * 1000 / span);
+		VarCrumb(KCrumbIdlePm, idlePm);
+		VarCrumb(KCrumbLcdPm, lcdPm);
+		Kern::Printf("totoro perf: idle %d.%d%%, LCD push %d.%d%% (%d frames, %d us each), log %d chars/s, clock mode %x",
+					 idlePm / 10, idlePm % 10, lcdPm / 10, lcdPm % 10, frames - lastFrames,
+					 frames != lastFrames ? (lcd - lastLcd) / (frames - lastFrames) : 0,
+					 (TUint32)((TUint64)(log - lastLog) * 1000000 / span), crumbs[KCrumbClkMode]);
+	}
+	lastUs = now; lastIdle = idle; lastLcd = lcd; lastLog = log; lastFrames = frames;
+}
+
 void SyborgInterrupt::Init3()
 {
+	PerfInit();
 	__KTRACE_OPT(KHARDWARE,Kern::Printf("SyborgInterrupt::Init3()"));
 }
 

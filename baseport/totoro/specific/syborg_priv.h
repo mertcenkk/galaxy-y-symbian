@@ -45,6 +45,9 @@ public:
 	static void Spurious(TAny* anId);
 	static void MsTimerTick(TAny* aPtr);
 	static void KickWatchdog();
+	static void PerfInit();
+	static void PerfReport();
+	static void PerfSample();
 	static TUint32 TickCount;
 	static TUint32 RunTicks;		// watchdog kicks stop here (board config totoro.run_s)
 	// virtual interrupts (KFirstVirtualInt + n): level and enable, bit n
