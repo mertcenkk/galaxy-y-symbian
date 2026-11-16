@@ -497,3 +497,33 @@ development.
 Open: the LCD push is the largest fixed cost. Candidates: the LCDC DMA path Linux uses
 (`csl_lcdc.c`), pushing only on d_display's frame posts / Wserv activity, or an uncached shadow read
 in memory order for the rotation.
+
+## Key map (2026-11-16): the Galaxy Y keys as the 5800's
+
+| Galaxy Y | 5800 key | Scan code | Path |
+|---|---|---|---|
+| Home | Menu | `EStdKeyApplication0` (0xB4) | keypad row 2 col 0 |
+| Menu (capacitive, left) | Call | `EStdKeyYes` | F760 touch key (and keypad row 2 col 1) |
+| Back (capacitive, right) | End | `EStdKeyNo` | F760 touch key (and keypad row 3 col 1) |
+| Vol + / − | Volume | `EStdKeyIncVolume`/`DecVolume` (0xA2/0xA3) | keypad col 0 rows 0/1 |
+| Power | Power | `EStdKeyDevice2` (0xA6) | MAX8986 PMU `ENV2` bit 0 over I2C1 |
+
+The 5800's softkeys are on its touch screen, so the capacitive keys became Call/End (the owner's choice).
+
+**Power key.** It is not on the keypad: the MAX8986 PMU (I2C1 at `0x088A0020`, address 0x08, Linux
+`ponkey-max8986.c`) reports it. EINPUT polls `ENV2` (0x4D) every ~60 ms, **read only** (the PMU also
+sets the regulators; `INT1` is never read, as reading clears it), through the SoC's I2C1 controller
+polled the way Linux's `i2c-bcm1161.c` drives it. Two findings:
+
+- Linux gates the controller between transfers (`CLKPWR + 0x1B8` HSBSC enable, and the CLKEN
+  autosense bit), so after kexec it is off: every read timed out (crumb word 52 = `0xE0000015`) until
+  EINPUT turned both on.
+- `ENV2` reads 0xA0 idle and 0xA1 while the key is held; the first read is taken as the idle level, so
+  a wrong polarity guess could never hold the key down.
+
+Crumb word 52 keeps the power-key state after the reset (`0x1<ENV2><poll>` or `0xE…` errors).
+
+Runs (`docs/boot/logs/keymap-runs.log`): the owner confirmed Home → Menu, Call and End, and Power →
+profile menu. Volume keys reach the 5800 with the right codes but show nothing on the home screen
+(no call, no media; audio is absent on this port), to recheck with audio. Seen during the End-key
+tests: `Telephone` Panic ViewSrv 11 and `PhoneServer` Panic USER 70 (open).

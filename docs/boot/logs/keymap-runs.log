@@ -1,0 +1,40 @@
+rom/out/k-run1.log:26:totoro key Home down (scan 0xb4)
+rom/out/k-run1.log:29:totoro key Home up (scan 0xb4)
+rom/out/k-run1.log:44:totoro key Home down (scan 0xb4)
+rom/out/k-run1.log:50:totoro key Home up (scan 0xb4)
+rom/out/k-run1.log:55:totoro touch-key Back (End) down
+rom/out/k-run1.log:56:totoro touch-key Back (End) up
+rom/out/k-run1.log:57:totoro touch-key Back (End) down
+rom/out/k-run1.log:58:totoro touch-key Back (End) up
+rom/out/k-run1.log:59:totoro touch-key Back (End) down
+rom/out/k-run1.log:61:totoro touch-key Back (End) up
+rom/out/k-run1.log:62:totoro touch-key Back (End) down
+rom/out/k-run1.log:65:totoro touch-key Back (End) up
+rom/out/k-run1.log:66:totoro touch-key Back (End) down
+rom/out/k-run1.log:68:totoro touch-key Back (End) up
+rom/out/k-run1.log:69:totoro touch-key Back (End) down
+rom/out/k-run1.log:70:totoro touch-key Back (End) up
+rom/out/k-run1.log:71:totoro touch-key Back (End) down
+rom/out/k-run1.log:72:totoro touch-key Back (End) up
+rom/out/k-run1.log:75:totoro key VolDown down (scan 0xa3)
+rom/out/k-run1.log:87:totoro key VolDown up (scan 0xa3)
+rom/out/k-run1.log:117:totoro key VolUp down (scan 0xa2)
+rom/out/k-run1.log:118:totoro key VolUp up (scan 0xa2)
+rom/out/k-run1.log:119:totoro key VolDown down (scan 0xa3)
+rom/out/k-run1.log:120:totoro key VolDown up (scan 0xa3)
+rom/out/k-run1.log:121:totoro key VolUp down (scan 0xa2)
+rom/out/k-run1.log:122:totoro key VolUp up (scan 0xa2)
+rom/out/k-run3.log:32:totoro key VolUp down (scan 0xa2)
+rom/out/k-run3.log:33:totoro key VolUp up (scan 0xa2)
+rom/out/k-run3.log:34:totoro key VolDown down (scan 0xa3)
+rom/out/k-run3.log:35:totoro key VolDown up (scan 0xa3)
+rom/out/k-run3.log:38:totoro key VolDown down (scan 0xa3)
+rom/out/k-run3.log:39:totoro key VolDown up (scan 0xa3)
+rom/out/k-run3.log:40:totoro key VolDown down (scan 0xa3)
+rom/out/k-run3.log:41:totoro key VolDown up (scan 0xa3)
+rom/out/k-run3.log:42:totoro key VolDown down (scan 0xa3)
+rom/out/k-run3.log:43:totoro key VolDown up (scan 0xa3)
+rom/out/k-run3.log:44:totoro key VolUp down (scan 0xa2)
+rom/out/k-run3.log:45:totoro key VolUp up (scan 0xa2)
+rom/out/k-run3.log:46:totoro key VolUp down (scan 0xa2)
+rom/out/k-run3.log:47:totoro key VolUp up (scan 0xa2)

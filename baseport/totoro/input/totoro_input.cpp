@@ -144,6 +144,80 @@ static TBool F760ReadReport(TUint8* aBuf)
 	return ok;
 	}
 
+// ---- power key: MAX8986 PMU on I2C1 (0x088A0020), Linux ponkey-max8986.c --
+// READ ONLY: the PMU also sets the phone's regulators. ENV2 (0x4D) bit 0 is the
+// debounced PWRONB state; INT1 (read clears it) is never touched. The I2C1
+// controller (Linux i2c-bcm1161.c, polled here) was set up by Linux before kexec.
+const TUint32 KI2c1 = KHwBaseWdt2 - 0x10 + 0x20;		// in the WDT page the variant maps
+enum { KI2cCs = 0x00, KI2cDat = 0x08, KI2cIsr = 0x28, KI2cClkEn = 0x2C };
+// Linux gates the controller between transfers (clock-21553.c i2c1: CLKPWR HSBSC_ENABLE; the
+// driver clears CLKEN autosense while it runs): CWM leaves it off, so turn both on first
+const TUint KHoClkPwrHsbscEnable = 0x1B8;
+const TUint8 KClkEnAutosense = 0x80;
+const TUint8 KCsEn = 0x01, KCsStart = 0x02, KCsStop = 0x04, KCsRead = 0x06, KCsAck = 0x08,
+	KCsScl = 0x40, KCsSda = 0x80, KCsCmdMask = 0x06;
+const TUint8 KIsrBusy = 0x80, KIsrDone = 0x08, KIsrErr = 0x04, KIsrNoAck = 0x01;
+const TUint8 KPmuAddr = 0x08, KPmuEnv2 = 0x4D, KEnv2PowerOnB = 0x01;
+const TInt KI2cSpin = 100000;
+// crumb word 52 (the board-config check's, no longer needed): power key state after the reset:
+// 0x1EEE0000 | poll of the last change (EE: ENV2 read), 0xE.. errors
+const TInt KCrumbPower = 52;
+
+static TBool I2cIdle()
+	{
+	for (TInt i = 0; i < KI2cSpin; i++)
+		if (!(Reg8(KI2c1 + KI2cIsr) & KIsrBusy))
+			return ETrue;
+	return EFalse;
+	}
+
+// one command; the session-done status (-1: timeout or bus error)
+static TInt I2cCmd(TUint8 aCs, TBool aClearCmd)
+	{
+	if (!I2cIdle())
+		return -1;
+	SetReg8(KI2c1 + KI2cCs, aCs);
+	TUint8 isr = 0;
+	for (TInt i = 0; i < KI2cSpin && !(isr = Reg8(KI2c1 + KI2cIsr) & 0x0F); i++)
+		{}
+	SetReg8(KI2c1 + KI2cIsr, isr);			// write 1 to clear
+	if (aClearCmd)
+		SetReg8(KI2c1 + KI2cCs, Reg8(KI2c1 + KI2cCs) & ~KCsCmdMask);
+	return (isr & KIsrDone) && !(isr & KIsrErr) ? isr : -1;
+	}
+
+static TBool I2cOut(TUint8 aByte)			// ETrue: acknowledged
+	{
+	if (!I2cIdle())
+		return EFalse;
+	SetReg8(KI2c1 + KI2cCs, KCsSda | KCsScl | KCsEn);
+	SetReg8(KI2c1 + KI2cDat, aByte);
+	TUint8 isr = 0;
+	for (TInt i = 0; i < KI2cSpin && !(isr = Reg8(KI2c1 + KI2cIsr) & 0x0F); i++)
+		{}
+	SetReg8(KI2c1 + KI2cIsr, isr);
+	return (isr & KIsrDone) && !(isr & (KIsrErr | KIsrNoAck)) && !(Reg8(KI2c1 + KI2cCs) & KCsAck);
+	}
+
+// read one PMU register: START, addr+W, reg, RESTART, addr+R, data (NACK), STOP. -1 on error.
+static TInt PmuRead(TUint8 aReg)
+	{
+	const TUint8 idle = KCsSda | KCsScl | KCsEn;
+	if (!(Reg32(KHwBaseClkPwr + KHoClkPwrHsbscEnable) & 1))
+		SetReg32(KHwBaseClkPwr + KHoClkPwrHsbscEnable, 1);
+	if (Reg8(KI2c1 + KI2cClkEn) & KClkEnAutosense)
+		SetReg8(KI2c1 + KI2cClkEn, Reg8(KI2c1 + KI2cClkEn) & ~KClkEnAutosense);
+	if ((Reg8(KI2c1 + KI2cCs) & (KCsEn | KCsSda | KCsScl)) != (KCsEn | KCsSda | KCsScl))
+		return -1;							// not as Linux left it: leave the bus alone
+	TInt v = -1;
+	if (I2cCmd(idle | KCsStart, ETrue) >= 0 && I2cOut(KPmuAddr << 1) && I2cOut(aReg) &&
+		I2cCmd(idle | KCsStart | KCsAck, ETrue) >= 0 && I2cOut((KPmuAddr << 1) | 1) &&
+		I2cCmd(idle | KCsRead | KCsAck, ETrue) >= 0)
+		v = Reg8(KI2c1 + KI2cDat);
+	I2cCmd(idle | KCsStop, ETrue);
+	return v;
+	}
+
 // ---- keypad (bcm_keypad.c) ---------------------------------------------
 const TUint32 KHoKeypadKpssr0 = 0x80 + 0x20;		// keypad block at GPIO page + 0x80
 
@@ -153,8 +227,8 @@ static const SKey KKeys[] =
 	{ 1u << 0,  EStdKeyIncVolume,    "VolUp" },		// row 0 col 0
 	{ 1u << 8,  EStdKeyDecVolume,    "VolDown" },	// row 1 col 0
 	{ 1u << 16, EStdKeyApplication0, "Home" },		// row 2 col 0
-	{ 1u << 17, EStdKeyDevice0,      "Menu" },		// row 2 col 1
-	{ 1u << 25, EStdKeyDevice1,      "Back" },		// row 3 col 1
+	{ 1u << 17, EStdKeyYes,          "Menu" },		// row 2 col 1: 5800 Call
+	{ 1u << 25, EStdKeyNo,           "Back" },		// row 3 col 1: 5800 End
 	};
 const TInt KNumKeys = sizeof(KKeys) / sizeof(KKeys[0]);
 
@@ -178,6 +252,7 @@ public:
 	static TInt HalFunction(TAny* aPtr, TInt aFunction, TAny* a1, TAny* a2);
 private:
 	void PollKeys();
+	void PollPower();
 	void PollTouch();
 	void Event(const TRawEvent& aEvent);
 	void Pen(TRawEvent::TType aType, TInt aX, TInt aY);
@@ -190,6 +265,9 @@ public:
 	TBool iTouchKeyDown;
 	TInt iTouchKeyCode;
 	TBool iExyin;		// qembian's exyin owns the digitiser (board config exyin.*)
+	TBool iPowerDown;
+	TInt iPowerIdle;		// ENV2 bit 0 at the first read (-1: none yet): not held at boot
+	TInt iPowerErrors, iPowerPolls;
 	TInt iPicW, iPicX;	// exyin: the screen's columns on the panel (lcd.width / 2, centred)
 	};
 
@@ -239,6 +317,41 @@ void DTotoroInput::PollKeys()
 		}
 	}
 
+// the power key as the 5800's (EStdKeyDevice2: short press profile menu, long press off)
+void DTotoroInput::PollPower()
+	{
+	if (iPowerErrors > 20 || (++iPowerPolls % 3))	// every 3rd poll (~60 ms); give up on a bad bus
+		return;
+	TInt env2 = PmuRead(KPmuEnv2);
+	if (env2 < 0)
+		{
+		if (++iPowerErrors > 20)
+			{
+			Kern::Printf("totoro power key: PMU reads failing, power key off");
+			VarCrumb(KCrumbPower, 0xE0000000u | iPowerErrors);
+			}
+		return;
+		}
+	TInt bit = env2 & KEnv2PowerOnB;
+	if (iPowerIdle < 0)
+		{
+		iPowerIdle = bit;					// whatever it reads now is "not pressed"
+		VarCrumb(KCrumbPower, 0x10000000u | (TUint32)env2 << 16);
+		Kern::Printf("totoro power key: PMU ENV2 %02x, idle level %d", env2, bit);
+		return;
+		}
+	TBool down = bit != iPowerIdle;
+	if (down == iPowerDown)
+		return;
+	iPowerDown = down;
+	VarCrumb(KCrumbPower, 0x10000000u | (TUint32)env2 << 16 | (TUint32)(iPowerPolls & 0xFFFF));
+	TRawEvent e;
+	e.Set(down ? TRawEvent::EKeyDown : TRawEvent::EKeyUp, EStdKeyDevice2);
+	Event(e);
+	VarCrumbInc(ECrumbKeyEvents);
+	Kern::Printf("totoro key Power %s (scan 0x%x, ENV2 %02x)", down ? "down" : "up", EStdKeyDevice2, env2);
+	}
+
 void DTotoroInput::PollTouch()
 	{
 	TUint8 b[KF760ReportLen];
@@ -253,14 +366,16 @@ void DTotoroInput::PollTouch()
 	if (b[1] & 0x0F)		// capacitive Menu/Back keys on the touch controller
 		{
 		TBool down = (b[1] & 0x10) != 0;
-		TInt code = (b[1] & 0x2) ? EStdKeyDevice1 : EStdKeyDevice0;
+		// 5800 key map: Menu -> Call (EStdKeyYes), Back -> End (EStdKeyNo); the 5800's
+		// softkeys are on its touch screen
+		TInt code = (b[1] & 0x2) ? EStdKeyNo : EStdKeyYes;
 		if (down != iTouchKeyDown)
 			{
 			TRawEvent e;
 			e.Set(down ? TRawEvent::EKeyDown : TRawEvent::EKeyUp, down ? code : iTouchKeyCode);
 			Event(e);
 			VarCrumbInc(ECrumbKeyEvents);
-			Kern::Printf("totoro touch-key %s %s", code == EStdKeyDevice1 ? "Back" : "Menu", down ? "down" : "up");
+			Kern::Printf("totoro touch-key %s %s", code == EStdKeyNo ? "Back (End)" : "Menu (Call)", down ? "down" : "up");
 			iTouchKeyDown = down;
 			iTouchKeyCode = code;
 			}
@@ -300,6 +415,7 @@ void DTotoroInput::PollDfc(TAny* aPtr)
 	DTotoroInput& d = *(DTotoroInput*)aPtr;
 	VarCrumbInc(ECrumbPolls);
 	d.PollKeys();
+	d.PollPower();
 	d.PollTouch();
 	d.iTimer.OneShot(KPollTicks, d.iDfc);
 	}
@@ -337,6 +453,7 @@ TInt DTotoroInput::Create()
 	SdaHigh();
 	SclHigh();
 	iKeyState = 0;
+	iPowerIdle = -1;
 	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
 	// EINPUT then keeps the keys only.
 	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
