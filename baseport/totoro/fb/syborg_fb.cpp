@@ -250,6 +250,7 @@ static TBool LcdcData(TUint32 aBase, TUint32 aData)
 static TUint32 StChecks, StSends, StBusy, StSyncUs, StReadUs, StSendUs, StDmaUs, StDmaFrames, StLastUs;
 static TUint32 StDmaExactUs, StDmaExactN;
 static TUint32 StSync;							// synchronous pushes (WSERV's updates)
+static TUint32 SyncIn, SyncOut;					// running totals: entered / left (in > out: stuck inside)
 static TBool ReadCached = ETrue;		// board config lcd.cached=0: read the uncached mapping
 // screen column -> panel column and screen row -> panel row, -1 where not drawn: rows at 1/2 scale;
 // columns at 1/2 scale centred between black bars, or with lcd.stretch (default) at 2/3 scale over the
@@ -275,11 +276,11 @@ static void BuildMaps(TInt aScreenW, TInt aScreenH, TBool aStretch)
 static void PushStats(TBool aDma)
 	{
 	const TUint32 now = TotoroPerfUs();
-	if (now - StLastUs < 10000000)
+	if (now - StLastUs < 30000000)		// every 30 s (8 KB log ring)
 		return;
 	const TUint32 updates = FbReg(KFbRegUpdates);
 	SetFbReg(KFbRegUpdates, 0);
-	Kern::Printf("totoro LCD: %d synchronous pushes", StSync);
+	Kern::Printf("totoro LCD: %d synchronous pushes (total in %d out %d)", StSync, SyncIn, SyncOut);
 	StSync = 0;
 	Kern::Printf("totoro LCD: %d WSERV updates, %d checks, %d sent, %d skipped busy in %d ms; per check: discard %d us, "
 				 "read %d us; per frame: start %d us, %s %d us, DMA exact %d us (%d timed)",
@@ -492,7 +493,9 @@ static void SyncUpdateFn(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
 	if (!h || !h->iRefreshOn)
 		return;
 	++StSync;
+	++SyncIn;
 	h->PushLocked(ETrue, aX0, aY0, aX1, aY1);
+	++SyncOut;
 	}
 #endif
 
@@ -552,6 +555,15 @@ TBool DLcdPowerHandler::PushFrameBody(TBool aSync, TInt aX0, TInt aY0, TInt aX1,
 		{
 		dx0 = Max(aX0, 0); dy0 = Max(aY0, 0); dx1 = aX1; dy1 = aY1;
 		iLastSyncUs = t0;
+		// every 100 ms one of WSERV's updates covers the whole screen (WSERV waits, so nothing it draws
+		// is half done): areas drawn but never reported (the Bounce game's bottom third stayed white
+		// while its playfield kept being reported) reach the panel too
+		// (100 ms: the 500 ms first tried left Bounce's lower part visibly late)
+		if (t0 - iLastFullScanUs >= 100000)
+			{
+			dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;
+			iLastFullScanUs = t0;
+			}
 		}
 	else
 		{

@@ -631,8 +631,19 @@ driver copies the rect to its panel buffer during ctl 9 (`lcd.sync=0`: the old t
 keeps the timer's and WSERV's pushes apart; the timer only compares the whole screen after 500 ms without
 reported updates. Owner: no flashes, still fast, the Bounce game animates smoothly.
 
-Open: in Bounce Touch about the bottom third of the screen stays white. The game sends `ctl 44` with a
-360x640 box (freeze/unfreeze per the N95 notes, ignored by d_display) and sets rotation 3.
+Unreported drawing: Bounce Touch reports its playfield (~14 updates/s) but draws its lower part without a
+report, which stayed white. Now, while updates arrive, one update every 100 ms is widened to the whole
+screen (WSERV waits, so still nothing half drawn; ~5 % CPU while animating). Owner: the lower part
+follows, still visibly behind. The game also sends `ctl 44` with a 360x640 box (ignored; freeze/unfreeze
+per the N95 notes) and rotation 3.
+
+Open (Bounce Touch): its lower part lags; touch is turned 180 degrees in the game (top-left hits the
+bottom-right button), though the menus' touch is right. To check in QEMU: how the game draws that part,
+and whether its touch is turned there too.
+
+Diagnostics: running totals of synchronous pushes entered/left in the LCD line (a freeze with in > out
+would be inside LCD.DLL; one unexplained freeze after opening the dialer at boot did not recur); routine
+statistics every 30 s and the profiler's top 3 (the 8 KB log ring held only ~1 minute).
 
 ## Alignment faults: the menu's list view and the Applications folder (2026-11-17)
 

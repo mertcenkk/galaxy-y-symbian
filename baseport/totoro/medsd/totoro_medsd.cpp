@@ -459,7 +459,7 @@ static TUint32 BigBuf[128 * KMultiMax];
 static void SdStats()
 	{
 	const TUint32 now = TotoroPerfUs();
-	if (now - StLastUs < 10000000)
+	if (now - StLastUs < 30000000)		// every 30 s (8 KB log ring)
 		return;
 	if (StReq || StWReq)
 		Kern::Printf("totoro SD: in %d ms: %d reads, %d blocks (%d multi-block commands), %d ms, %d us/block; "

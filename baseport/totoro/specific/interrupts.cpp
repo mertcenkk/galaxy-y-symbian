@@ -142,7 +142,7 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 	PerfSample();
 	if ((TickCount & 1023) == 0)
 		KickWatchdog();
-	if (TickCount % 10240 == 0)
+	if (TickCount % 30720 == 0)		// every 30 s (the log ring keeps only 8 KB)
 		PerfReport();
 	((NTimerQ*)aPtr)->Tick();
 }
@@ -236,7 +236,7 @@ static void ProfReport()
 	TUint32 total = ProfOther;
 	for (TInt i = 0; i < KProfSlots; i++)
 		total += ProfHits[i];
-	for (TInt n = 0; n < 6 && total; n++)
+	for (TInt n = 0; n < 3 && total; n++)
 	{
 		TInt best = -1;
 		for (TInt i = 0; i < KProfSlots; i++)
