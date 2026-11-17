@@ -612,8 +612,21 @@ cache hits/misses, bus clock). Changes, each switchable in the board config:
 - **ROFS read-ahead cache** (`sd.rofscache`, default 1): the read-only ROFS image in 16 KB chunks (one CMD18
   each), 16 chunks (256 KB) LRU. 66 % hits while Maps opened; the owner found boot and apps faster.
 
-Still open: the CPU spins for the whole card wait (in a heavy window 2.35 s of card I/O = the SD thread's
-~20 %); C: writes are one CMD24 each at ~1.7 ms per block. Next: interrupt-driven waits, multi-block writes.
+- **Interrupt-driven waits** (`sd.irq`, default 1): in the SD thread a wait spins up to 30 us, then enables
+  the SDHCI signal for the awaited bits (IRQ 57, `EIntSdio3`, the first hardware interrupt besides the GPT)
+  and sleeps on a fast semaphore; the ISR masks the signal and an IDFC wakes the thread; a 100 ms timer is
+  the safety net, 1 s the timeout. First run: 1300 sleeps, 0 timer wakes, 96-102 us per block (was 152).
+
+Still open: C: writes are one CMD24 each at ~1.2-1.7 ms per block (multi-block writes next).
+
+## Alignment faults: the menu's list view and the Applications folder (2026-11-17)
+
+ALF (the UI toolkit server behind the menu) died whenever the menu was shown as a list, and the
+Applications folder never opened: `Exc 1 ... FAR=442c6f4d FSR=00000001`, an alignment fault. The generic
+bootstrap's `InitialMMUCR` sets SCTLR.A (bit 1) on every CPU, so with U (bit 22) every unaligned access
+faults; the 5800's code (RVCT for ARM1136) can rely on unaligned access, which ARMv6 does in hardware with A
+clear. QEMU never faulted. The variant now clears A at Init3 (`assp.cpp` CpuReport; board config
+`cpu.align=1` keeps it): the owner's menu opens in list view and the Applications folder opens.
 
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 

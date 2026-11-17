@@ -204,6 +204,17 @@ static void CpuReport()
 	asm volatile("mrc p15, 0, %0, c1, c0, 1" : "=r"(actlr));
 	Kern::Printf("totoro cpu: SCTLR %08x (MMU %d, D-cache %d, branch pred %d, I-cache %d), ACTLR %08x",
 				 sctlr, sctlr & 1, (sctlr >> 2) & 1, (sctlr >> 11) & 1, (sctlr >> 12) & 1, actlr);
+	// Alignment checking (SCTLR.A, bit 1): the generic bootstrap sets it, so with U (bit 22) every
+	// unaligned access faults. The 5800's code (RVCT for ARM1136) may access unaligned data, which ARMv6
+	// does in hardware with A clear: ALF (the menu's list view) died of alignment faults (FSR 1) on the
+	// phone, never in QEMU. Clear it (board config cpu.align=1 keeps it).
+	if ((sctlr & 2) && !BoardConfigIntValue("cpu.align", 0))
+		{
+		sctlr &= ~2u;
+		asm volatile("mcr p15, 0, %0, c1, c0, 0" : : "r"(sctlr));
+		asm volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+		Kern::Printf("totoro cpu: alignment checking off, SCTLR %08x", sctlr);
+		}
 	}
 
 EXPORT_C void Syborg::Init3()

@@ -102,8 +102,68 @@ TInt TSdCard::Fail(TInt aStep, TUint32 aStatus)
 	return KErrGeneral;
 	}
 
+// ---- interrupt-driven waits (2026-11-17) ----
+// In the SD DFC thread, a wait spins for up to KSpinUs, then enables the controller's interrupt signal for
+// the awaited bits and sleeps on a fast semaphore. The ISR masks the signal (the INTC line is level) and
+// queues an IDFC that signals the thread; a 100 ms timer wakes it too (a lost interrupt only costs time),
+// and after 1 s the wait fails. Card set-up at boot (extension thread) stays polled. sd.irq=0: polled.
+static TBool IrqWaits;
+static NFastSemaphore IrqSem;
+static TUint32 StSleeps, StTimeouts;
+const TUint32 KSpinUs = 30;
+static void IrqIdfcFn(TAny*)
+	{
+	NKern::FSSignal(&IrqSem);
+	}
+static TDfc* IrqIdfc;							// no queue: an IDFC (created at start-up)
+static void IrqWakeTimerFn(TAny*)
+	{
+	++StTimeouts;
+	NKern::FSSignal(&IrqSem);
+	}
+static NTimer* IrqWakeTimer;
+static void SdIsr(TAny*)
+	{
+	SetSd32(ESdhcIntSignal, 0);					// line low; the thread looks at the status
+	IrqIdfc->Add();
+	}
+
 TInt TSdCard::WaitInt(TUint32 aMask, TInt aStep)
 	{
+	if (IrqWaits && NKern::CurrentContext() == NKern::EThread)
+		{
+		const TUint32 t0 = TotoroPerfUs();
+		for (;;)
+			{
+			TUint32 st = Sd32(ESdhcIntStatus);
+			if (st & (KIntError | KIntErrMask))
+				return Fail(aStep, st);
+			if (st & aMask)
+				{
+				SetSd32(ESdhcIntStatus, st & aMask);
+				return KErrNone;
+				}
+			const TUint32 el = TotoroPerfUs() - t0;
+			if (el < KSpinUs)
+				continue;
+			if (el > 1000000)
+				return Fail(aStep, 0xEEEE0000u);
+			// sleep until the controller signals one of the awaited bits or an error
+			SetSd32(ESdhcIntSignal, aMask | KIntError | KIntErrMask);
+			st = Sd32(ESdhcIntStatus);
+			if (st & (aMask | KIntError | KIntErrMask))
+				{
+				SetSd32(ESdhcIntSignal, 0);
+				continue;
+				}
+			IrqSem.iOwningThread = NKern::CurrentThread();
+			IrqWakeTimer->OneShot(NKern::TimerTicks(100));
+			++StSleeps;
+			NKern::FSWait(&IrqSem);
+			IrqWakeTimer->Cancel();
+			SetSd32(ESdhcIntSignal, 0);
+			}
+		}
 	for (TInt i = 0; i < KSdSpinMax; i++)
 		{
 		TUint32 st = Sd32(ESdhcIntStatus);
@@ -403,13 +463,14 @@ static void SdStats()
 		return;
 	if (StReq || StWReq)
 		Kern::Printf("totoro SD: in %d ms: %d reads, %d blocks (%d multi-block commands), %d ms, %d us/block; "
-					 "%d writes, %d blocks, %d ms, %d us/block; ROFS cache %d hits %d misses; bus %d MHz%s",
+					 "%d writes, %d blocks, %d ms, %d us/block; ROFS cache %d hits %d misses; %d sleeps, %d timer wakes; bus %d MHz%s",
 					 (now - StLastUs) / 1000, StReq, StBlocks, StMulti, StIoUs / 1000, StBlocks ? StIoUs / StBlocks : 0,
-					 StWReq, StWBlocks, StWUs / 1000, StWBlocks ? StWUs / StWBlocks : 0, StHits, StMisses, TheCard.iBusHz / 1000000,
+					 StWReq, StWBlocks, StWUs / 1000, StWBlocks ? StWUs / StWBlocks : 0, StHits, StMisses, StSleeps, StTimeouts, TheCard.iBusHz / 1000000,
 					 TheCard.iHighSpeed ? " (high speed)" : "");
 	StReq = StBlocks = StMulti = StIoUs = 0;
 	StWReq = StWBlocks = StWUs = 0;
 	StHits = StMisses = 0;
+	StSleeps = StTimeouts = 0;
 	StLastUs = now;
 	}
 
@@ -995,6 +1056,19 @@ DECLARE_STANDARD_EXTENSION()
 		UserMediaId = pU->iMediaId;
 		pU->iMsgQ.Receive();
 		Kern::Printf("totoro SD: C: media on local drive %d (%d)", KSdUserDrive, r);
+		}
+	if (BoardConfigIntValue("sd.irq", 1))
+		{
+		SetSd32(ESdhcIntSignal, 0);
+		NKern::ThreadEnterCS();
+		IrqIdfc = new TDfc(IrqIdfcFn, NULL);
+		IrqWakeTimer = new NTimer(IrqWakeTimerFn, NULL);
+		NKern::ThreadLeaveCS();
+		r = (IrqIdfc && IrqWakeTimer) ? Interrupt::Bind(EIntSdio3, SdIsr, NULL) : KErrNoMemory;
+		if (r == KErrNone)
+			r = Interrupt::Enable(EIntSdio3);
+		IrqWaits = (r == KErrNone);
+		Kern::Printf("totoro SD: interrupt-driven waits %s (%d)", IrqWaits ? "on" : "off", r);
 		}
 	return KErrNone;
 	}
