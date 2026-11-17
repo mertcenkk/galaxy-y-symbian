@@ -568,10 +568,33 @@ Notes:
 - Test runs are now 2 minutes (`totoro.run_s=120`). Careful: the first minutes after boot are busy (SD card,
   icon precache, font server, voice command training: idle ~17 %), so everything feels slower then.
 
-Owner: menu snappier, full width fine; some areas still lag behind; the **dialer is still slow**: as
-digits are typed, nokiatsy sends PN_CALL (0x01) message 0x28 with the number ("112") and the fake modem
-has no reply (`ISCPEER: ch 7 no reply for resource 01 msg 28`). Probably the emergency-number check
-waiting for a timeout per digit; being worked out in QEMU.
+**Dialer lag (fixed).** As digits are typed, nokiatsy sends PN_CALL (0x01) message 0x28, the
+emergency-number check, with the number so far; the fake modem had no reply, and each digit waited for the
+previous check's ~10 s timeout (reproduced in QEMU). qembian `platform/isi/replies-bb5.txt` now has
+`reply 01 28 29 00 00  # on: 5800` (NOKIATSY's 0x29 parser at 0x809a7034 [verified code]: byte [10] = 1 means
+emergency, anything else "not an emergency number"; so 112/911 are treated as ordinary numbers too), with
+the regression test `test_5800_dialer_emergency_check_answered` in qembian `tests/device_py_test.py`.
+`tools/totoro/build.sh` regenerates the totoro table from it. Owner: digits appear at once.
+
+**The kernel side was unoptimised.** Benchmarks (kexec_stub `membench` under CWM's Linux vs the same loops in
+LCD.DLL) first suggested a 2-6x slower memory system under Symbian: 10M loop 181 vs 121 ms, 16 KB reads
+106 vs 600 MB/s. The page tables were right (kernel data L2 `0x858b3157`: TEX 101, C 0, B 1 = WBWA, not
+shared), no cache ways locked (`c9 lockdown` bits 3:0 = 0; cache type `0x1d992992`: 32 KB, 4-way, WB), the CPU
+is ARM1136 r1p5 (`MIDR 0x4117b365`), interrupts off made no difference. The disassembly then showed the
+benchmark (and all of LCD.DLL) compiled at `-O0`: udeb kernel-side code is unoptimised, and GCC 4.4 ignores
+`#pragma GCC optimize`. Linux's loops at `-O0`: 133 ms, 146 MB/s, 95 MB/s, i.e. the memory system is fine.
+So the profile now builds the kernel side **urel** (`profile.toml [kernel] variant`; `tools/totoro/build.sh
+urel`, 42.1 MB hybrid). Owner: "clearly much better", menu animations visible. `udeb` stays available for
+debugging.
+
+**Where the frame rate stands (urel).** During use about 6-13 WSERV updates/s, the LCD push 3 % of the CPU,
+the real DMA transfer 7.5 ms (every 32nd frame timed), the SD driver thread the largest CPU user (~19 %).
+Open:
+- black flashes (up to half the screen, a fraction of a second) while an image is dragged in the image viewer.
+  Not missed areas: a full compare every 100 ms while the picture changes (now in) did not change them.
+  Probably intermediate states (an area cleared to black before it is painted) that LCD.DLL's timer-driven
+  checks catch; a real display driver pushes only when WSERV reports an update. Next: push on reports only.
+- the SD driver's CPU time; pushing only the dirty part of the panel.
 
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 

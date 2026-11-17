@@ -24,6 +24,7 @@ typedef unsigned int   size_t;
 #define NR_sync        36
 #define NR_ioctl       54
 #define NR_munmap      91
+#define NR_clock_gettime 263
 #define NR_reboot      88
 #define NR_kexec_load  347
 
@@ -818,6 +819,50 @@ static int do_biquadload(const char *path, ulong cfg)
     return 0;
 }
 
+/* membench: read speed of a 1 MB buffer (beyond the 32 KB data cache) and of a 16 KB one (in it),
+ * as the Symbian LCD driver's benchmark does, for comparison under Linux */
+static unsigned int bench_buf[262144];
+static unsigned long now_us(void)
+{
+    struct { long s, ns; } t;
+    sys4(NR_clock_gettime, 1 /* CLOCK_MONOTONIC */, (long)&t, 0, 0);
+    return (unsigned long)(t.s * 1000000 + t.ns / 1000);
+}
+static int do_membench(void)
+{
+    static const unsigned long sizes[2] = { 262144, 4096 };
+    unsigned int sum = 0;
+    int k;
+    unsigned long i;
+    for (i = 0; i < 262144; i++) {
+        bench_buf[i] = (unsigned int)i;
+    }
+    {
+        unsigned long t0 = now_us(), us;
+        volatile unsigned int n;
+        for (n = 0; n < 10000000; n++) {
+        }
+        us = now_us() - t0;
+        say("10M volatile loop: ");
+        say_num((long)us);
+        say(" us\n");
+    }
+    for (k = 0; k < 2; k++) {
+        unsigned long words = sizes[k], passes = 262144 / words * 4, p, t0, us;
+        t0 = now_us();
+        for (p = 0; p < passes; p++) {
+            for (i = 0; i < words; i++) {
+                sum += bench_buf[i];
+            }
+        }
+        us = now_us() - t0;
+        say(k == 0 ? "1 MB buffer: " : "16 KB buffer: ");
+        say_num((long)(passes * words * 4 / (us ? us : 1)));
+        say(" MB/s\n");
+    }
+    return sum == 1;
+}
+
 static int main_c(int argc, char **argv)
 {
     if ((argc == 4 || argc == 5) && streq(argv[1], "chain")) {
@@ -850,6 +895,9 @@ static int main_c(int argc, char **argv)
     }
     if (argc == 5 && streq(argv[1], "i2cdump")) {
         return do_i2cdump(argv[2], parse_hex(argv[3]), parse_hex(argv[4]));
+    }
+    if (argc == 2 && streq(argv[1], "membench")) {
+        return do_membench();
     }
     if (argc == 4 && streq(argv[1], "biquadload")) {
         return do_biquadload(argv[2], parse_hex(argv[3]));

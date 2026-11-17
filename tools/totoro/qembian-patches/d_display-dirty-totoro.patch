@@ -1,6 +1,6 @@
---- a/src/standins/d_display/d_display.cpp	2026-11-17 18:20:33.990513981 +0100
-+++ b/src/standins/d_display/d_display.cpp	2026-11-17 18:20:33.992680052 +0100
-@@ -290,8 +290,55 @@
+--- a/src/standins/d_display/d_display.cpp	2026-11-17 19:25:00.898323046 +0100
++++ b/src/standins/d_display/d_display.cpp	2026-11-17 19:25:00.900751760 +0100
+@@ -290,8 +290,56 @@
  	return r;
  	}
  
@@ -9,7 +9,7 @@
 +// so WSERV's updates (ctl 8 whole screen, ctl 9 rect {x | w<<16, y | h<<16}, portrait screen
 +// coordinates, 0xffff = whole) are merged into a dirty box in the fb register page: FB reg 20 = 1 when
 +// dirty, 21..24 = x0, y0, x1, y1 (exclusive). The LCD driver takes and clears it.
-+enum { KFbDirty = 20, KFbDirtyX0, KFbDirtyY0, KFbDirtyX1, KFbDirtyY1 };
++enum { KFbDirty = 20, KFbDirtyX0, KFbDirtyY0, KFbDirtyX1, KFbDirtyY1, KFbUpdates };	// 25: count of updates
 +static void TotoroDirty(TInt aFn, const TUint32* aWords)
 +	{
 +	TUint x0 = 0, y0 = 0, x1 = 0xffff, y1 = 0xffff;
@@ -40,6 +40,7 @@
 +	WriteReg(KHwBaseClcd, KFbDirtyX1, x1);
 +	WriteReg(KHwBaseClcd, KFbDirtyY1, y1);
 +	WriteReg(KHwBaseClcd, KFbDirty, 1);
++	WriteReg(KHwBaseClcd, KFbUpdates, ReadReg(KHwBaseClcd, KFbUpdates) + 1);
 +	NKern::RestoreInterrupts(irq);
 +	}
 +#endif
@@ -56,8 +57,8 @@
  	if (!PartialCtls && aFn >= 3 && aFn <= 5)
  		return KStubNotHandled;		// not this driver's partial mode: the table / generic answer
  	if (aFn >= 0x7f11 && aFn <= 0x7f13 && !GlOwnerTracked(aClient->iOwningProcess->iId))
---- a/src/standins/_shared/nokiastub.h	2026-11-17 18:20:33.994785116 +0100
-+++ b/src/standins/_shared/nokiastub.h	2026-11-17 18:20:33.996926810 +0100
+--- a/src/standins/_shared/nokiastub.h	2026-11-17 19:25:00.903479238 +0100
++++ b/src/standins/_shared/nokiastub.h	2026-11-17 19:25:00.906723484 +0100
 @@ -24,6 +24,11 @@
  // aMajor = the major version of the interface the client opened the channel with (one driver name
  // can carry two interfaces: Custom is 1.0 on the N73, 2.0 on the N95, as the real driver negotiates)

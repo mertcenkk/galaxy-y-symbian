@@ -21,9 +21,6 @@
 #include "syborg_fb.h"
 #include <kernel/cache.h>
 
-// The udeb kernel side is built at -O0 (sbs ignores OPTION GCCE): the per-pixel loops here ran at about
-// 100 cycles per pixel. Optimise this file only (GCC 4.4 optimize pragma), the rest stays debuggable.
-#pragma GCC optimize ("O2")
 
 TPhysAddr Syborg::VideoRamPhys;
 TPhysAddr Syborg::VideoRamPhysSecure;		// Secure display memory
@@ -102,7 +99,7 @@ static void FbProbeStart(TUint32* aAddr, TInt aWords)
 static TInt ScreenW = 360, ScreenH = 640;
 // 20..24: WSERV's dirty box (qembian d_display, tools/totoro/qembian-patches/d_display-dirty-totoro.patch):
 // 20 = 1 when set, 21..24 = x0, y0, x1, y1 (exclusive) in portrait screen coordinates
-enum { KFbRegDirty = 20, KFbRegDirtyX0, KFbRegDirtyY0, KFbRegDirtyX1, KFbRegDirtyY1 };
+enum { KFbRegDirty = 20, KFbRegDirtyX0, KFbRegDirtyY0, KFbRegDirtyX1, KFbRegDirtyY1, KFbRegUpdates };	// 25: WSERV update count
 enum { KFbRegOrientation = 4, KFbRegIntMask = 6, KFbRegIntCause = 7, KFbRegPartialMode = 16,
 	   KFbRegFrameCount = 17, KFbRegRefreshRate = 18 };
 const TInt KVsyncHz = 60;
@@ -251,6 +248,7 @@ static TBool LcdcData(TUint32 aBase, TUint32 aData)
 // push statistics, printed every 10 s: checks, frames sent, time in cache discard, read and compare,
 // and sending (CPU time to start a DMA frame, or the whole CPU push), and the DMA frame time
 static TUint32 StChecks, StSends, StBusy, StSyncUs, StReadUs, StSendUs, StDmaUs, StDmaFrames, StLastUs;
+static TUint32 StDmaExactUs, StDmaExactN;
 static TBool ReadCached = ETrue;		// board config lcd.cached=0: read the uncached mapping
 // screen column -> panel column and screen row -> panel row, -1 where not drawn: rows at 1/2 scale;
 // columns at 1/2 scale centred between black bars, or with lcd.stretch (default) at 2/3 scale over the
@@ -278,12 +276,16 @@ static void PushStats(TBool aDma)
 	const TUint32 now = TotoroPerfUs();
 	if (now - StLastUs < 10000000)
 		return;
-	Kern::Printf("totoro LCD: %d checks, %d sent, %d skipped busy in %d ms; per check: discard %d us, read %d us; "
-				 "per frame: start %d us, %s %d us",
-				 StChecks, StSends, StBusy, (now - StLastUs) / 1000, StChecks ? StSyncUs / StChecks : 0,
+	const TUint32 updates = FbReg(KFbRegUpdates);
+	SetFbReg(KFbRegUpdates, 0);
+	Kern::Printf("totoro LCD: %d WSERV updates, %d checks, %d sent, %d skipped busy in %d ms; per check: discard %d us, "
+				 "read %d us; per frame: start %d us, %s %d us, DMA exact %d us (%d timed)",
+				 updates, StChecks, StSends, StBusy, (now - StLastUs) / 1000, StChecks ? StSyncUs / StChecks : 0,
 				 StChecks ? StReadUs / StChecks : 0, StSends ? StSendUs / StSends : 0,
-				 aDma ? "DMA done within" : "CPU", StDmaFrames ? StDmaUs / StDmaFrames : 0);
+				 aDma ? "DMA done within" : "CPU", StDmaFrames ? StDmaUs / StDmaFrames : 0,
+				 StDmaExactN ? StDmaExactUs / StDmaExactN : 0, StDmaExactN);
 	StChecks = StSends = StBusy = StSyncUs = StReadUs = StSendUs = StDmaUs = StDmaFrames = 0;
+	StDmaExactUs = StDmaExactN = 0;
 	StLastUs = now;
 	}
 
@@ -443,6 +445,18 @@ void DLcdPowerHandler::DmaStart()
 	iDmaStartUs = TotoroPerfUs();
 	iDmaBusy = ETrue;
 	SetReg32(ch + 0x10, (KDmaPeriLcd << 6) | KDmaCfgMemToPeri | KDmaCfgEnable);
+	// every 32nd frame: wait for it here, to know the real transfer time (the checks only bound it)
+	static TUint DmaFrameNo;
+	if ((++DmaFrameNo & 31) == 0)
+		{
+		while ((Reg32(ch + 0x10) & KDmaCfgEnable) && TotoroPerfUs() - iDmaStartUs < KDmaTimeoutUs)
+			{}
+		if (!(Reg32(ch + 0x10) & KDmaCfgEnable))
+			{
+			StDmaExactUs += TotoroPerfUs() - iDmaStartUs;
+			++StDmaExactN;
+			}
+		}
 	}
 
 // list items for one whole frame from the shadow into the LCDC data register (built once)
@@ -498,7 +512,7 @@ TBool DLcdPowerHandler::PushFrame()
 		}
 	NKern::RestoreInterrupts(irq);
 	// WSERV may report an area before it has finished drawing it: each box is read again at the next
-	// check, and everything every half second
+	// check
 	const TBool prev = iPrevDirty;
 	const TInt bx0 = dx0, by0 = dy0, bx1 = dx1, by1 = dy1;
 	if (prev)
@@ -515,7 +529,10 @@ TBool DLcdPowerHandler::PushFrame()
 		}
 	iPrevDirty = dirty;
 	iPrevX0 = bx0; iPrevY0 = by0; iPrevX1 = bx1; iPrevY1 = by1;
-	const TBool fullScan = iForceSend || t0 - iLastFullScanUs >= 500000;
+	// some drawing (transition effects, direct screen access) is never reported: while the picture
+	// changes, compare the whole screen every 100 ms, else every 500 ms
+	const TUint32 fullPeriod = iQuietChecks < 30 ? 100000 : 500000;
+	const TBool fullScan = iForceSend || t0 - iLastFullScanUs >= fullPeriod;
 	if (fullScan)
 		{
 		dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;

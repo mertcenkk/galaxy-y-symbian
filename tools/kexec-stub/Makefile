@@ -2,7 +2,7 @@
 CROSS_COMPILE ?= arm-none-eabi-
 CC = $(CROSS_COMPILE)gcc
 
-CFLAGS  = -mcpu=arm1136j-s -marm -Os -ffreestanding -fno-builtin \
+CFLAGS  = -mcpu=arm1136j-s -marm -O2 -ffreestanding -fno-builtin \
           -fno-stack-protector -Wall -Wextra -Werror
 LDFLAGS = -nostdlib -static -Wl,-Ttext=0x10000 -Wl,--no-warn-rwx-segments
 
