@@ -15,4 +15,4 @@ files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]
 # totoro-only: extra board config keys after qembian's (tools/totoro/hybrid.py writes the whole string
 # to rom/out/totoro-5800-hybrid.cfg, with lcd.width/lcd.height from [board.display])
 [totoro]
-board_config = "totoro.run_s=300"           # add ;exyin.trace=1 to log every touch event
+board_config = "totoro.run_s=120"           # add ;exyin.trace=1 to log every touch event

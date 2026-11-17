@@ -458,8 +458,8 @@ TInt DTotoroInput::Create()
 	// EINPUT then keeps the keys only.
 	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
 	iPicW = BoardConfigIntValue("lcd.width", 2 * KLcdWidth) / 2;
-	if (iPicW < 1 || iPicW > KLcdWidth)
-		iPicW = KLcdWidth;
+	if (iPicW < 1 || iPicW > KLcdWidth || BoardConfigIntValue("lcd.stretch", 1) != 0)
+		iPicW = KLcdWidth;		// lcd.stretch (default): LCD.DLL fills the panel's width
 	iPicX = (KLcdWidth - iPicW) / 2;
 	TInt r = iExyin ? KErrNone : Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
 	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s)", KPollTicks, r,

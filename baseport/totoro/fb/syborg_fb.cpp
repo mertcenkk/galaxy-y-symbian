@@ -19,6 +19,11 @@
 
 #include <syborg_priv.h>
 #include "syborg_fb.h"
+#include <kernel/cache.h>
+
+// The udeb kernel side is built at -O0 (sbs ignores OPTION GCCE): the per-pixel loops here ran at about
+// 100 cycles per pixel. Optimise this file only (GCC 4.4 optimize pragma), the rest stays debuggable.
+#pragma GCC optimize ("O2")
 
 TPhysAddr Syborg::VideoRamPhys;
 TPhysAddr Syborg::VideoRamPhysSecure;		// Secure display memory
@@ -95,6 +100,9 @@ static void FbProbeStart(TUint32* aAddr, TInt aWords)
 // d_display's VSYNC (FB_INT_CAUSE bit 0, EIntFb) is a 60 Hz timer while it asks for it.
 // ---------------------------------------------------------------------------
 static TInt ScreenW = 360, ScreenH = 640;
+// 20..24: WSERV's dirty box (qembian d_display, tools/totoro/qembian-patches/d_display-dirty-totoro.patch):
+// 20 = 1 when set, 21..24 = x0, y0, x1, y1 (exclusive) in portrait screen coordinates
+enum { KFbRegDirty = 20, KFbRegDirtyX0, KFbRegDirtyY0, KFbRegDirtyX1, KFbRegDirtyY1 };
 enum { KFbRegOrientation = 4, KFbRegIntMask = 6, KFbRegIntCause = 7, KFbRegPartialMode = 16,
 	   KFbRegFrameCount = 17, KFbRegRefreshRate = 18 };
 const TInt KVsyncHz = 60;
@@ -210,6 +218,8 @@ const TUint KHoLcdcStatus	= 0x1C;
 const TUint32 KLcdcCrUnpacked888	= 1u << 7;
 const TUint32 KLcdcStatusFifoEmpty	= 1u << 31;
 const TUint32 KLcdcStatusFifoFull	= 1u << 30;
+const TUint32 KLcdcStatusFifoHalf	= 1u << 29;		// REG_LCDC_STATUS_FIFO_HALF
+const TInt KLcdcBurst			= 8;			// words written per FIFO check (240 = 30 x 8)
 const TUint KHoSysCfgLcdcAhbClk	= 0x12C;		// CSL_LCDC_ENA_AHB_CLK
 const TInt KLcdcSpinMax		= 200000;
 
@@ -237,15 +247,297 @@ static TBool LcdcData(TUint32 aBase, TUint32 aData)
 	return ETrue;
 	}
 
-void DLcdPowerHandler::PushFrame()
+#ifdef SYBORG_FB_N95
+// push statistics, printed every 10 s: checks, frames sent, time in cache discard, read and compare,
+// and sending (CPU time to start a DMA frame, or the whole CPU push), and the DMA frame time
+static TUint32 StChecks, StSends, StBusy, StSyncUs, StReadUs, StSendUs, StDmaUs, StDmaFrames, StLastUs;
+static TBool ReadCached = ETrue;		// board config lcd.cached=0: read the uncached mapping
+// screen column -> panel column and screen row -> panel row, -1 where not drawn: rows at 1/2 scale;
+// columns at 1/2 scale centred between black bars, or with lcd.stretch (default) at 2/3 scale over the
+// whole width (2 of every 3 columns; the 9:16 screen on the 3:4 panel, everything 1/3 wider)
+static TInt16 MapX[1024], MapY[1024];
+
+static void BuildMaps(TInt aScreenW, TInt aScreenH, TBool aStretch)
+	{
+	const TInt w = KTotoroLcdWidth, h = KTotoroLcdHeight;
+	for (TInt sx = 0; sx < aScreenW && sx < 1024; sx++)
+		{
+		TInt x;
+		if (aStretch)
+			x = (sx * w) % aScreenW < w ? (sx * w) / aScreenW : -1;	// one screen column per panel column
+		else
+			x = (sx & 1) ? -1 : sx / 2 + (w - aScreenW / 2) / 2;
+		MapX[sx] = (TInt16)(x >= 0 && x < w ? x : -1);
+		}
+	for (TInt sy = 0; sy < aScreenH && sy < 1024; sy++)
+		MapY[sy] = (TInt16)((sy & 1) || sy / 2 >= h ? -1 : sy / 2);
+	}
+
+static void PushStats(TBool aDma)
+	{
+	const TUint32 now = TotoroPerfUs();
+	if (now - StLastUs < 10000000)
+		return;
+	Kern::Printf("totoro LCD: %d checks, %d sent, %d skipped busy in %d ms; per check: discard %d us, read %d us; "
+				 "per frame: start %d us, %s %d us",
+				 StChecks, StSends, StBusy, (now - StLastUs) / 1000, StChecks ? StSyncUs / StChecks : 0,
+				 StChecks ? StReadUs / StChecks : 0, StSends ? StSendUs / StSends : 0,
+				 aDma ? "DMA done within" : "CPU", StDmaFrames ? StDmaUs / StDmaFrames : 0);
+	StChecks = StSends = StBusy = StSyncUs = StReadUs = StSendUs = StDmaUs = StDmaFrames = 0;
+	StLastUs = now;
+	}
+
+// DMA controller (ARM PL080 layout, arch/arm/plat-bcmap/include/plat/dma.h)
+const TPhysAddr KDmacPhys = 0x08020000;
+const TPhysAddr KLcdcDatrPhys = 0x08030004;
+const TUint KHoDmacTcClear = 0x008, KHoDmacErrClear = 0x010, KHoDmacRawErr = 0x018, KHoDmacConfig = 0x030;
+const TUint KHoDmaCh0 = 0x100;			// channel 0: src, dst, lli, control, config
+const TUint KHoSysCfgDmacAhbClk = 0x134;	// SYSCFG DMAC_AHB_CLK_EN
+const TUint32 KDmaCtlTcInt = 0x80000000, KDmaCtlSrcIncr = 0x04000000, KDmaCtlDstWidth32 = 0x00400000,
+	KDmaCtlSrcWidth32 = 0x00080000, KDmaCtlDstBurst16 = 0x00018000, KDmaCtlSrcBurst32 = 0x00004000;
+const TUint32 KDmaCfgMemToPeri = 0x00000800, KDmaCfgEnable = 1;
+const TInt KDmaPeriLcd = 19;			// REG_DMA_PERIPHERAL_LCD
+const TInt KDmaChunkWords = 4080;		// per list item (12-bit transfer size)
+const TUint32 KLcdcCrDma = 1u << 31;	// REG_LCDC_CR_ENABLE_DMA
+const TUint32 KDmaTimeoutUs = 200000;
+
+// The turned screen at 1/2 scale into the panel-sized shadow (30-pixel bars stay 0). Screen (sx, sy) of
+// ScreenW x ScreenH shows picture (px, py) as syborg_fb.c turns it; panel (x, y) = (sx / 2 + bar, sy / 2)
+// for even sx, sy. The frame buffer is read in memory order through a cached view (its lines dropped
+// first: Wserv draws through the uncached mapping), 8 used picture rows at a time, so that both the
+// reads and the shadow writes stay in the cache. True if the shadow changed.
+TBool DLcdPowerHandler::ComposeFrame(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
+	{
+	const TUint32* p = (const TUint32*)(ReadCached ? iActiveRead : iActiveLin);
+	const TInt w = KTotoroLcdWidth, h = KTotoroLcdHeight;
+	const TUint32 t0 = TotoroPerfUs();
+	TUint32 syncUs = 0;
+	const TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+	const TUint rot = FbReg(KFbRegOrientation) & 3;
+	const TInt pw = (rot & 1) ? ScreenH : ScreenW, ph = (rot & 1) ? ScreenW : ScreenH;
+	// the screen box [aX0, aX1) x [aY0, aY1) as a picture box [px0, px1] x [py0, py1]
+	TInt px0, py0, px1, py1;
+	{
+	const TInt cx[2] = { aX0, aX1 - 1 }, cy[2] = { aY0, aY1 - 1 };
+	px0 = py0 = KMaxTInt;
+	px1 = py1 = -1;
+	for (TInt i = 0; i < 2; i++)
+		{
+		TInt qx, qy;
+		switch (rot)
+			{
+		case 0:  qx = cx[i];           qy = cy[i];           break;
+		case 1:  qx = cy[i];           qy = ph - 1 - cx[i];  break;
+		case 2:  qx = pw - 1 - cx[i];  qy = ph - 1 - cy[i];  break;
+		default: qx = pw - 1 - cy[i];  qy = cx[i];           break;
+			}
+		px0 = Min(px0, qx); px1 = Max(px1, qx);
+		py0 = Min(py0, qy); py1 = Max(py1, qy);
+		}
+	px0 = Max(px0, 0); py0 = Max(py0, 0);
+	px1 = Min(px1, pw - 1); py1 = Min(py1, ph - 1);
+	}
+	enum { KBand = 8 };
+	const TUint32* rows[KBand];
+	TInt fixedPanel[KBand];		// the panel x (rotations 1/3) or y (0/2) this picture row gives
+	TInt n = 0;
+	TBool changed = EFalse;
+	for (TInt py = py0; py <= py1 + 1; py++)
+		{
+		if (py <= py1)
+			{
+			// the screen coordinate this picture row fixes: sy for rotations 0/2, sx for 1/3
+			const TInt fixed = (rot == 0 || rot == 3) ? py : ph - 1 - py;
+			const TInt fp = (rot & 1) ? MapX[fixed] : MapY[fixed];
+			if (fp >= 0)
+				{
+				rows[n] = p + py * pitch;
+				fixedPanel[n] = fp;
+				if (ReadCached)
+					{
+					const TUint32 ts = TotoroPerfUs();
+					Cache::SyncMemoryBeforeDmaRead((TLinAddr)(rows[n] + px0), (px1 - px0 + 1) * 4);	// invalidates
+					syncUs += TotoroPerfUs() - ts;
+					}
+				++n;
+				}
+			}
+		if (n < KBand && !(py == py1 + 1 && n > 0))
+			continue;
+		for (TInt px = px0; px <= px1; px++)
+			{
+			const TInt other = (rot < 2) ? px : pw - 1 - px;	// sx for 0/2, sy for 1/3
+			const TInt op = (rot & 1) ? MapY[other] : MapX[other];
+			if (op < 0)
+				continue;
+			for (TInt r = 0; r < n; r++)
+				{
+				const TInt x = (rot & 1) ? fixedPanel[r] : op, y = (rot & 1) ? op : fixedPanel[r];
+				TUint32& d = iShadow[y * w + x];
+				const TUint32 v = rows[r][px];
+				if (d != v)
+					{
+					d = v;
+					changed = ETrue;
+					}
+				}
+			}
+		n = 0;
+		}
+	++StChecks;
+	StSyncUs += syncUs;
+	StReadUs += TotoroPerfUs() - t0 - syncUs;
+	return changed;
+	}
+
+// After a DMA frame: the LCDC back to CPU writes (FIFO drained first)
+void DLcdPowerHandler::DmaFinish()
+	{
+	const TUint32 base = iPortAddr;
+	for (TInt i = 0; i < KLcdcSpinMax; i++)
+		if (Reg32(base + KHoLcdcStatus) & KLcdcStatusFifoEmpty)
+			break;
+	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) & ~(KLcdcCrDma | KLcdcCrUnpacked888));
+	iDmaBusy = EFalse;
+	}
+
+// True while the last DMA frame is still going; stops a stuck one and falls back to CPU writes
+TBool DLcdPowerHandler::DmaPending()
+	{
+	if (!iDmaBusy)
+		return EFalse;
+	const TUint32 ch = iDmac + KHoDmaCh0;
+	const TUint32 el = TotoroPerfUs() - iDmaStartUs;
+	if (Reg32(ch + 0x10) & KDmaCfgEnable)
+		{
+		if (el < KDmaTimeoutUs)
+			return ETrue;
+		Kern::Printf("totoro LCD: DMA frame stuck after %d us (src %08x control %08x config %08x, raw err %08x), using CPU writes",
+					 el, Reg32(ch), Reg32(ch + 0x0C), Reg32(ch + 0x10), Reg32(iDmac + KHoDmacRawErr));
+		SetReg32(ch + 0x10, Reg32(ch + 0x10) & ~KDmaCfgEnable);
+		iUseDma = EFalse;
+		iForceSend = ETrue;
+		}
+	else
+		{
+		StDmaUs += el;
+		++StDmaFrames;
+		}
+	DmaFinish();
+	return EFalse;
+	}
+
+void DLcdPowerHandler::DmaStart()
+	{
+	const TUint32 ch = iDmac + KHoDmaCh0;
+	Cache::SyncMemoryBeforeDmaWrite((TLinAddr)iShadow, KTotoroLcdWidth * KTotoroLcdHeight * 4);	// cleans
+	SetReg32(KHwBaseSysCfg + KHoSysCfgDmacAhbClk, 1);
+	SetReg32(iDmac + KHoDmacConfig, 1);
+	SetReg32(iDmac + KHoDmacTcClear, 1);
+	SetReg32(iDmac + KHoDmacErrClear, 1);
+	SetReg32(iPortAddr + KHoLcdcCr, Reg32(iPortAddr + KHoLcdcCr) | KLcdcCrUnpacked888 | KLcdcCrDma);
+	SetReg32(ch + 0x00, iLli[0]);
+	SetReg32(ch + 0x04, iLli[1]);
+	SetReg32(ch + 0x08, iLli[2]);
+	SetReg32(ch + 0x0C, iLli[3]);
+	iDmaStartUs = TotoroPerfUs();
+	iDmaBusy = ETrue;
+	SetReg32(ch + 0x10, (KDmaPeriLcd << 6) | KDmaCfgMemToPeri | KDmaCfgEnable);
+	}
+
+// list items for one whole frame from the shadow into the LCDC data register (built once)
+void DLcdPowerHandler::DmaBuildList()
+	{
+	const TInt words = KTotoroLcdWidth * KTotoroLcdHeight;
+	iLliCount = (words + KDmaChunkWords - 1) / KDmaChunkWords;
+	for (TInt i = 0; i < iLliCount; i++)
+		{
+		const TInt n = Min(KDmaChunkWords, words - i * KDmaChunkWords);
+		TUint32* l = iLli + 4 * i;
+		l[0] = iShadowPhys + i * KDmaChunkWords * 4;
+		l[1] = KLcdcDatrPhys;
+		l[2] = (i + 1 < iLliCount) ? iLliPhys + 16 * (i + 1) : 0;
+		l[3] = (TUint32)n | KDmaCtlSrcBurst32 | KDmaCtlDstBurst16 | KDmaCtlSrcWidth32 | KDmaCtlDstWidth32 |
+			KDmaCtlSrcIncr | ((i + 1 == iLliCount) ? KDmaCtlTcInt : 0);
+		}
+	Cache::SyncMemoryBeforeDmaWrite((TLinAddr)iLli, 16 * iLliCount);
+	}
+#endif
+
+// True if a frame went to the panel (or started on its way, by DMA)
+TBool DLcdPowerHandler::PushFrame()
 	{
 	const TUint32 base = iPortAddr;
 	const TUint32* p = (const TUint32*)iActiveLin;
 	const TInt w = KTotoroLcdWidth;
-	TInt h = KTotoroLcdHeight;
+	const TInt h = KTotoroLcdHeight;
 	if (!p)
-		return;
+		return EFalse;
 	const TUint32 t0 = TotoroPerfUs();
+	TUint32 c = KHwBaseScratch + KHoCrumb + 4 * KCrumbLcdUs;
+	const TUint32* src = p;
+	TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+#ifdef SYBORG_FB_N95
+	if (!iShadow || !iActiveRead)
+		return EFalse;
+	if (DmaPending())
+		{
+		++StBusy;
+		PushStats(iUseDma);
+		return ETrue;		// the picture is changing: keep the fast rate
+		}
+	// what changed: WSERV's dirty box, or everything once a second (and when forced)
+	TInt dx0 = 0, dy0 = 0, dx1 = ScreenW, dy1 = ScreenH;
+	const TInt irq = NKern::DisableAllInterrupts();
+	const TBool dirty = FbReg(KFbRegDirty) != 0;
+	if (dirty)
+		{
+		dx0 = FbReg(KFbRegDirtyX0); dy0 = FbReg(KFbRegDirtyY0);
+		dx1 = FbReg(KFbRegDirtyX1); dy1 = FbReg(KFbRegDirtyY1);
+		SetFbReg(KFbRegDirty, 0);
+		}
+	NKern::RestoreInterrupts(irq);
+	// WSERV may report an area before it has finished drawing it: each box is read again at the next
+	// check, and everything every half second
+	const TBool prev = iPrevDirty;
+	const TInt bx0 = dx0, by0 = dy0, bx1 = dx1, by1 = dy1;
+	if (prev)
+		{
+		if (dirty)
+			{
+			dx0 = Min(dx0, iPrevX0); dy0 = Min(dy0, iPrevY0);
+			dx1 = Max(dx1, iPrevX1); dy1 = Max(dy1, iPrevY1);
+			}
+		else
+			{
+			dx0 = iPrevX0; dy0 = iPrevY0; dx1 = iPrevX1; dy1 = iPrevY1;
+			}
+		}
+	iPrevDirty = dirty;
+	iPrevX0 = bx0; iPrevY0 = by0; iPrevX1 = bx1; iPrevY1 = by1;
+	const TBool fullScan = iForceSend || t0 - iLastFullScanUs >= 500000;
+	if (fullScan)
+		{
+		dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;
+		iLastFullScanUs = t0;
+		}
+	else if (!dirty && !prev)
+		{
+		PushStats(iUseDma);
+		return EFalse;
+		}
+	dx1 = Min(dx1, ScreenW); dy1 = Min(dy1, ScreenH);
+	if ((dx0 >= dx1 || dy0 >= dy1 || !ComposeFrame(dx0, dy0, dx1, dy1)) && !iForceSend)
+		{
+		SetReg32(c, Reg32(c) + (TotoroPerfUs() - t0));
+		PushStats(iUseDma);
+		return EFalse;
+		}
+	iForceSend = EFalse;
+	const TUint32 tSend = TotoroPerfUs();
+	src = iShadow;
+	pitch = w;
+#endif
 
 	SetReg32(KHwBaseSysCfg + KHoSysCfgLcdcAhbClk, 1);
 	TBool ok = LcdcCmd(base, 0x2A) &&
@@ -256,53 +548,53 @@ void DLcdPowerHandler::PushFrame()
 		LcdcData(base, (h - 1) >> 8) && LcdcData(base, (h - 1) & 0xFF) &&
 		LcdcCmd(base, 0x2C);
 	if (!ok)
-		return;
-	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) | KLcdcCrUnpacked888);
-	const TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+		return EFalse;
 #ifdef SYBORG_FB_N95
-	{
-	// screen (sx, sy) of ScreenW x ScreenH shows picture (px, py), syborg_fb.c's turn
-	const TUint rot = FbReg(KFbRegOrientation) & 3;
-	const TInt pw = (rot & 1) ? ScreenH : ScreenW, ph = (rot & 1) ? ScreenW : ScreenH;
-	const TInt sw = ScreenW / 2, bar = (w - sw) / 2;	// 180 wide, 30-pixel bars
-	for (TInt y = 0; y < h && ok; y++)
+	if (iUseDma)
 		{
-		const TInt sy = y * 2;
-		for (TInt x = 0; x < w; x++)
-			{
-			TUint32 c = 0;
-			const TInt sx = (x - bar) * 2;
-			if (sx >= 0 && sx < ScreenW && sy < ScreenH)
-				{
-				TInt px, py;
-				switch (rot)
-					{
-				case 0:  px = sx;              py = sy;              break;
-				case 1:  px = sy;              py = ph - 1 - sx;     break;
-				case 2:  px = pw - 1 - sx;     py = ph - 1 - sy;     break;
-				default: px = pw - 1 - sy;     py = sx;              break;
-					}
-				c = p[py * pitch + px];
-				}
-			if (!LcdcData(base, c))
-				{
-				ok = EFalse;
-				break;
-				}
-			}
+		DmaStart();
+		++iFrames;
+		VarCrumb(EVarCrumbFrames, iFrames);
+		SetReg32(c, Reg32(c) + (TotoroPerfUs() - t0));
+		++StSends;
+		StSendUs += TotoroPerfUs() - tSend;
+		PushStats(ETrue);
+		return ETrue;
 		}
-	h = 0;		// done: skip the 1:1 copy below
-	}
 #endif
+	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) | KLcdcCrUnpacked888);
 	for (TInt y = 0; y < h && ok; y++)
 		{
-		const TUint32* line = p + y * pitch;
-		for (TInt x = 0; x < w; x++)
-			if (!LcdcData(base, line[x]))
+		const TUint32* line = src + y * pitch;
+		if (iFifoPerWord)
+			{
+			for (TInt x = 0; x < w; x++)
+				if (!LcdcData(base, line[x]))
+					{
+					ok = EFalse;
+					break;
+					}
+			continue;
+			}
+		// 8 words per check of the FIFO's half-full flag instead of a FULL poll per word
+		for (TInt x = 0; x < w; x += KLcdcBurst)
+			{
+			TInt i = 0;
+			while (i < KLcdcSpinMax && (Reg32(base + KHoLcdcStatus) & KLcdcStatusFifoHalf))
+				++i;
+			if (i == KLcdcSpinMax)
 				{
+				Kern::Printf("totoro LCD: FIFO half flag stuck (status %08x), polling per word", Reg32(base + KHoLcdcStatus));
+				iFifoPerWord = ETrue;
 				ok = EFalse;
+				iForceSend = ETrue;
 				break;
 				}
+			volatile TUint32* datr = (volatile TUint32*)(base + KHoLcdcDatr);
+			const TUint32* q = line + x;
+			datr[0] = q[0]; datr[0] = q[1]; datr[0] = q[2]; datr[0] = q[3];
+			datr[0] = q[4]; datr[0] = q[5]; datr[0] = q[6]; datr[0] = q[7];
+			}
 		}
 	for (TInt i = 0; i < KLcdcSpinMax; i++)
 		if (Reg32(base + KHoLcdcStatus) & KLcdcStatusFifoEmpty)
@@ -310,8 +602,13 @@ void DLcdPowerHandler::PushFrame()
 	SetReg32(base + KHoLcdcCr, Reg32(base + KHoLcdcCr) & ~KLcdcCrUnpacked888);
 	++iFrames;
 	VarCrumb(EVarCrumbFrames, iFrames);
-	TUint32 c = KHwBaseScratch + KHoCrumb + 4 * KCrumbLcdUs;
 	SetReg32(c, Reg32(c) + (TotoroPerfUs() - t0));
+#ifdef SYBORG_FB_N95
+	++StSends;
+	StSendUs += TotoroPerfUs() - tSend;
+	PushStats(EFalse);
+#endif
+	return ok;
 	}
 
 void DLcdPowerHandler::RefreshDfcFn(TAny* aPtr)
@@ -319,14 +616,22 @@ void DLcdPowerHandler::RefreshDfcFn(TAny* aPtr)
 	DLcdPowerHandler& h = *(DLcdPowerHandler*)aPtr;
 	if (!h.iRefreshOn)
 		return;
-	h.PushFrame();
-	h.iRefreshTimer.OneShot(KTotoroRefreshTicks, h.iRefreshDfc);
+	if (h.PushFrame())
+		h.iQuietChecks = 0;
+	else if (h.iQuietChecks < KMaxTInt)
+		++h.iQuietChecks;
+	// fast while the picture changes, slow after about a second without changes
+	const TInt fast = h.iFastTicks > 0 ? h.iFastTicks : KTotoroRefreshTicks;
+	h.iRefreshTimer.OneShot(h.iQuietChecks * fast > 1024 ? KTotoroRefreshIdleTicks : fast, h.iRefreshDfc);
 	}
 
 void DLcdPowerHandler::PowerUpLcd(TBool aSecure)
 {
   iActiveLin = aSecure ? iSecureChunk->LinearAddress() : iChunk->LinearAddress();
+  DPlatChunkHw* rd = aSecure ? iSecureReadChunk : iReadChunk;
+  iActiveRead = rd ? rd->LinearAddress() : 0;
   Kern::Printf("totoro LCD: power up, fb lin %08x phys %08x", iActiveLin, aSecure ? iSecurevRamPhys : ivRamPhys);
+  iForceSend = ETrue;
   if (!iRefreshOn)
     {
     iRefreshOn = ETrue;
@@ -483,6 +788,39 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	  return r;
 
 	TUint* pV = (TUint*)iChunk->LinearAddress();
+#ifdef SYBORG_FB_N95
+	{
+	// the shadow (and the DMA list items after it): physically contiguous, cached
+	const TInt shadowBytes = KTotoroLcdWidth * KTotoroLcdHeight * 4;
+	const TInt allocBytes = shadowBytes + 0x1000;
+	NKern::ThreadEnterCS();
+	TInt rs = Epoc::AllocPhysicalRam(allocBytes, iShadowPhys);
+	if (rs == KErrNone)
+		rs = DPlatChunkHw::New(iShadowChunk, iShadowPhys, allocBytes, EMapAttrSupRw | EMapAttrCachedMax);
+	if (rs == KErrNone)
+		rs = DPlatChunkHw::New(iDmacChunk, KDmacPhys, 0x1000, EMapAttrSupRw | EMapAttrFullyBlocking);
+	NKern::ThreadLeaveCS();
+	if (rs == KErrNone)
+		{
+		iShadow = (TUint32*)iShadowChunk->LinearAddress();
+		memclr(iShadow, shadowBytes);
+		iLli = iShadow + shadowBytes / 4;
+		iLliPhys = iShadowPhys + shadowBytes;
+		iDmac = iDmacChunk->LinearAddress();
+		DmaBuildList();
+		iUseDma = BoardConfigIntValue("lcd.dma", 1) != 0;
+		}
+	Kern::Printf("totoro LCD: shadow %d at %08x (phys %08x), DMA %s, %d list items", rs, iShadow, iShadowPhys,
+				 iUseDma ? "on" : "off", iLliCount);
+	}
+	ReadCached = BoardConfigIntValue("lcd.cached", 1) != 0;
+	BuildMaps(ScreenW, ScreenH, BoardConfigIntValue("lcd.stretch", 1) != 0);
+	TInt fps = BoardConfigIntValue("lcd.fps", KTotoroDefaultFps);
+	if (fps < 1 || fps > 60)
+		fps = KTotoroDefaultFps;
+	iFastTicks = NKern::TimerTicks(1000 / fps);
+	Kern::Printf("totoro LCD: shadow %08x, up to %d checks/s (%d ticks)", iShadow, fps, iFastTicks);
+#endif
 
 	// Allocate physical RAM for secure display
 	NKern::ThreadEnterCS();
@@ -503,6 +841,16 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	  return r2;
 
 	TUint* pV2 = (TUint*)iSecureChunk->LinearAddress();
+#ifdef SYBORG_FB_N95
+	// cached supervisor-only views for the panel push's reads; Symbian's own mappings stay uncached
+	NKern::ThreadEnterCS();
+	TInt rr = DPlatChunkHw::New(iReadChunk, ivRamPhys, vSize, EMapAttrSupRw | EMapAttrCachedMax);
+	if (rr == KErrNone)
+		rr = DPlatChunkHw::New(iSecureReadChunk, iSecurevRamPhys, vSize, EMapAttrSupRw | EMapAttrCachedMax);
+	NKern::ThreadLeaveCS();
+	Kern::Printf("totoro LCD: cached read views %d (%08x, %08x)", rr, iReadChunk ? iReadChunk->LinearAddress() : 0,
+				 iSecureReadChunk ? iSecureReadChunk->LinearAddress() : 0);
+#endif
 
 	//width and height set by reading board model
 	iVideoInfo.iSizeInPixels.iWidth  = width;

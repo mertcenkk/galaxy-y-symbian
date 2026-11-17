@@ -34,8 +34,11 @@ const TInt	KConfigLcdWidthInTwips     = 2592;
 const TInt	KConfigLcdHeightInTwips    = 3456;
 const TInt	KTotoroLcdWidth            = 240;
 const TInt	KTotoroLcdHeight           = 320;
-// Frame push period in nanokernel ticks (977 us): about 10 frames/s
+// Frame check period in nanokernel ticks (977 us): board config lcd.fps (default 30) while the
+// picture changes, KTotoroRefreshIdleTicks (about 10/s) after a second without changes
 const TInt	KTotoroRefreshTicks        = 102;
+const TInt	KTotoroRefreshIdleTicks    = 102;
+const TInt	KTotoroDefaultFps          = 30;
 
 const TBool KConfigIsMono              = 0;
 const TBool KConfigIsPalettized        = 0;
@@ -92,8 +95,34 @@ public:
   void SwitchDisplay(TBool aSecure);
   // totoro: the panel keeps its own GRAM, so frames are pushed by LCDC PIO
   static void RefreshDfcFn(TAny* aPtr);
-  void PushFrame();
+  TBool PushFrame();
+  TBool ComposeFrame(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+  TUint32 iLastFullScanUs;
+  TInt iPrevX0, iPrevY0, iPrevX1, iPrevY1;	// the last dirty box, read once more at the next check
+  TBool iPrevDirty;	// a full compare once a second catches drawing WSERV did not report
+  TBool DmaPending();
+  void DmaStart();
+  void DmaFinish();
+  void DmaBuildList();
   NTimer iRefreshTimer;
+  DPlatChunkHw* iReadChunk;		// kernel-only cached views of the two frame buffers, for reading
+  DPlatChunkHw* iSecureReadChunk;
+  TLinAddr iActiveRead;
+  TUint32* iShadow;			// the panel picture (240x320 words, cached): what the panel shows
+  TPhysAddr iShadowPhys;	// physically contiguous, for the DMA; its list items follow it
+  DPlatChunkHw* iShadowChunk;
+  TUint32* iLli;			// PL080 list items (src, dst, next, control) after the shadow
+  TPhysAddr iLliPhys;
+  TInt iLliCount;
+  DPlatChunkHw* iDmacChunk;
+  TLinAddr iDmac;			// DMA controller registers (0x08020000)
+  TBool iUseDma;			// board config lcd.dma (default 1); 0 or a failure: CPU writes
+  TBool iDmaBusy;			// a frame is on its way to the panel
+  TUint32 iDmaStartUs;
+  TBool iForceSend;			// send the next frame even if unchanged
+  TInt iQuietChecks;		// checks since the picture last changed
+  TInt iFastTicks;			// check period while it changes (lcd.fps)
+  TBool iFifoPerWord;		// LCDC FIFO half flag unusable: poll FULL before every word
   TDfc iRefreshDfc;
   TBool iRefreshOn;
   TLinAddr iActiveLin;

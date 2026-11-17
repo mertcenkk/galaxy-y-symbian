@@ -195,6 +195,17 @@ EXPORT_C void Syborg::Init1()
 	SyborgInterrupt::Init1();
 }
 
+// CPU check (2026-11-17, screen speed work): the live control registers, to tell whether the caches
+// and branch prediction are on (they are: SCTLR 0x00c5387f)
+static void CpuReport()
+	{
+	TUint32 sctlr, actlr;
+	asm volatile("mrc p15, 0, %0, c1, c0, 0" : "=r"(sctlr));
+	asm volatile("mrc p15, 0, %0, c1, c0, 1" : "=r"(actlr));
+	Kern::Printf("totoro cpu: SCTLR %08x (MMU %d, D-cache %d, branch pred %d, I-cache %d), ACTLR %08x",
+				 sctlr, sctlr & 1, (sctlr >> 2) & 1, (sctlr >> 11) & 1, (sctlr >> 12) & 1, actlr);
+	}
+
 EXPORT_C void Syborg::Init3()
 {
 	NTimerQ& m = *(NTimerQ*)NTimerQ::TimerAddress();
@@ -245,6 +256,7 @@ EXPORT_C void Syborg::Init3()
 		Kern::Printf("totoro modem: init %d", r);
 	}
 	TotoroAudioTestInit();
+	CpuReport();
 	SyborgInterrupt::Init3();
 
 	// !@!

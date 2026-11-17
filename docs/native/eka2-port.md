@@ -528,6 +528,51 @@ profile menu. Volume keys reach the 5800 with the right codes but show nothing o
 (no call, no media; audio is absent on this port), to recheck with audio. Seen during the End-key
 tests: `Telephone` Panic ViewSrv 11 and `PhoneServer` Panic USER 70 (open).
 
+## Screen speed and full width (2026-11-17)
+
+Goal (owner): more frames per second and no black side bars.
+
+**Side bars.** The 5800 screen is 9:16, the panel 3:4. A 3:4 Symbian screen was tried in qembian's QEMU
+(a background agent): the firmware's two layout packs are `10283389.dll` "Qhd_touch" (360x640 / 640x360) and
+`10281fc6.dll` "Qvga" (240x320 / 320x240, non-touch, for the old-apps compatibility window). 480x640 and
+360x480: `akncapserver Panic CdlEng 7` (no layout), NOKIA logo forever; 240x320: `akncapserver` killed -20
+over and over. So LCD.DLL now **stretches** the screen over the whole panel (`lcd.stretch`, default 1): rows
+at 1/2, columns at 2/3 (2 of every 3), everything a third wider. EINPUT maps touch over the full width too.
+
+**Where the time went** (per-check statistics, `totoro LCD:` line every 10 s):
+
+| | before | now |
+|---|---|---|
+| send a frame | 28 ms of CPU PIO (365 ns per blocking LCDC write; `WTR` already Linux's fast 0/3/3) | 32-36 us to start a DMA chain; the transfer takes up to ~35 ms on its own |
+| find changes | rotated uncached reads of the whole 360x640 frame buffer: 14 ms per check (33 MB/s) | only WSERV's dirty box (below); 5 ms per check while active, nothing when idle |
+| LCD share of CPU | 14-30 % | 3-4 % |
+
+Notes:
+- DMA: the PL080-style controller at `0x08020000` (Linux `plat-bcmap/include/plat/dma.h`), channel 0,
+  memory to peripheral, request line 19 (LCD), 32-bit, src burst 32 / dst burst 16, 19 list items of up
+  to 4080 words from a physically contiguous cached shadow (cleaned before each frame) into LCDC `DATR`
+  (`0x08030004`), LCDC CR bit 31 (DMA) + bit 7 (unpacked 888) during the transfer. `lcd.dma=0` = CPU writes.
+  The next check waits while the channel is enabled; a stuck one (200 ms) falls back to CPU writes.
+- Reading through a second, cached, supervisor-only view of the frame buffer (lines invalidated with
+  `Cache::SyncMemoryBeforeDmaRead`; `AfterDmaRead` is a no-op on ARM11 and gave stale pictures) and
+  `#pragma GCC optimize ("O2")` (the udeb kernel side is `-O0`) did **not** make full reads faster: it is
+  memory bandwidth. The caches are on (`SCTLR 0x00c5387f`, printed at boot).
+- WSERV's dirty rects: qembian's `d_display` gets them as ctl 9 (`{x | w<<16, y | h<<16}`, portrait screen
+  coordinates) and ctl 8 (whole). `tools/totoro/qembian-patches/d_display-dirty-totoro.patch` (under
+  `__TOTORO__`) merges them into a box in the fb register page (regs 20..24) and answers them without a log
+  line (`KStubHandledQuiet`: one line per update filled the 8 KB log ring). LCD.DLL takes the box, reads it
+  and the previous box again (WSERV may report before it has finished drawing), and the whole screen
+  every 0.5 s as a safety net.
+- Refresh: up to `lcd.fps` (default 30) checks/s while the picture changes, about 10/s after a second
+  without changes.
+- Test runs are now 2 minutes (`totoro.run_s=120`). Careful: the first minutes after boot are busy (SD card,
+  icon precache, font server, voice command training: idle ~17 %), so everything feels slower then.
+
+Owner: menu snappier, full width fine; some areas still lag behind; the **dialer is still slow**: as
+digits are typed, nokiatsy sends PN_CALL (0x01) message 0x28 with the number ("112") and the fake modem
+has no reply (`ISCPEER: ch 7 no reply for resource 01 msg 28`). Probably the emergency-number check
+waiting for a timeout per digit; being worked out in QEMU.
+
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 
 Background: the 5800's own audio (RAPIDO DSP shared memory) is unsolved in qembian too, so full sound
