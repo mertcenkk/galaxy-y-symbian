@@ -95,7 +95,11 @@ public:
   void SwitchDisplay(TBool aSecure);
   // totoro: the panel keeps its own GRAM, so frames are pushed by LCDC PIO
   static void RefreshDfcFn(TAny* aPtr);
-  TBool PushFrame();
+  TBool PushFrame();				// the refresh timer's check
+  TBool PushLocked(TBool aSync, TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+  TBool PushFrameBody(TBool aSync, TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+  DMutex* iPushLock;		// one push at a time: the timer's and WSERV's (synchronous, via the variant)
+  TUint32 iLastSyncUs;		// last synchronous update from WSERV
   TBool ComposeFrame(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
   TUint32 iLastFullScanUs;
   TInt iPrevX0, iPrevY0, iPrevX1, iPrevY1;	// the last dirty box, read once more at the next check

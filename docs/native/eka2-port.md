@@ -619,6 +619,21 @@ cache hits/misses, bus clock). Changes, each switchable in the board config:
 
 Still open: C: writes are one CMD24 each at ~1.2-1.7 ms per block (multi-block writes next).
 
+## Synchronous screen updates: no more black flashes (2026-11-17)
+
+Black flashes (boot animation, dialer digits, the Options menu, dragging an image) were half-drawn areas:
+S60 clears an area to its background before painting it and reports it to the display driver (ctl 9) only
+afterwards, and LCD.DLL's timer-driven reads caught the cleared state. Now the variant exports
+`TotoroFbRegister` (46) / `TotoroFbUpdate` (47): LCD.DLL registers a push function and qembian's `d_display`
+(patch `d_display-dirty-totoro.patch`) calls it from ctl 8/9, in WSERV's thread, which waits in the call:
+LCD.DLL waits for a transfer in flight, composes exactly that box and starts the DMA, as a real display
+driver copies the rect to its panel buffer during ctl 9 (`lcd.sync=0`: the old timer path). A `DMutex`
+keeps the timer's and WSERV's pushes apart; the timer only compares the whole screen after 500 ms without
+reported updates. Owner: no flashes, still fast, the Bounce game animates smoothly.
+
+Open: in Bounce Touch about the bottom third of the screen stays white. The game sends `ctl 44` with a
+360x640 box (freeze/unfreeze per the N95 notes, ignored by d_display) and sets rotation 3.
+
 ## Alignment faults: the menu's list view and the Applications folder (2026-11-17)
 
 ALF (the UI toolkit server behind the menu) died whenever the menu was shown as a list, and the

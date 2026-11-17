@@ -203,6 +203,12 @@ extern "C" {
 IMPORT_C TUint32 TotoroPointerRead(TUint aReg);
 IMPORT_C void TotoroPointerWrite(TUint aReg, TUint32 aValue);
 IMPORT_C void TotoroPointerPush(TInt aX, TInt aY, TUint aFlags);	// 0..0x7FFF, DOWN 1 UP 2 MOVE 4
+// WSERV's screen updates, synchronously: LCD.DLL registers its "push this area now" function, qembian's
+// d_display calls TotoroFbUpdate from ctl 8/9 (in WSERV's thread, after drawing, before the next drawing).
+// Box in portrait screen coordinates, x1/y1 exclusive. False: no driver registered.
+typedef void (*TTotoroFbUpdateFn)(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+IMPORT_C void TotoroFbRegister(TTotoroFbUpdateFn aFn);
+IMPORT_C TBool TotoroFbUpdate(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
 }
 
 static inline TUint32 ReadReg(TUint32 base, TUint aReg)

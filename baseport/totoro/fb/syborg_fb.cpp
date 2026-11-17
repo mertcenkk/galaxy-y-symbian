@@ -249,6 +249,7 @@ static TBool LcdcData(TUint32 aBase, TUint32 aData)
 // and sending (CPU time to start a DMA frame, or the whole CPU push), and the DMA frame time
 static TUint32 StChecks, StSends, StBusy, StSyncUs, StReadUs, StSendUs, StDmaUs, StDmaFrames, StLastUs;
 static TUint32 StDmaExactUs, StDmaExactN;
+static TUint32 StSync;							// synchronous pushes (WSERV's updates)
 static TBool ReadCached = ETrue;		// board config lcd.cached=0: read the uncached mapping
 // screen column -> panel column and screen row -> panel row, -1 where not drawn: rows at 1/2 scale;
 // columns at 1/2 scale centred between black bars, or with lcd.stretch (default) at 2/3 scale over the
@@ -278,6 +279,8 @@ static void PushStats(TBool aDma)
 		return;
 	const TUint32 updates = FbReg(KFbRegUpdates);
 	SetFbReg(KFbRegUpdates, 0);
+	Kern::Printf("totoro LCD: %d synchronous pushes", StSync);
+	StSync = 0;
 	Kern::Printf("totoro LCD: %d WSERV updates, %d checks, %d sent, %d skipped busy in %d ms; per check: discard %d us, "
 				 "read %d us; per frame: start %d us, %s %d us, DMA exact %d us (%d timed)",
 				 updates, StChecks, StSends, StBusy, (now - StLastUs) / 1000, StChecks ? StSyncUs / StChecks : 0,
@@ -478,8 +481,45 @@ void DLcdPowerHandler::DmaBuildList()
 	}
 #endif
 
-// True if a frame went to the panel (or started on its way, by DMA)
+#ifdef SYBORG_FB_N95
+// WSERV's updates arrive synchronously (TotoroFbUpdate from qembian's d_display, ctl 8/9): WSERV has just
+// drawn the area and waits in the call, so the area is read complete, never half drawn (the timer-driven
+// reads used to catch areas cleared to black before painting: black flashes, owner 2026-11-17)
+static DLcdPowerHandler* TheLcd;
+static void SyncUpdateFn(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
+	{
+	DLcdPowerHandler* h = TheLcd;
+	if (!h || !h->iRefreshOn)
+		return;
+	++StSync;
+	h->PushLocked(ETrue, aX0, aY0, aX1, aY1);
+	}
+#endif
+
 TBool DLcdPowerHandler::PushFrame()
+	{
+	return PushLocked(EFalse, 0, 0, 0, 0);
+	}
+
+TBool DLcdPowerHandler::PushLocked(TBool aSync, TInt aX0, TInt aY0, TInt aX1, TInt aY1)
+	{
+	if (iPushLock)
+		{
+		NKern::ThreadEnterCS();
+		Kern::MutexWait(*iPushLock);
+		}
+	const TBool r = PushFrameBody(aSync, aX0, aY0, aX1, aY1);
+	if (iPushLock)
+		{
+		Kern::MutexSignal(*iPushLock);
+		NKern::ThreadLeaveCS();
+		}
+	return r;
+	}
+
+// True if a frame went to the panel (or started on its way, by DMA). aSync: WSERV's update of the box
+// [aX0, aX1) x [aY0, aY1), else the refresh timer's check.
+TBool DLcdPowerHandler::PushFrameBody(TBool aSync, TInt aX0, TInt aY0, TInt aX1, TInt aY1)
 	{
 	const TUint32 base = iPortAddr;
 	const TUint32* p = (const TUint32*)iActiveLin;
@@ -494,54 +534,51 @@ TBool DLcdPowerHandler::PushFrame()
 #ifdef SYBORG_FB_N95
 	if (!iShadow || !iActiveRead)
 		return EFalse;
-	if (DmaPending())
+	if (aSync)
+		{
+		// the panel must not get a mix of two frames: wait for the transfer in flight (~7.5 ms at most;
+		// DmaPending gives up after 200 ms)
+		while (DmaPending())
+			{}
+		}
+	else if (DmaPending())
 		{
 		++StBusy;
 		PushStats(iUseDma);
 		return ETrue;		// the picture is changing: keep the fast rate
 		}
-	// what changed: WSERV's dirty box, or everything once a second (and when forced)
 	TInt dx0 = 0, dy0 = 0, dx1 = ScreenW, dy1 = ScreenH;
-	const TInt irq = NKern::DisableAllInterrupts();
-	const TBool dirty = FbReg(KFbRegDirty) != 0;
-	if (dirty)
+	if (aSync)
 		{
-		dx0 = FbReg(KFbRegDirtyX0); dy0 = FbReg(KFbRegDirtyY0);
-		dx1 = FbReg(KFbRegDirtyX1); dy1 = FbReg(KFbRegDirtyY1);
-		SetFbReg(KFbRegDirty, 0);
+		dx0 = Max(aX0, 0); dy0 = Max(aY0, 0); dx1 = aX1; dy1 = aY1;
+		iLastSyncUs = t0;
 		}
-	NKern::RestoreInterrupts(irq);
-	// WSERV may report an area before it has finished drawing it: each box is read again at the next
-	// check
-	const TBool prev = iPrevDirty;
-	const TInt bx0 = dx0, by0 = dy0, bx1 = dx1, by1 = dy1;
-	if (prev)
+	else
 		{
+		// without the synchronous path (an older d_display): WSERV's dirty box from the fb registers
+		const TInt irq = NKern::DisableAllInterrupts();
+		const TBool dirty = FbReg(KFbRegDirty) != 0;
 		if (dirty)
 			{
-			dx0 = Min(dx0, iPrevX0); dy0 = Min(dy0, iPrevY0);
-			dx1 = Max(dx1, iPrevX1); dy1 = Max(dy1, iPrevY1);
+			dx0 = FbReg(KFbRegDirtyX0); dy0 = FbReg(KFbRegDirtyY0);
+			dx1 = FbReg(KFbRegDirtyX1); dy1 = FbReg(KFbRegDirtyY1);
+			SetFbReg(KFbRegDirty, 0);
 			}
-		else
+		NKern::RestoreInterrupts(irq);
+		// drawing WSERV never reports: compare the whole screen every 500 ms, but only when nothing was
+		// reported for 500 ms (nobody is drawing, so nothing is caught half drawn)
+		const TBool fullScan = iForceSend ||
+			(t0 - iLastSyncUs >= 500000 && t0 - iLastFullScanUs >= 500000);
+		if (fullScan)
 			{
-			dx0 = iPrevX0; dy0 = iPrevY0; dx1 = iPrevX1; dy1 = iPrevY1;
+			dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;
+			iLastFullScanUs = t0;
 			}
-		}
-	iPrevDirty = dirty;
-	iPrevX0 = bx0; iPrevY0 = by0; iPrevX1 = bx1; iPrevY1 = by1;
-	// some drawing (transition effects, direct screen access) is never reported: while the picture
-	// changes, compare the whole screen every 100 ms, else every 500 ms
-	const TUint32 fullPeriod = iQuietChecks < 30 ? 100000 : 500000;
-	const TBool fullScan = iForceSend || t0 - iLastFullScanUs >= fullPeriod;
-	if (fullScan)
-		{
-		dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;
-		iLastFullScanUs = t0;
-		}
-	else if (!dirty && !prev)
-		{
-		PushStats(iUseDma);
-		return EFalse;
+		else if (!dirty)
+			{
+			PushStats(iUseDma);
+			return EFalse;
+			}
 		}
 	dx1 = Min(dx1, ScreenW); dy1 = Min(dy1, ScreenH);
 	if ((dx0 >= dx1 || dy0 >= dy1 || !ComposeFrame(dx0, dy0, dx1, dy1)) && !iForceSend)
@@ -826,6 +863,15 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 		iDmac = iDmacChunk->LinearAddress();
 		DmaBuildList();
 		iUseDma = BoardConfigIntValue("lcd.dma", 1) != 0;
+		NKern::ThreadEnterCS();
+		TInt rm = Kern::MutexCreate(iPushLock, _L("LcdPush"), KMutexOrdGeneral0);
+		NKern::ThreadLeaveCS();
+		if (rm == KErrNone && BoardConfigIntValue("lcd.sync", 1))
+			{
+			TheLcd = this;
+			TotoroFbRegister(SyncUpdateFn);
+			}
+		Kern::Printf("totoro LCD: synchronous WSERV updates %s", TheLcd ? "on" : "off");
 		}
 	Kern::Printf("totoro LCD: shadow %d at %08x (phys %08x), DMA %s, %d list items", rs, iShadow, iShadowPhys,
 				 iUseDma ? "on" : "off", iLliCount);

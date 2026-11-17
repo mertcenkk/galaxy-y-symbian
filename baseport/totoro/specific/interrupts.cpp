@@ -23,6 +23,21 @@ volatile TUint32 SyborgInterrupt::VirtLevel;
 volatile TUint32 SyborgInterrupt::VirtEnabled;
 volatile TUint32 SyborgInterrupt::VirtPulse;
 
+// WSERV's screen updates from d_display to LCD.DLL (see syborg.h)
+static TTotoroFbUpdateFn FbUpdateFn;
+EXPORT_C void TotoroFbRegister(TTotoroFbUpdateFn aFn)
+	{
+	FbUpdateFn = aFn;
+	}
+EXPORT_C TBool TotoroFbUpdate(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
+	{
+	TTotoroFbUpdateFn fn = FbUpdateFn;
+	if (!fn)
+		return EFalse;
+	(*fn)(aX0, aY0, aX1, aY1);
+	return ETrue;
+	}
+
 // For drivers outside the variant (LCD.DLL's vsync, EINPUT's pointer): 0 lowers a virtual
 // line, 1 raises it (level), 2 pulses it (dispatched once if enabled, like an edge).
 EXPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode)

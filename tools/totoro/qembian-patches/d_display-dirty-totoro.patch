@@ -1,6 +1,6 @@
---- a/src/standins/d_display/d_display.cpp	2026-11-17 19:25:00.898323046 +0100
-+++ b/src/standins/d_display/d_display.cpp	2026-11-17 19:25:00.900751760 +0100
-@@ -290,8 +290,56 @@
+--- a/src/standins/d_display/d_display.cpp	2026-11-17 22:06:47.684196669 +0100
++++ b/src/standins/d_display/d_display.cpp	2026-11-17 22:06:47.686482730 +0100
+@@ -290,8 +290,65 @@
  	return r;
  	}
  
@@ -26,6 +26,15 @@
 +			y0 = y;
 +			y1 = y + (h ? h : 1);
 +			}
++		}
++	// LCD.DLL pushes the area now, while WSERV waits in this call (nothing is half drawn); the dirty
++	// box below is only for a driver without the synchronous path
++	if (TotoroFbUpdate(x0, y0, x1, y1))
++		{
++		const TInt irq = NKern::DisableAllInterrupts();
++		WriteReg(KHwBaseClcd, KFbUpdates, ReadReg(KHwBaseClcd, KFbUpdates) + 1);
++		NKern::RestoreInterrupts(irq);
++		return;
 +		}
 +	const TInt irq = NKern::DisableAllInterrupts();
 +	if (ReadReg(KHwBaseClcd, KFbDirty))
@@ -57,8 +66,8 @@
  	if (!PartialCtls && aFn >= 3 && aFn <= 5)
  		return KStubNotHandled;		// not this driver's partial mode: the table / generic answer
  	if (aFn >= 0x7f11 && aFn <= 0x7f13 && !GlOwnerTracked(aClient->iOwningProcess->iId))
---- a/src/standins/_shared/nokiastub.h	2026-11-17 19:25:00.903479238 +0100
-+++ b/src/standins/_shared/nokiastub.h	2026-11-17 19:25:00.906723484 +0100
+--- a/src/standins/_shared/nokiastub.h	2026-11-17 22:06:47.688651588 +0100
++++ b/src/standins/_shared/nokiastub.h	2026-11-17 22:06:47.691122635 +0100
 @@ -24,6 +24,11 @@
  // aMajor = the major version of the interface the client opened the channel with (one driver name
  // can carry two interfaces: Custom is 1.0 on the N73, 2.0 on the N95, as the real driver negotiates)
