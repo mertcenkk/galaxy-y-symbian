@@ -596,6 +596,25 @@ Open:
   checks catch; a real display driver pushes only when WSERV reports an update. Next: push on reports only.
 - the SD driver's CPU time; pushing only the dirty part of the panel.
 
+## SD card speed (2026-11-17)
+
+After the urel switch the SD media driver (`medsd/totoro_medsd.cpp`, DFC queue priority 24, above most of
+the UI) was the largest CPU user (~19 %): fully polled, one CMD17 per 512-byte block, 13 MHz. Statistics
+line every 10 s (`totoro SD: ...`: reads, blocks, multi-block commands, time and us per block, writes, ROFS
+cache hits/misses, bus clock). Changes, each switchable in the board config:
+
+- **Multi-block reads** (`sd.multi`, default 1): runs of whole blocks as one CMD18 of up to 32 blocks
+  (16 KB, auto CMD12). SD thread 19 % -> 10-12 %; the owner found apps opening faster.
+- **High-speed mode** (`sd.hs`, default 1): CMD6 switch (function group 1 = 1), host HS bit, 50 MHz target
+  = 26 MHz from the 52 MHz base (the SDHCI 2.0 divider is a power of two, so `sd.mhz` 25 gave 13 MHz);
+  kept only if the MBR reads back with its signature. Little felt difference: each read command costs the
+  card ~1.5 ms before data flows, and ROFS requests averaged 2.7 blocks.
+- **ROFS read-ahead cache** (`sd.rofscache`, default 1): the read-only ROFS image in 16 KB chunks (one CMD18
+  each), 16 chunks (256 KB) LRU. 66 % hits while Maps opened; the owner found boot and apps faster.
+
+Still open: the CPU spins for the whole card wait (in a heavy window 2.35 s of card I/O = the SD thread's
+~20 %); C: writes are one CMD24 each at ~1.7 ms per block. Next: interrupt-driven waits, multi-block writes.
+
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 
 Background: the 5800's own audio (RAPIDO DSP shared memory) is unsolved in qembian too, so full sound

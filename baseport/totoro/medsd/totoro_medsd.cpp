@@ -73,6 +73,7 @@ class TSdCard
 public:
 	TInt Init();
 	TInt ReadBlock(TUint32 aLba, TUint32* aBuf);
+	TInt ReadBlocks(TUint32 aLba, TInt aCount, TUint32* aBuf);
 	TInt WriteBlock(TUint32 aLba, const TUint32* aBuf);
 	TBool CidAllowed() const;
 private:
@@ -87,6 +88,10 @@ public:
 	TUint16 iRca;
 	TUint32 iErr;
 	TUint32 iCid[4];		// SDHCI R2 layout: CID >> 8 (CRC dropped)
+	TUint32 iBaseHz, iBusHz;	// controller base clock, data clock in use
+	TBool iHighSpeed;
+	TUint32 iSwitchStatus;
+	TInt SwitchHighSpeed();
 	};
 
 TInt TSdCard::Fail(TInt aStep, TUint32 aStatus)
@@ -214,8 +219,73 @@ TInt TSdCard::Init()
 	SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
 	if ((r = ACmd(6, 2, KR1, 0x1A)) != KErrNone) return r;		// 4-bit bus
 	SetSd8(ESdhcHostControl, 1 << 1);
-	SetClock(ClockField(baseHz, 13000000u));
+	// data clock: board config sd.mhz (default 25, the default-speed maximum every card supports;
+	// was 13 MHz until 2026-11-17)
+	TInt mhz = BoardConfigIntValue("sd.mhz", 25);
+	if (mhz < 1 || mhz > 25)
+		mhz = 25;
+	TUint32 field = ClockField(baseHz, (TUint32)mhz * 1000000u);
+	SetClock(field);
+	iBaseHz = baseHz;
+	iBusHz = field ? baseHz / (2 * field) : baseHz;
+	iHighSpeed = EFalse;
+	// high-speed mode (board config sd.hs, default 1): CMD6 switch, then the host's HS timing and a
+	// clock up to 50 MHz (the controller divides by powers of two: 52 MHz base -> 26 MHz). Kept only if
+	// the MBR still reads back with its signature; else back to default speed.
+	if (BoardConfigIntValue("sd.hs", 1) && SwitchHighSpeed() == KErrNone)
+		{
+		SetSd8(ESdhcHostControl, Sd8(ESdhcHostControl) | (1 << 2));
+		const TUint32 hsField = ClockField(baseHz, 50000000u);
+		SetClock(hsField);
+		TUint32 mbr[128];
+		if (ReadBlock(0, mbr) == KErrNone && (mbr[127] >> 16) == 0xAA55)
+			{
+			iHighSpeed = ETrue;
+			iBusHz = hsField ? baseHz / (2 * hsField) : baseHz;
+			}
+		else
+			{
+			SetSd8(ESdhcHostControl, Sd8(ESdhcHostControl) & ~(1 << 2));
+			SetClock(field);
+			}
+		}
 	return KErrNone;
+	}
+
+// CMD6 mode 1, function group 1 = 1 (high speed); the 64-byte status says which function is now set
+TInt TSdCard::SwitchHighSpeed()
+	{
+	SetSd16(ESdhcBlockSize, 64);
+	SetSd16(ESdhcBlockCount, 1);
+	SetSd16(ESdhcTransferMode, (1 << 4) | (1 << 1));
+	TInt r = Cmd(6, 0x80FFFFF1u, KR1 | KCmdData, 0x1B);
+	if (r) return r;
+	if ((r = WaitInt(KIntBufReadReady, 0x1C)) != KErrNone) return r;
+	TUint32 st[16];
+	for (TInt i = 0; i < 16; i++)
+		st[i] = Sd32(ESdhcBuffer);
+	if ((r = WaitInt(KIntXferComplete, 0x1D)) != KErrNone) return r;
+	iSwitchStatus = st[4];			// bytes 16..19 (byte 16 low nibble: function group 1 result)
+	return ((st[4] & 0xF) == 1) ? KErrNone : KErrNotSupported;
+	}
+
+// aCount (2..) blocks in one CMD18, the controller sending CMD12 at the end (auto CMD12)
+TInt TSdCard::ReadBlocks(TUint32 aLba, TInt aCount, TUint32* aBuf)
+	{
+	if (aCount == 1)
+		return ReadBlock(aLba, aBuf);
+	SetSd16(ESdhcBlockSize, 512);
+	SetSd16(ESdhcBlockCount, (TUint16)aCount);
+	SetSd16(ESdhcTransferMode, (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1));	// multi, read, auto CMD12, count
+	TInt r = Cmd(18, iHighCapacity ? aLba : aLba * 512, KR1 | KCmdData, 0x24);
+	if (r) return r;
+	for (TInt b = 0; b < aCount; b++)
+		{
+		if ((r = WaitInt(KIntBufReadReady, 0x25)) != KErrNone) return r;
+		for (TInt i = 0; i < 128; i++)
+			*aBuf++ = Sd32(ESdhcBuffer);
+		}
+	return WaitInt(KIntXferComplete, 0x26);
 	}
 
 TInt TSdCard::ReadBlock(TUint32 aLba, TUint32* aBuf)
@@ -318,21 +388,74 @@ static TUint32 Sector[128];
 
 static inline TUint32 Le32(const TUint8* p) { return p[0] | (p[1] << 8) | (p[2] << 16) | (p[3] << 24); }
 
+// read statistics, printed every 10 s: requests, blocks, multi-block commands, time in card I/O
+static TUint32 StReq, StBlocks, StMulti, StIoUs, StLastUs;
+static TUint32 StHits, StMisses;					// ROFS cache
+static TUint32 StWReq, StWBlocks, StWUs;			// writes (C: and FAT), programming wait included
+static TBool MultiBlock = ETrue;					// board config sd.multi=0: one CMD17 per block
+const TInt KMultiMax = 32;							// blocks per CMD18 (16 KB)
+static TUint32 BigBuf[128 * KMultiMax];
+
+static void SdStats()
+	{
+	const TUint32 now = TotoroPerfUs();
+	if (now - StLastUs < 10000000)
+		return;
+	if (StReq || StWReq)
+		Kern::Printf("totoro SD: in %d ms: %d reads, %d blocks (%d multi-block commands), %d ms, %d us/block; "
+					 "%d writes, %d blocks, %d ms, %d us/block; ROFS cache %d hits %d misses; bus %d MHz%s",
+					 (now - StLastUs) / 1000, StReq, StBlocks, StMulti, StIoUs / 1000, StBlocks ? StIoUs / StBlocks : 0,
+					 StWReq, StWBlocks, StWUs / 1000, StWBlocks ? StWUs / StWBlocks : 0, StHits, StMisses, TheCard.iBusHz / 1000000,
+					 TheCard.iHighSpeed ? " (high speed)" : "");
+	StReq = StBlocks = StMulti = StIoUs = 0;
+	StWReq = StWBlocks = StWUs = 0;
+	StHits = StMisses = 0;
+	StLastUs = now;
+	}
+
 // Read aLen bytes at byte offset aPos of the card into the request's client buffer.
 static TInt ReadToClient(TLocDrvRequest& m, Int64 aPos, Int64 aLen, TUint32& aCounter)
 	{
 	TInt done = 0;
+	++StReq;
 	while (aLen > 0)
 		{
 		TUint32 lba = (TUint32)(aPos >> 9);
 		TInt off = (TInt)(aPos & 511);
+		if (MultiBlock && !off && aLen >= 1024)
+			{
+			// whole blocks: up to KMultiMax in one command
+			TInt nb = (TInt)Min(aLen >> 9, (Int64)KMultiMax);
+			const TUint32 t0 = TotoroPerfUs();
+			if (TheCard.ReadBlocks(lba, nb, BigBuf) != KErrNone)
+				{
+				Kern::Printf("totoro SD: read LBA %d x%d failed %08x", lba, nb, TheCard.iErr);
+				return KErrCorrupt;
+				}
+			StIoUs += TotoroPerfUs() - t0;
+			StBlocks += nb;
+			++StMulti;
+			TPtrC8 des((const TUint8*)BigBuf, nb * 512);
+			TInt r = m.WriteRemote(&des, done);
+			if (r != KErrNone)
+				return r;
+			done += nb * 512;
+			aPos += nb * 512;
+			aLen -= nb * 512;
+			aCounter += nb;
+			VarCrumb(48, aCounter);	// breadcrumb word 48: SD block reads
+			continue;
+			}
 		TInt n = 512 - off;
 		if (n > aLen) n = (TInt)aLen;
+		const TUint32 t0 = TotoroPerfUs();
 		if (TheCard.ReadBlock(lba, Sector) != KErrNone)
 			{
 			Kern::Printf("totoro SD: read LBA %d failed %08x", lba, TheCard.iErr);
 			return KErrCorrupt;
 			}
+		StIoUs += TotoroPerfUs() - t0;
+		++StBlocks;
 		TPtrC8 des((const TUint8*)Sector + off, n);
 		TInt r = m.WriteRemote(&des, done);
 		if (r != KErrNone)
@@ -342,6 +465,7 @@ static TInt ReadToClient(TLocDrvRequest& m, Int64 aPos, Int64 aLen, TUint32& aCo
 		aLen -= n;
 		VarCrumb(48, ++aCounter);	// breadcrumb word 48: SD block reads
 		}
+	SdStats();
 	return KErrCompletion;
 	}
 
@@ -490,12 +614,15 @@ static TInt WriteFromClient(TLocDrvRequest& m, Int64 pos, Int64 len, TUint32 aFi
 	if (pos < (Int64)aFirst * 512 || len < 0 || pos + len > ((Int64)aFirst + aCount) * 512)
 		return KErrArgument;
 	TInt done = 0;
+	++StWReq;
+	const TUint32 tw = TotoroPerfUs();
 	while (len > 0)
 		{
 		TUint32 lba = (TUint32)(pos >> 9);
 		TInt off = (TInt)(pos & 511);
 		TInt n = 512 - off;
 		if (n > len) n = (TInt)len;
+		++StWBlocks;
 		if (n != 512 && TheCard.ReadBlock(lba, Sector) != KErrNone)	// read-modify-write
 			return KErrCorrupt;
 		TPtr8 des((TUint8*)Sector + off, n, n);
@@ -512,6 +639,8 @@ static TInt WriteFromClient(TLocDrvRequest& m, Int64 pos, Int64 len, TUint32 aFi
 		len -= n;
 		VarCrumb(50, ++Writes);	// breadcrumb word 50: SD block writes
 		}
+	StWUs += TotoroPerfUs() - tw;
+	SdStats();
 	return KErrCompletion;
 	}
 
@@ -606,6 +735,84 @@ TInt DMediaDriverSdFat::Request(TLocDrvRequest& m)
 		}
 	}
 
+// ---- ROFS read-ahead cache (2026-11-17) ----
+// Each SD read command costs the card ~1.5 ms before data flows; ROFS requests average under 3 blocks.
+// ROFS is read-only, so it is read in 16 KB chunks (one CMD18 each) kept in a small LRU cache.
+const TInt KChunkBlocks = KMultiMax, KChunkBytes = KChunkBlocks * 512;
+const TInt KCacheChunks = 16;						// 256 KB
+static TUint8* CacheMem;
+static TUint32 CacheLba[KCacheChunks];				// first LBA of each cached chunk; 0 = empty
+static TUint32 CacheAge[KCacheChunks], CacheClock;
+static TBool RofsCache = ETrue;					// board config sd.rofscache=0: off
+
+static TUint8* CacheChunk(TUint32 aLba)
+	{
+	TInt slot = -1, oldest = 0;
+	for (TInt i = 0; i < KCacheChunks; i++)
+		{
+		if (CacheLba[i] == aLba)
+			{
+			slot = i;
+			break;
+			}
+		if (CacheAge[i] < CacheAge[oldest])
+			oldest = i;
+		}
+	if (slot >= 0)
+		{
+		++StHits;
+		CacheAge[slot] = ++CacheClock;
+		return CacheMem + slot * KChunkBytes;
+		}
+	++StMisses;
+	// never past the 0xDA partition's end (the chunk is aligned to the image data start)
+	TInt nb = KChunkBlocks;
+	if (aLba + nb > RofsLba + RofsSectors)
+		nb = (TInt)(RofsLba + RofsSectors - aLba);
+	TUint8* buf = CacheMem + oldest * KChunkBytes;
+	CacheLba[oldest] = 0;
+	const TUint32 t0 = TotoroPerfUs();
+	if (nb <= 0 || TheCard.ReadBlocks(aLba, nb, (TUint32*)buf) != KErrNone)
+		{
+		Kern::Printf("totoro SD: ROFS chunk LBA %d x%d failed %08x", aLba, nb, TheCard.iErr);
+		return NULL;
+		}
+	StIoUs += TotoroPerfUs() - t0;
+	StBlocks += nb;
+	++StMulti;
+	CacheLba[oldest] = aLba;
+	CacheAge[oldest] = ++CacheClock;
+	return buf;
+	}
+
+// aLen bytes at byte offset aPos of the card (inside the ROFS image) through the cache
+static TInt ReadRofsCached(TLocDrvRequest& m, Int64 aPos, Int64 aLen)
+	{
+	const Int64 base = (Int64)RofsLba * 512 + 0x1000;		// chunks are aligned to the image data
+	TInt done = 0;
+	++StReq;
+	while (aLen > 0)
+		{
+		const Int64 rel = aPos - base;
+		const Int64 chunkStart = rel - rel % KChunkBytes;
+		const TInt off = (TInt)(rel - chunkStart);
+		TInt n = KChunkBytes - off;
+		if (n > aLen) n = (TInt)aLen;
+		TUint8* c = CacheChunk((TUint32)((base + chunkStart) >> 9));
+		if (!c)
+			return KErrCorrupt;
+		TPtrC8 des(c + off, n);
+		TInt r = m.WriteRemote(&des, done);
+		if (r != KErrNone)
+			return r;
+		done += n;
+		aPos += n;
+		aLen -= n;
+		}
+	SdStats();
+	return KErrCompletion;
+	}
+
 // ---- ROFS medium (positions are relative to the image data, after the header page) ----
 
 TInt DMediaDriverSdRofs::PartitionInfo(TPartitionInfo& anInfo)
@@ -646,6 +853,8 @@ TInt DMediaDriverSdRofs::Request(TLocDrvRequest& m)
 			Int64 pos = m.Pos(), len = m.Length();
 			if (pos < 0 || len < 0 || pos + len > RofsSize)
 				return KErrArgument;
+			if (CacheMem)
+				return ReadRofsCached(m, (Int64)RofsLba * 512 + 0x1000 + pos, len);
 			return ReadToClient(m, (Int64)RofsLba * 512 + 0x1000 + pos, len, Reads);
 			}
 		case DLocalDrive::EWrite:
@@ -670,6 +879,9 @@ static void ProbeCard()
 		return;
 		}
 	CardWritable = TheCard.CidAllowed();
+	MultiBlock = BoardConfigIntValue("sd.multi", 1) != 0;
+	Kern::Printf("totoro SD: base clock %d Hz, bus %d Hz%s (switch status %08x), multi-block reads %s", TheCard.iBaseHz,
+				 TheCard.iBusHz, TheCard.iHighSpeed ? " high speed" : "", TheCard.iSwitchStatus, MultiBlock ? "on" : "off");
 	Kern::Printf("totoro SD: CID %08x%08x%08x%08x, %d sectors (%s), %s", TheCard.iCid[3], TheCard.iCid[2],
 		TheCard.iCid[1], TheCard.iCid[0], TheCard.iSectors, TheCard.iHighCapacity ? "SDHC" : "SDSC",
 		CardWritable ? "WRITABLE (allowlisted card)" : "READ-ONLY");
@@ -754,6 +966,14 @@ DECLARE_STANDARD_EXTENSION()
 		}
 	if (RofsCount)
 		{
+		RofsCache = BoardConfigIntValue("sd.rofscache", 1) != 0 && MultiBlock;
+		if (RofsCache)
+			{
+			NKern::ThreadEnterCS();
+			CacheMem = (TUint8*)Kern::Alloc(KCacheChunks * KChunkBytes);
+			NKern::ThreadLeaveCS();
+			}
+		Kern::Printf("totoro SD: ROFS cache %d KB %s", KCacheChunks * KChunkBytes / 1024, CacheMem ? "on" : "off");
 		DPrimaryMediaBase* pR = new DPrimaryMediaBase;
 		if (!pR)
 			return KErrNoMemory;
