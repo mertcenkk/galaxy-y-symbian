@@ -33,6 +33,7 @@ const TInt KNumVirtualInts = 4;		// EIntModem0/1, EIntFb, EIntPointer
 const TInt KNumSyborgInts = KFirstVirtualInt + KNumVirtualInts;
 
 TInt TotoroModemInit();
+void TotoroAccelInit();		// totoro_accel.cpp: BMA222 test log (accel.trace)
 void TotoroAudioTestInit();	// totoro_audio.cpp: board config audio.test=1		// totoro_modem.cpp: qembian's fake modem core
 
 class SyborgInterrupt : public Interrupt

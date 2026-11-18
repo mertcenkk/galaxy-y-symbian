@@ -59,6 +59,9 @@ const TUint KHwSVPPlatformDevice	= KHwBaseScratch + 0x5C00;
 const TUint KHwBaseClcd			= KHwBaseScratch + 0x6800;
 //  - exyin's pointer registers: only a token, ReadReg/WriteReg route it to totoro_pointer.cpp.
 const TUint KHwBaseKmiPointer		= KHwBaseScratch + 0x6C00;
+//  - syborg-sensor (qembian _shared/accvector.h): only a token, ReadReg routes it to totoro_accel.cpp
+//    (the BMA222 accelerometer).
+const TUint KHwBaseSensor		= KHwBaseScratch + 0x7400;
 //  - syborg-snd (sybsnd.h): a zero page, so SybSnd::Present() is false (silent audio).
 const TUint KHwSVPAudioDevice		= KHwBaseScratch + 0x7000;
 //  - d_display probes syborg-gl at KHwBasePeripherals + 0x0F slots = scratch +0x5000
@@ -209,12 +212,19 @@ IMPORT_C void TotoroPointerPush(TInt aX, TInt aY, TUint aFlags);	// 0..0x7FFF, D
 typedef void (*TTotoroFbUpdateFn)(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
 IMPORT_C void TotoroFbRegister(TTotoroFbUpdateFn aFn);
 IMPORT_C TBool TotoroFbUpdate(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+// BMA222 accelerometer (totoro_accel.cpp): mg on the phone's axes (+x right, +y top, +z out of the screen,
+// the reaction to gravity: face up reads +1000 z); KErrNone / KErrNotReady / KErrNotFound
+IMPORT_C TInt TotoroAccelRead(TInt& aX, TInt& aY, TInt& aZ);
+// qembian's syborg-sensor registers (ID, X, Y, Z, SEQ) served from the BMA222
+IMPORT_C TUint32 TotoroSensorRead(TUint aReg);
 }
 
 static inline TUint32 ReadReg(TUint32 base, TUint aReg)
 {
   if (base == KHwBaseKmiPointer)
     return TotoroPointerRead(aReg);
+  if (base == KHwBaseSensor)
+    return TotoroSensorRead(aReg);
   return *(volatile TUint32 *)(base + (aReg << 2));
 }
 

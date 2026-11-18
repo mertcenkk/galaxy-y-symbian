@@ -664,6 +664,35 @@ faults; the 5800's code (RVCT for ARM1136) can rely on unaligned access, which A
 clear. QEMU never faulted. The variant now clears A at Init3 (`assp.cpp` CpuReport; board config
 `cpu.align=1` keeps it): the owner's menu opens in list view and the Applications folder opens.
 
+## Accelerometer (2026-11-18, in progress)
+
+Goal: S60's orientation (auto-rotation; Bounce Touch's 180-degree touch flip is probably its landscape
+direction without sensor data).
+
+- **Chip**: Bosch BMA222 at I2C address 0x08 on a bit-banged bus (Linux board-totoro.c: i2c-gpio, SDA
+  GPIO 15, SCL GPIO 7). From CWM (`kexec_stub i2cdump 4 8 10`, read-only): id 0x03, live data.
+- **Reader** (`specific/totoro_accel.cpp`, read-only, never writes the chip): open-drain bit-banging on the
+  GPIO block (IOTR 2 bits per pin, GPOR, GPIPS at 0x18), ~250 kHz, one combined read of registers
+  0x00..0x07. Export `TotoroAccelRead` (48): mg, offsets removed, phone axes +x right, +y top, +z out of
+  the screen, the reaction to gravity (face up = +1000 z).
+- **Axes and offsets** from a tilt test recorded in scratch RAM (`accel.trace=1`: a sample every 2 s at
+  0x28005800, survives the reset): chip +X = the phone's left, +Y = its top, +Z = into the screen; raw
+  offsets x -2, y -32, z -3 counts (64 per g): without them portrait upright reads only 0.5 g, with them
+  every pose is 1 g within 2 %; a best fit over all poses gives (-3, -33, -3). Samsung's own calibration
+  is in EFS (never touched).
+- **5800 driver**: qembian had no stand-in for the 5800's `accelerometerldd.ldd`/`accelerometerpdd.pdd`
+  (Symbian^3's `accelerometer.ldd` speaks another protocol). An agent added one (qembian
+  `src/standins/accelerometer/accelerometerldd.cpp`, `accpdd_s60v5.cpp`, `_shared/accvector.h`,
+  `docs/devices/nokia-5800-rm356/accelerometer.md`; not in our patches: new qembian files): `accssy.dll`
+  opens channel "accelerometer" v1.0.1816; samples go out on P&S category 0x20000581 key 0 as int8 x/y/z
+  (LIS302DL counts, ~18 mg). The stand-in reads qembian's syborg-sensor registers (ID 0xc51d0030, X/Y/Z mg,
+  SEQ); on totoro `ReadReg(KHwBaseSensor)` goes to `TotoroSensorRead` (49), served from the BMA222 (a read
+  at most every 20 ms). Its .mmp needed `library PlatformLib` (edited in qembian directly).
+- **Result**: in QEMU the samples reach the sensor server (accssy's RunL every 40 ms), but nothing
+  rotates; on the phone nothing rotates either (home screen, apps, Bounce's touch unchanged), no crash.
+  A `totoro accel: N samples` line every 30 s now shows that the stand-in samples on the phone.
+  Next: find in QEMU where S60's chain (orientationssy, the rotation rules) stops.
+
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 
 Background: the 5800's own audio (RAPIDO DSP shared memory) is unsolved in qembian too, so full sound

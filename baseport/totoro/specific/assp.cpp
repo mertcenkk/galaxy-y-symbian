@@ -267,6 +267,7 @@ EXPORT_C void Syborg::Init3()
 		Kern::Printf("totoro modem: init %d", r);
 	}
 	TotoroAudioTestInit();
+	TotoroAccelInit();
 	CpuReport();
 	SyborgInterrupt::Init3();
 

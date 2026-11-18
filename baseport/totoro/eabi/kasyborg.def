@@ -47,4 +47,6 @@ EXPORTS
 	TotoroPointerWrite @ 45 NONAME
 	TotoroFbRegister @ 46 NONAME
 	TotoroFbUpdate @ 47 NONAME
+	TotoroAccelRead @ 48 NONAME
+	TotoroSensorRead @ 49 NONAME
 
