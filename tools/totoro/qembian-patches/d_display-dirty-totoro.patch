@@ -1,6 +1,6 @@
---- a/src/standins/d_display/d_display.cpp	2026-11-17 22:06:47.684196669 +0100
-+++ b/src/standins/d_display/d_display.cpp	2026-11-17 22:06:47.686482730 +0100
-@@ -290,8 +290,65 @@
+--- a/src/standins/d_display/d_display.cpp	2026-11-18 21:05:45.275588210 +0100
++++ b/src/standins/d_display/d_display.cpp	2026-11-18 21:05:45.277825961 +0100
+@@ -290,8 +290,95 @@
  	return r;
  	}
  
@@ -25,6 +25,36 @@
 +			{
 +			y0 = y;
 +			y1 = y + (h ? h : 1);
++			}
++		}
++	// The rect is in the current rotation's frame buffer coordinates (Bounce Touch: WSERV switches to
++	// landscape, rotation 0, and the game's updates are {0,0,640x360}); LCD.DLL wants the portrait screen.
++	// Picture -> screen as LCD.DLL turns it for this ORIENTATION value (its ComposeFrame, syborg_fb.c).
++	if (aFn == 9 && x1 != 0xffff && y1 != 0xffff)
++		{
++		const TInt sw = (TInt)PanelRows, sh = FbPitch / 4;				// portrait screen 360x640
++		const TUint o = (NativeLandscape ? 3 - Rotation : 4 - Rotation) & 3;
++		const TInt pw = (o & 1) ? sh : sw, ph = (o & 1) ? sw : sh;	// picture size in this orientation
++		TInt cx[2] = { (TInt)x0, (TInt)x1 - 1 }, cy[2] = { (TInt)y0, (TInt)y1 - 1 };
++		TInt ax0 = KMaxTInt, ay0 = KMaxTInt, ax1 = -1, ay1 = -1;
++		for (TInt i = 0; i < 2; i++)
++			{
++			TInt sx, sy;
++			switch (o)
++				{
++			case 0:  sx = cx[i];           sy = cy[i];           break;
++			case 1:  sx = ph - 1 - cy[i];  sy = cx[i];           break;
++			case 2:  sx = pw - 1 - cx[i];  sy = ph - 1 - cy[i];  break;
++			default: sx = cy[i];           sy = pw - 1 - cx[i];  break;
++				}
++			ax0 = Min(ax0, sx); ax1 = Max(ax1, sx);
++			ay0 = Min(ay0, sy); ay1 = Max(ay1, sy);
++			}
++		x0 = (TUint)Max(ax0, 0); y0 = (TUint)Max(ay0, 0);
++		x1 = (TUint)Min(ax1 + 1, sw); y1 = (TUint)Min(ay1 + 1, sh);
++		if (x0 >= x1 || y0 >= y1)						// out of bounds: the whole screen
++			{
++			x0 = y0 = 0; x1 = sw; y1 = sh;
 +			}
 +		}
 +	// LCD.DLL pushes the area now, while WSERV waits in this call (nothing is half drawn); the dirty
@@ -66,8 +96,8 @@
  	if (!PartialCtls && aFn >= 3 && aFn <= 5)
  		return KStubNotHandled;		// not this driver's partial mode: the table / generic answer
  	if (aFn >= 0x7f11 && aFn <= 0x7f13 && !GlOwnerTracked(aClient->iOwningProcess->iId))
---- a/src/standins/_shared/nokiastub.h	2026-11-17 22:06:47.688651588 +0100
-+++ b/src/standins/_shared/nokiastub.h	2026-11-17 22:06:47.691122635 +0100
+--- a/src/standins/_shared/nokiastub.h	2026-11-18 21:05:45.275705333 +0100
++++ b/src/standins/_shared/nokiastub.h	2026-11-18 21:05:45.279890518 +0100
 @@ -24,6 +24,11 @@
  // aMajor = the major version of the interface the client opened the channel with (one driver name
  // can carry two interfaces: Custom is 1.0 on the N73, 2.0 on the N95, as the real driver negotiates)

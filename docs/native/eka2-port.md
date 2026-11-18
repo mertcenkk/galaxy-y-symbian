@@ -637,9 +637,19 @@ screen (WSERV waits, so still nothing half drawn; ~5 % CPU while animating). Own
 follows, still visibly behind. The game also sends `ctl 44` with a 360x640 box (ignored; freeze/unfreeze
 per the N95 notes) and rotation 3.
 
-Open (Bounce Touch): its lower part lags; touch is turned 180 degrees in the game (top-left hits the
-bottom-right button), though the menus' touch is right. To check in QEMU: how the game draws that part,
-and whether its touch is turned there too.
+Fixed 2026-11-18 (found in QEMU by an agent): Bounce Touch asks for landscape, WSERV switches to mode 2
+(640x360, rotation 0), and from then on every ctl 9 rect (the game's own, through scdv in its process, and
+WSERV's) is in landscape frame buffer coordinates; the patch read them as portrait, so `{0,0,640x360}`
+covered only the top 360 rows. `TotoroDirty` now maps the rect into portrait screen coordinates with the
+inverse of LCD.DLL's own picture-to-screen turn for the current ORIENTATION. Owner: the screen updates in
+sync. The full compare inside an update is back to every 500 ms (a safety net only).
+
+Open (Bounce Touch): touch is turned 180 degrees in the game only (tap at (x, y) acts at the mirrored
+point, scroll and drag reversed); the same in QEMU, so not our drivers. The game keeps its own orientation
+("Current orientation: %d", object at global+0x3c0, vfunc +0x70) and imports no sensor library; likely the
+landscape direction a real 5800 takes from its accelerometer. Next: the orientation sensor.
+Note: qembian's QEMU now also shows the ALF alignment fault (KERN-EXEC 3 in the menu): it needs the
+SCTLR.A fix too.
 
 Diagnostics: running totals of synchronous pushes entered/left in the LCD line (a freeze with in > out
 would be inside LCD.DLL; one unexplained freeze after opening the dialer at boot did not recur); routine

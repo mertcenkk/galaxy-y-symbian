@@ -555,11 +555,12 @@ TBool DLcdPowerHandler::PushFrameBody(TBool aSync, TInt aX0, TInt aY0, TInt aX1,
 		{
 		dx0 = Max(aX0, 0); dy0 = Max(aY0, 0); dx1 = aX1; dy1 = aY1;
 		iLastSyncUs = t0;
-		// every 100 ms one of WSERV's updates covers the whole screen (WSERV waits, so nothing it draws
+		// every 500 ms one of WSERV's updates covers the whole screen (WSERV waits, so nothing it draws
 		// is half done): areas drawn but never reported (the Bounce game's bottom third stayed white
 		// while its playfield kept being reported) reach the panel too
-		// (100 ms: the 500 ms first tried left Bounce's lower part visibly late)
-		if (t0 - iLastFullScanUs >= 100000)
+		// (Bounce's "unreported" part was its landscape rects read as portrait, fixed in d_display; this is
+		// only a safety net now)
+		if (t0 - iLastFullScanUs >= 500000)
 			{
 			dx0 = dy0 = 0; dx1 = ScreenW; dy1 = ScreenH;
 			iLastFullScanUs = t0;
