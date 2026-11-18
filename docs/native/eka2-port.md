@@ -664,7 +664,7 @@ faults; the 5800's code (RVCT for ARM1136) can rely on unaligned access, which A
 clear. QEMU never faulted. The variant now clears A at Init3 (`assp.cpp` CpuReport; board config
 `cpu.align=1` keeps it): the owner's menu opens in list view and the Applications folder opens.
 
-## Accelerometer (2026-11-18, in progress)
+## Accelerometer and rotation (2026-11-18)
 
 Goal: S60's orientation (auto-rotation; Bounce Touch's 180-degree touch flip is probably its landscape
 direction without sensor data).
@@ -688,10 +688,21 @@ direction without sensor data).
   (LIS302DL counts, ~18 mg). The stand-in reads qembian's syborg-sensor registers (ID 0xc51d0030, X/Y/Z mg,
   SEQ); on totoro `ReadReg(KHwBaseSensor)` goes to `TotoroSensorRead` (49), served from the BMA222 (a read
   at most every 20 ms). Its .mmp needed `library PlatformLib` (edited in qembian directly).
-- **Result**: in QEMU the samples reach the sensor server (accssy's RunL every 40 ms), but nothing
-  rotates; on the phone nothing rotates either (home screen, apps, Bounce's touch unchanged), no crash.
-  A `totoro accel: N samples` line every 30 s now shows that the stand-in samples on the phone.
-  Next: find in QEMU where S60's chain (orientationssy, the rotation rules) stops.
+- **Why nothing rotated** (found in QEMU by an agent): orientationssy.dll's angle function (0x822b3b60)
+  drops every sample with an axis exactly 0, and the stand-in's int8 counts (~18 mg) were 0 for clean or
+  small axes. qembian's `accs60v5.h` `Acc5Count` now never returns 0 (+-1, about 1 degree; regression test in
+  qembian tests/accelerometer_s60v5_test.c). The chain after it: SensorSourcePlugIn -> DisplayUp /
+  DisplayRightUp, `autorotateui_rotate.rul` -> `RAknUiServer::RotateScreen` -> screen mode 2 (640x360).
+  The 5800's rules use only DisplayRightUp (the phone's top turned left); the idle screen stays portrait.
+- **Landscape was upside down** on the phone and 180 degrees off from touch: d_display turned the
+  landscape picture by `3 - rotation` (270 degrees, the N95's sense), which put its top on the phone's left
+  edge, while the touch mapping (exyin.rotate=270: native = (screen y, 359 - screen x)) matches a 90-degree
+  turn. Our d_display patch now uses `(rotation + 1) & 3` under `__TOTORO__` (`FbOrientation`, also for the
+  update rects). Owner: landscape upright with the top turned left, back to portrait when upright, Bounce
+  Touch starts in landscape and its touch matches (the earlier "180-degree touch flip" was this).
+- Open: the stream stopped after ~2 minutes in QEMU (autorotateui deactivates when the light goes off);
+  a dialer freeze shortly after boot (not LCD.DLL: its push counters matched; a blocked phone app on an
+  unanswered modem request, `31 06`, is suspected) is being reproduced in QEMU.
 
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 
