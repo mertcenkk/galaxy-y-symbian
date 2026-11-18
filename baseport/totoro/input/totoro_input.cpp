@@ -266,6 +266,9 @@ public:
 	TInt iTouchKeyCode;
 	TBool iExyin;		// qembian's exyin owns the digitiser (board config exyin.*)
 	TBool iPowerDown;
+	TBool iPowerLong;		// held past KPowerLongTicks: EStdKeyDevice2 is down
+	TUint32 iPowerDownTick;
+	void KeyPress(TInt aScan, TBool aDown, const char* aName);
 	TInt iPowerIdle;		// ENV2 bit 0 at the first read (-1: none yet): not held at boot
 	TInt iPowerErrors, iPowerPolls;
 	TInt iPicW, iPicX;	// exyin: the screen's columns on the panel (lcd.width / 2, centred)
@@ -317,7 +320,22 @@ void DTotoroInput::PollKeys()
 		}
 	}
 
-// the power key as the 5800's (EStdKeyDevice2: short press profile menu, long press off)
+// The power key (2026-11-18): a short press (released within KPowerLongTicks) is the 5800's lock switch,
+// EStdKeyDeviceF (0xB3, switch.dll gpio 0x28): it toggles the keyguard, which S60 turns on by itself ~2
+// minutes after boot and which no other key can open ("Use keyguard switch to unlock"; this was the
+// "dialer freeze"). Held longer it is the 5800's power key, EStdKeyDevice2 (profile menu, switch off),
+// pressed from that moment until the release.
+const TInt KPowerLongTicks = 800;	// ~0.8 s
+
+void DTotoroInput::KeyPress(TInt aScan, TBool aDown, const char* aName)
+	{
+	TRawEvent e;
+	e.Set(aDown ? TRawEvent::EKeyDown : TRawEvent::EKeyUp, aScan);
+	Event(e);
+	VarCrumbInc(ECrumbKeyEvents);
+	Kern::Printf("totoro key %s %s (scan 0x%x)", aName, aDown ? "down" : "up", aScan);
+	}
+
 void DTotoroInput::PollPower()
 	{
 	if (iPowerErrors > 20 || (++iPowerPolls % 3))	// every 3rd poll (~60 ms); give up on a bad bus
@@ -340,16 +358,33 @@ void DTotoroInput::PollPower()
 		Kern::Printf("totoro power key: PMU ENV2 %02x, idle level %d", env2, bit);
 		return;
 		}
-	TBool down = bit != iPowerIdle;
-	if (down == iPowerDown)
+	const TBool down = bit != iPowerIdle;
+	const TUint32 now = NKern::TickCount();
+	if (down && !iPowerDown)				// pressed: wait to see how long
+		{
+		iPowerDown = ETrue;
+		iPowerLong = EFalse;
+		iPowerDownTick = now;
+		VarCrumb(KCrumbPower, 0x10000000u | (TUint32)env2 << 16 | (TUint32)(iPowerPolls & 0xFFFF));
 		return;
-	iPowerDown = down;
-	VarCrumb(KCrumbPower, 0x10000000u | (TUint32)env2 << 16 | (TUint32)(iPowerPolls & 0xFFFF));
-	TRawEvent e;
-	e.Set(down ? TRawEvent::EKeyDown : TRawEvent::EKeyUp, EStdKeyDevice2);
-	Event(e);
-	VarCrumbInc(ECrumbKeyEvents);
-	Kern::Printf("totoro key Power %s (scan 0x%x, ENV2 %02x)", down ? "down" : "up", EStdKeyDevice2, env2);
+		}
+	if (down && !iPowerLong && now - iPowerDownTick >= (TUint32)KPowerLongTicks)
+		{
+		iPowerLong = ETrue;					// held: the 5800's power key from now on
+		KeyPress(EStdKeyDevice2, ETrue, "Power");
+		return;
+		}
+	if (!down && iPowerDown)
+		{
+		iPowerDown = EFalse;
+		if (iPowerLong)
+			KeyPress(EStdKeyDevice2, EFalse, "Power");
+		else
+			{
+			KeyPress(EStdKeyDeviceF, ETrue, "Lock switch");		// short press: keyguard on/off
+			KeyPress(EStdKeyDeviceF, EFalse, "Lock switch");
+			}
+		}
 	}
 
 void DTotoroInput::PollTouch()

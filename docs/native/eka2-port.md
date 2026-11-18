@@ -700,9 +700,26 @@ direction without sensor data).
   turn. Our d_display patch now uses `(rotation + 1) & 3` under `__TOTORO__` (`FbOrientation`, also for the
   update rects). Owner: landscape upright with the top turned left, back to portrait when upright, Bounce
   Touch starts in landscape and its touch matches (the earlier "180-degree touch flip" was this).
-- Open: the stream stopped after ~2 minutes in QEMU (autorotateui deactivates when the light goes off);
-  a dialer freeze shortly after boot (not LCD.DLL: its push counters matched; a blocked phone app on an
-  unanswered modem request, `31 06`, is suspected) is being reproduced in QEMU.
+- Open: the stream stopped after ~2 minutes in QEMU (autorotateui deactivates when the light goes off).
+
+## The "dialer freeze" was the keyguard (2026-11-18)
+
+Twice the phone seemed to freeze when the dialer was opened a minute or two after boot (screen not
+changing, keys dead, black frame buffer, CPU idle; LCD.DLL's push counters matched, so not the display
+path). Found in QEMU by agents (qembian docs/devices/nokia-5800-rm356/dialer-freeze.md): S60 turns the
+keyguard on by itself ~100-130 s after boot (and the state survives a reboot); while locked, taps and the
+dialer are ignored, and the 5800 unlocks only with its lock switch, EStdKeyDeviceF (0xB3; switch.dll
+gpio 0x28 -> 0xB3), which nothing on our phone sent. Now a **short press of the power key** (released
+within 0.8 s) is the lock switch (EINPUT `PollPower`); held longer it is the 5800's power key
+(EStdKeyDevice2: profile menu, switch off) from 0.8 s until the release. Owner (4-minute run): short
+press unlocks and locks, the dialer opens, holding opens the profile menu. qembian's 5800 keymap got the
+same correction (its "lock" key had been EStdKeyDevice7, the camera key).
+
+Found on the way, fixed in qembian's reply table (picked up by the phone build): Autolock verifies the
+security code 12345 (PN_SECURITY 08 07) and changes it (08 04) ~40 s after every boot; both were
+unanswered and Autolock was killed with -33 after 2 x 30 s. Now `reply 08 07 08 00 00` and
+`reply 08 04 05 00 00` (nokiatsy's dispatch at 0x8099403c). The repeating READ_IMSI (09 1D) requests
+come from RightsServer (DRM), answered "not available"; harmless.
 
 ## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
 
