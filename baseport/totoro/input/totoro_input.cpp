@@ -149,7 +149,11 @@ static TBool F760ReadReport(TUint8* aBuf)
 // debounced PWRONB state; INT1 (read clears it) is never touched. The I2C1
 // controller (Linux i2c-bcm1161.c, polled here) was set up by Linux before kexec.
 const TUint32 KI2c1 = KHwBaseWdt2 - 0x10 + 0x20;		// in the WDT page the variant maps
-enum { KI2cCs = 0x00, KI2cDat = 0x08, KI2cIsr = 0x28, KI2cClkEn = 0x2C };
+enum
+	{
+	KI2cCs = 0x00, KI2cTim = 0x04, KI2cDat = 0x08, KI2cTout = 0x0C,
+	KI2cRcm = 0x10, KI2cFcr = 0x1C, KI2cIer = 0x24, KI2cIsr = 0x28, KI2cClkEn = 0x2C
+	};
 // Linux gates the controller between transfers (clock-21553.c i2c1: CLKPWR HSBSC_ENABLE; the
 // driver clears CLKEN autosense while it runs): CWM leaves it off, so turn both on first
 const TUint KHoClkPwrHsbscEnable = 0x1B8;
@@ -158,6 +162,7 @@ const TUint8 KCsEn = 0x01, KCsStart = 0x02, KCsStop = 0x04, KCsRead = 0x06, KCsA
 	KCsScl = 0x40, KCsSda = 0x80, KCsCmdMask = 0x06;
 const TUint8 KIsrBusy = 0x80, KIsrDone = 0x08, KIsrErr = 0x04, KIsrNoAck = 0x01;
 const TUint8 KPmuAddr = 0x08, KPmuEnv2 = 0x4D, KEnv2PowerOnB = 0x01;
+const TUint8 KPmuA9OpMod = 0xE7, KPmuA9LdoCtrl = 0xE8;	// MAX8986 ALDO9 = touch_vcc (2.9 V)
 const TInt KI2cSpin = 100000;
 // crumb word 52 (the board-config check's, no longer needed): power key state after the reset:
 // 0x1EEE0000 | poll of the last change (EE: ENV2 read), 0xE.. errors
@@ -199,16 +204,35 @@ static TBool I2cOut(TUint8 aByte)			// ETrue: acknowledged
 	return (isr & KIsrDone) && !(isr & (KIsrErr | KIsrNoAck)) && !(Reg8(KI2c1 + KI2cCs) & KCsAck);
 	}
 
-// read one PMU register: START, addr+W, reg, RESTART, addr+R, data (NACK), STOP. -1 on error.
-static TInt PmuRead(TUint8 aReg)
+static void I2c1EnsureInit()
 	{
 	const TUint8 idle = KCsSda | KCsScl | KCsEn;
+	SetReg32(KHwBaseSysCfg + 0x1C, Reg32(KHwBaseSysCfg + 0x1C) | (1u << 21));	// SYSCFG_IOCR3_TWIF_ENB
 	if (!(Reg32(KHwBaseClkPwr + KHoClkPwrHsbscEnable) & 1))
 		SetReg32(KHwBaseClkPwr + KHoClkPwrHsbscEnable, 1);
 	if (Reg8(KI2c1 + KI2cClkEn) & KClkEnAutosense)
 		SetReg8(KI2c1 + KI2cClkEn, Reg8(KI2c1 + KI2cClkEn) & ~KClkEnAutosense);
-	if ((Reg8(KI2c1 + KI2cCs) & (KCsEn | KCsSda | KCsScl)) != (KCsEn | KCsSda | KCsScl))
-		return -1;							// not as Linux left it: leave the bus alone
+	if ((Reg8(KI2c1 + KI2cCs) & idle) != idle)
+		{
+		// Cold-boot init matching Linux bcm1161_i2c_enable_controller()
+		SetReg8(KI2c1 + KI2cCs, KCsSda | KCsScl);
+		SetReg8(KI2c1 + KI2cRcm, 0);
+		SetReg8(KI2c1 + KI2cTim, 0x6B);
+		SetReg8(KI2c1 + KI2cIsr, 0x0F);
+		SetReg8(KI2c1 + KI2cIer, 0);
+		*(volatile TUint16*)(KI2c1 + KI2cTout) = 0x00FF;
+		SetReg8(KI2c1 + KI2cFcr, 0x80);
+		SetReg8(KI2c1 + KI2cCs, idle);
+		}
+	}
+
+// read one PMU register: START, addr+W, reg, RESTART, addr+R, data (NACK), STOP. -1 on error.
+static TInt PmuRead(TUint8 aReg)
+	{
+	const TUint8 idle = KCsSda | KCsScl | KCsEn;
+	I2c1EnsureInit();
+	if ((Reg8(KI2c1 + KI2cCs) & idle) != idle)
+		return -1;
 	TInt v = -1;
 	if (I2cCmd(idle | KCsStart, ETrue) >= 0 && I2cOut(KPmuAddr << 1) && I2cOut(aReg) &&
 		I2cCmd(idle | KCsStart | KCsAck, ETrue) >= 0 && I2cOut((KPmuAddr << 1) | 1) &&
@@ -218,8 +242,57 @@ static TInt PmuRead(TUint8 aReg)
 	return v;
 	}
 
+// write one PMU register (used only for ALDO9 touch_vcc on cold boot when read-check shows it OFF)
+static TBool PmuWrite(TUint8 aReg, TUint8 aVal)
+	{
+	const TUint8 idle = KCsSda | KCsScl | KCsEn;
+	I2c1EnsureInit();
+	if ((Reg8(KI2c1 + KI2cCs) & idle) != idle)
+		return EFalse;
+	TBool ok = I2cCmd(idle | KCsStart, ETrue) >= 0 && I2cOut(KPmuAddr << 1) &&
+		I2cOut(aReg) && I2cOut(aVal);
+	I2cCmd(idle | KCsStop, ETrue);
+	return ok;
+	}
+
+static void TouchPowerEnsureOn()
+	{
+	// board_sysconfig(SYSCFG_TOUCH, SYSCFG_INIT): disable internal pull on GPIO 30 (TSP_INT)
+	SetReg32(KHwBaseGpio + 0x20, Reg32(KHwBaseGpio + 0x20) & 0xBFFFFFFFu);
+	TInt op = PmuRead(KPmuA9OpMod);
+	if (op >= 0 && (op & 0x0C) != 0)
+		{
+		// Cold boot: ALDO9 (touch_vcc) is OFF -> set 2.9 V (0x11) and enable active ON / DSM OFF (0x22)
+		PmuWrite(KPmuA9LdoCtrl, 0x11);
+		PmuWrite(KPmuA9OpMod, 0x22);
+		Kern::NanoWait(200000000);		// 200 ms F760 power-up settling (silabs_f760_totoro.c)
+		Kern::Printf("totoro touch: enabled MAX8986 ALDO9 (was 0x%02x)", op);
+		}
+	}
+
 // ---- keypad (bcm_keypad.c) ---------------------------------------------
-const TUint32 KHoKeypadKpssr0 = 0x80 + 0x20;		// keypad block at GPIO page + 0x80
+const TUint32 KHoKeypadBase = 0x80;					// keypad block at GPIO page + 0x80
+const TUint32 KHoKeypadKpcr   = KHoKeypadBase + 0x00;
+const TUint32 KHoKeypadKpior  = KHoKeypadBase + 0x04;
+const TUint32 KHoKeypadKpssr0 = KHoKeypadBase + 0x20;
+const TUint32 KHoKeypadKpicr0 = KHoKeypadBase + 0x38;
+const TUint32 KHoKeypadKpicr1 = KHoKeypadBase + 0x3C;
+
+static void KeypadInit()
+	{
+	// Cold-boot support (board-totoro.c bcm_keypad_config_iocr(3, 1) + bcm_keypad.c probe):
+	// mux 3 rows / 1 col in SYSCFG IOCR1, configure KPIOR + KPCR (32 ms debounce, pull-up).
+	SetReg32(KHwBaseSysCfg + 0x04, (Reg32(KHwBaseSysCfg + 0x04) & ~0xFFFFu) | 0x0107u);
+	if ((Reg32(KHwBaseGpio + KHoKeypadKpcr) & 1u) == 0u)
+		{
+		SetReg32(KHwBaseGpio + KHoKeypadKpior, 0xFF000000u);
+		SetReg32(KHwBaseGpio + KHoKeypadKpcr, 1u);
+		SetReg32(KHwBaseGpio + KHoKeypadKpcr, 0x0020DD03u);
+		SetReg32(KHwBaseGpio + KHoKeypadKpicr0, 0xFFFFFFFFu);
+		SetReg32(KHwBaseGpio + KHoKeypadKpicr1, 0xFFFFFFFFu);
+		Kern::Printf("totoro keypad: initialised KPCR for cold boot");
+		}
+	}
 
 struct SKey { TUint32 iBit; TInt iScanCode; const char* iName; };
 static const SKey KKeys[] =
@@ -260,6 +333,7 @@ public:
 	NTimer iTimer;
 	TDfc iDfc;
 	TUint32 iKeyState;
+	TInt iChordPolls;	// VolUp + VolDown + Home held -> clean reset to recovery
 	TBool iPenDown;
 	TInt iX, iY;
 	TBool iTouchKeyDown;
@@ -302,9 +376,24 @@ void DTotoroInput::Event(const TRawEvent& aEvent)
 	Kern::AddEvent(aEvent);
 	}
 
+// Hardware escape chord for untimed sessions: hold VolUp + VolDown + Home for ~1.5 s
+// to reboot cleanly back to CWM with the scratch-RAM log ring intact (no battery pull).
+const TUint32 KRebootChordMask = (1u << 0) | (1u << 8) | (1u << 16);
+const TInt KRebootChordPolls = 75;		// ~1.5 s at 20 ms/poll
+
 void DTotoroInput::PollKeys()
 	{
 	TUint32 pressed = ~Reg32(KHwBaseGpio + KHoKeypadKpssr0);
+	if ((pressed & KRebootChordMask) == KRebootChordMask)
+		{
+		if (++iChordPolls == KRebootChordPolls)
+			{
+			Kern::Printf("totoro: reboot chord (VolUp+VolDown+Home) -> recovery");
+			Kern::Restart(0);
+			}
+		}
+	else
+		iChordPolls = 0;
 	for (TInt i = 0; i < KNumKeys; i++)
 		{
 		const SKey& k = KKeys[i];
@@ -485,9 +574,12 @@ TInt DTotoroInput::Create()
 	{
 	for (TInt i = ECrumbKeyEvents; i <= ECrumbPolls; i++)
 		VarCrumb(i, 0);
+	KeypadInit();
+	TouchPowerEnsureOn();
 	SdaHigh();
 	SclHigh();
 	iKeyState = 0;
+	iChordPolls = 0;
 	iPowerIdle = -1;
 	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
 	// EINPUT then keeps the keys only.

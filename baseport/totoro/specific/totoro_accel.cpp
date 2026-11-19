@@ -176,6 +176,10 @@ static void TraceDfcFn(TAny*)
 
 void TotoroAccelInit()
 	{
+	// Cold-boot support (board_sysconfig SYSCFG_SENSORS/SYSTEMINIT): disable BSC3 on GPIO 7/15
+	// and mux GPIO 7 so bit-banged I2C reaches the BMA222 without Linux.
+	SetReg32(KHwBaseSysCfg + 0x1C, Reg32(KHwBaseSysCfg + 0x1C) & ~(1u << 31));
+	SetReg32(KHwBaseSysCfg + 0x2C, Reg32(KHwBaseSysCfg + 0x2C) | (1u << 31));
 	if (!BoardConfigIntValue("accel.trace", 0))
 		return;
 	TraceDfc = new TDfc(&TraceDfcFn, NULL, Kern::DfcQue0(), 1);

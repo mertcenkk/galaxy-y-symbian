@@ -402,6 +402,42 @@ void bcm_lcdc_test_bars(void)
     *cr &= ~LCDC_CR_UNPACKED_888;
 }
 
+void bcm_lcdc_fill_rect(unsigned x0, unsigned y0, unsigned x1, unsigned y1,
+                        uint32_t rgb)
+{
+    volatile uint32_t *cr = bcm_reg(BCM21553_LCDC_BASE, LCDC_CR);
+    unsigned n, i, spins = 0;
+
+    if (x0 >= SCREEN_W || y0 >= SCREEN_H || x1 < x0 || y1 < y0) {
+        return;
+    }
+    if (x1 >= SCREEN_W) {
+        x1 = SCREEN_W - 1u;
+    }
+    if (y1 >= SCREEN_H) {
+        y1 = SCREEN_H - 1u;
+    }
+    *(volatile uint32_t *)BCM21553_LCDC_AHB_CLK = 1u;
+    if (!lcdc_window(x0, y0, x1, y1)) {
+        return;
+    }
+    *cr |= LCDC_CR_UNPACKED_888;
+    n = (x1 - x0 + 1u) * (y1 - y0 + 1u);
+    for (i = 0; i < n; i++) {
+        if (!lcdc_data(rgb)) {
+            *cr &= ~LCDC_CR_UNPACKED_888;
+            return;
+        }
+    }
+    while (!(*bcm_reg(BCM21553_LCDC_BASE, LCDC_STATUS) & LCDC_STATUS_FIFO_EMPTY)) {
+        if (++spins >= LCDC_SPIN_MAX) {
+            bcm_diag_flags |= DIAG_LCDC_TIMEOUT;
+            break;
+        }
+    }
+    *cr &= ~LCDC_CR_UNPACKED_888;
+}
+
 /* ---- watchdog ------------------------------------------------------ */
 
 static uint32_t wdt_cr;          /* 0 = not armed or kicking stopped */
@@ -445,4 +481,201 @@ void bcm_soft_reset(uint32_t reboot_mode)
     *bcm_reg(BCM21553_SOFTRST_BASE, 0) = SOFTRST_SOFTRST;
     for (;;) {
     }
+}
+
+/* ---- cold-boot pinmux & PMU (MAX8986 on I2C1) ---------------------- */
+
+#define SYSCFG_IOCR0              0x00u
+#define SYSCFG_IOCR2              0x0Cu
+#define SYSCFG_IOCR4              0x20u
+#define SYSCFG_IOCR3_TWIF_ENB     (1u << 21)
+
+#define CLKPWR_HSBSC_ENABLE       0x1B8u
+
+#define BCM21553_I2C1_BASE        0x088A0020u
+#define I2C_CS                    0x00u
+#define I2C_TIM                   0x04u
+#define I2C_DAT                   0x08u
+#define I2C_TOUT                  0x0Cu
+#define I2C_RCM                   0x10u
+#define I2C_FCR                   0x1Cu
+#define I2C_IER                   0x24u
+#define I2C_ISR                   0x28u
+#define I2C_CLKEN                 0x2Cu
+#define I2C_CS_EN                 0x01u
+#define I2C_CS_START              0x02u
+#define I2C_CS_STOP               0x04u
+#define I2C_CS_READ               0x06u
+#define I2C_CS_ACK                0x08u
+#define I2C_CS_SCL                0x40u
+#define I2C_CS_SDA                0x80u
+#define I2C_CS_CMDMASK            0x06u
+#define I2C_ISR_BUSY              0x80u
+#define I2C_ISR_DONE              0x08u
+#define I2C_ISR_ERR               0x04u
+#define I2C_ISR_NOACK             0x01u
+#define I2C_CLKEN_AUTOSENSE       0x80u
+#define I2C_SPIN_MAX              100000u
+
+#define MAX8986_PM_ADDR           0x08u
+#define MAX8986_D1OPMODCTRL       0x17u
+#define MAX8986_A1_D1_LDOCTRL     0xB3u
+
+static volatile uint8_t *i2c1_reg8(uint32_t off)
+{
+    return (volatile uint8_t *)(BCM21553_I2C1_BASE + off);
+}
+
+static int i2c1_idle(void)
+{
+    unsigned i;
+    for (i = 0u; i < I2C_SPIN_MAX; i++) {
+        if (!(*i2c1_reg8(I2C_ISR) & I2C_ISR_BUSY)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int i2c1_cmd(uint8_t cs)
+{
+    unsigned i;
+    uint8_t isr = 0u;
+
+    if (!i2c1_idle()) {
+        return -1;
+    }
+    *i2c1_reg8(I2C_CS) = cs;
+    for (i = 0u; i < I2C_SPIN_MAX; i++) {
+        isr = *i2c1_reg8(I2C_ISR) & 0x0Fu;
+        if (isr) {
+            break;
+        }
+    }
+    *i2c1_reg8(I2C_ISR) = isr;
+    *i2c1_reg8(I2C_CS) = (uint8_t)(*i2c1_reg8(I2C_CS) & ~I2C_CS_CMDMASK);
+    return ((isr & I2C_ISR_DONE) && !(isr & I2C_ISR_ERR)) ? (int)isr : -1;
+}
+
+static int i2c1_out(uint8_t byte)
+{
+    unsigned i;
+    uint8_t isr = 0u;
+
+    if (!i2c1_idle()) {
+        return 0;
+    }
+    *i2c1_reg8(I2C_CS) = (uint8_t)(I2C_CS_SDA | I2C_CS_SCL | I2C_CS_EN);
+    *i2c1_reg8(I2C_DAT) = byte;
+    for (i = 0u; i < I2C_SPIN_MAX; i++) {
+        isr = *i2c1_reg8(I2C_ISR) & 0x0Fu;
+        if (isr) {
+            break;
+        }
+    }
+    *i2c1_reg8(I2C_ISR) = isr;
+    return ((isr & I2C_ISR_DONE) && !(isr & (I2C_ISR_ERR | I2C_ISR_NOACK)) &&
+            !(*i2c1_reg8(I2C_CS) & I2C_CS_ACK));
+}
+
+static void i2c1_ensure_init(void)
+{
+    const uint8_t idle = (uint8_t)(I2C_CS_SDA | I2C_CS_SCL | I2C_CS_EN);
+
+    *bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_IOCR3) |= SYSCFG_IOCR3_TWIF_ENB;
+    *bcm_reg(BCM21553_CLKPWR_BASE, CLKPWR_HSBSC_ENABLE) = 1u;
+    if (*i2c1_reg8(I2C_CLKEN) & I2C_CLKEN_AUTOSENSE) {
+        *i2c1_reg8(I2C_CLKEN) = (uint8_t)(*i2c1_reg8(I2C_CLKEN) & ~I2C_CLKEN_AUTOSENSE);
+    }
+    if ((*i2c1_reg8(I2C_CS) & idle) != idle) {
+        /* Cold-boot init matching Linux bcm1161_i2c_enable_controller(). */
+        *i2c1_reg8(I2C_CS) = (uint8_t)(I2C_CS_SDA | I2C_CS_SCL);
+        *i2c1_reg8(I2C_RCM) = 0u;
+        *i2c1_reg8(I2C_TIM) = 0x6Bu;
+        *i2c1_reg8(I2C_ISR) = 0x0Fu;
+        *i2c1_reg8(I2C_IER) = 0u;
+        *(volatile uint16_t *)(BCM21553_I2C1_BASE + I2C_TOUT) = 0x00FFu;
+        *i2c1_reg8(I2C_FCR) = 0x80u;
+        *i2c1_reg8(I2C_CS) = idle;
+    }
+}
+
+static int pmu_read(uint8_t reg)
+{
+    const uint8_t idle = (uint8_t)(I2C_CS_SDA | I2C_CS_SCL | I2C_CS_EN);
+    int v = -1;
+
+    i2c1_ensure_init();
+    if (i2c1_cmd((uint8_t)(idle | I2C_CS_START)) >= 0 &&
+        i2c1_out((uint8_t)(MAX8986_PM_ADDR << 1)) &&
+        i2c1_out(reg) &&
+        i2c1_cmd((uint8_t)(idle | I2C_CS_START | I2C_CS_ACK)) >= 0 &&
+        i2c1_out((uint8_t)((MAX8986_PM_ADDR << 1) | 1u)) &&
+        i2c1_cmd((uint8_t)(idle | I2C_CS_READ | I2C_CS_ACK)) >= 0) {
+        v = *i2c1_reg8(I2C_DAT);
+    }
+    (void)i2c1_cmd((uint8_t)(idle | I2C_CS_STOP));
+    return v;
+}
+
+static int pmu_write(uint8_t reg, uint8_t val)
+{
+    const uint8_t idle = (uint8_t)(I2C_CS_SDA | I2C_CS_SCL | I2C_CS_EN);
+    int ok = 0;
+
+    i2c1_ensure_init();
+    if (i2c1_cmd((uint8_t)(idle | I2C_CS_START)) >= 0 &&
+        i2c1_out((uint8_t)(MAX8986_PM_ADDR << 1)) &&
+        i2c1_out(reg) &&
+        i2c1_out(val)) {
+        ok = 1;
+    }
+    (void)i2c1_cmd((uint8_t)(idle | I2C_CS_STOP));
+    return ok ? 0 : -1;
+}
+
+/*
+ * board_sysconfig(SYSCFG_SDHC3, INIT + ENABLE): mux SD3 pins, enable CMD/DAT
+ * pull-ups, and set 6 mA drive strength so microSD works on cold boot.
+ */
+void bcm_sd_pinmux(void)
+{
+    volatile uint32_t *iocr0 = bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_IOCR0);
+    volatile uint32_t *iocr2 = bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_IOCR2);
+    volatile uint32_t *iocr4 = bcm_reg(BCM21553_SYSCFG_BASE, SYSCFG_IOCR4);
+
+    *iocr0 &= ~0x3u;
+    *iocr2 = (*iocr2 & ~((3u << 19) | (3u << 22))) | (1u << 19) | (1u << 22);
+    *iocr4 = (*iocr4 & ~((7u << 6) | (7u << 9))) | (4u << 6) | (4u << 9);
+}
+
+/*
+ * Ensure MAX8986 DLDO1 ("sd_a_vdd", 3.0 V) is powered on for microSD.
+ * Read-first: if already enabled (under kexec from CWM), writes nothing.
+ */
+int bcm_pmu_enable_sd(void)
+{
+    int op = pmu_read(MAX8986_D1OPMODCTRL);
+    int vreg;
+    uint32_t start;
+
+    if (op < 0) {
+        return -1;
+    }
+    if ((op & 0x0Cu) == 0) {
+        return 0;   /* PC2PC1_01 == 00: already ON in active mode */
+    }
+    vreg = pmu_read(MAX8986_A1_D1_LDOCTRL);
+    if (vreg < 0) {
+        return -1;
+    }
+    /* DLDO1 voltage bits [6:4] = 7 (3.0 V); active ON, DSM ECO = 0x11. */
+    if (pmu_write(MAX8986_A1_D1_LDOCTRL, (uint8_t)((vreg & ~0x70) | 0x70)) != 0 ||
+        pmu_write(MAX8986_D1OPMODCTRL, 0x11u) != 0) {
+        return -1;
+    }
+    start = bcm_irq_ticks;
+    while (bcm_irq_ticks - start < 15u) {
+    }
+    return 0;
 }

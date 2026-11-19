@@ -56,6 +56,7 @@
 #define CLK_SD_EN           (1u << 2)
 
 #define HOST_4BIT           (1u << 1)
+#define HOST_HIGH_SPEED     (1u << 2)
 #define POWER_ON_33V        0x0Fu   /* 3.3 V | bus power, as Linux left it */
 
 /* Command register flags */
@@ -74,9 +75,12 @@
 #define R6   (RSP_48 | CMD_CRC | CMD_IDX)
 #define R7   (RSP_48 | CMD_CRC | CMD_IDX)
 
-#define XFER_READ        (1u << 4)
 #define XFER_BLKCNT_EN   (1u << 1)
+#define XFER_AUTO_CMD12  (1u << 2)
+#define XFER_READ        (1u << 4)
+#define XFER_MULTI       (1u << 5)
 
+#define SD_MULTI_MAX     128u       /* max blocks (64 KiB) per CMD18 burst */
 #define SD_SPIN_MAX      2000000u
 
 struct sd_card bcm_sd;
@@ -216,12 +220,73 @@ int bcm_sd_read_block(uint32_t lba, uint32_t *buf)
     return 0;
 }
 
+int bcm_sd_read_blocks(uint32_t lba, uint32_t count, uint32_t *buf)
+{
+    uint32_t arg = bcm_sd.high_capacity ? lba : lba * 512u;
+    uint32_t b;
+    unsigned i;
+
+    if (count == 0u) {
+        return 0;
+    }
+    if (count == 1u) {
+        return bcm_sd_read_block(lba, buf);
+    }
+    *r16(SDHC_BLOCKSIZE) = 512u;
+    *r16(SDHC_BLOCKCOUNT) = (uint16_t)count;
+    *r16(SDHC_TRANSFERMODE) =
+        (uint16_t)(XFER_MULTI | XFER_READ | XFER_AUTO_CMD12 | XFER_BLKCNT_EN);
+    if (sd_cmd(18, arg, R1 | CMD_DATA, 0x24u)) {
+        return -1;
+    }
+    for (b = 0; b < count; b++) {
+        if (sd_wait_int(INT_BUF_READ_READY, 0x25u)) {
+            return -1;
+        }
+        for (i = 0; i < 128u; i++) {
+            *buf++ = *r32(SDHC_BUFFER);
+        }
+    }
+    if (sd_wait_int(INT_XFER_COMPLETE, 0x26u)) {
+        return -1;
+    }
+    return 0;
+}
+
+/* CMD6 mode 1, function group 1 = 1 (high speed); returns 0 if switched. */
+static int sd_switch_high_speed(void)
+{
+    uint32_t st[16];
+    unsigned i;
+
+    *r16(SDHC_BLOCKSIZE) = 64u;
+    *r16(SDHC_BLOCKCOUNT) = 1u;
+    *r16(SDHC_TRANSFERMODE) = (uint16_t)(XFER_READ | XFER_BLKCNT_EN);
+    if (sd_cmd(6, 0x80FFFFF1u, R1 | CMD_DATA, 0x1Bu)) {
+        return -1;
+    }
+    if (sd_wait_int(INT_BUF_READ_READY, 0x1Cu)) {
+        return -1;
+    }
+    for (i = 0; i < 16u; i++) {
+        st[i] = *r32(SDHC_BUFFER);
+    }
+    if (sd_wait_int(INT_XFER_COMPLETE, 0x1Du)) {
+        return -1;
+    }
+    return ((st[4] & 0xFu) == 1u) ? 0 : -1;
+}
+
 int bcm_sd_init(void)
 {
     uint32_t caps, base_hz, ocr = 0, tries;
 
     bcm_sd.err = 0;
     bcm_sd.rca = 0;
+
+    /* Cold-boot support: SDIO3 pinmux/pulls/drive and PMU DLDO1 (sd_a_vdd). */
+    bcm_sd_pinmux();
+    (void)bcm_pmu_enable_sd();
 
     /* Clocks to the controller (Linux leaves them gated when idle). */
     *(volatile uint32_t *)SYSCFG_SDIO3_AHB_CLK_EN = 1u;
@@ -325,8 +390,30 @@ int bcm_sd_init(void)
         return -1;
     }
     *r8(SDHC_HOST_CONTROL) = (uint8_t)HOST_4BIT;
-    sd_set_clock(bcm_sd_clock_field(base_hz, 13000000u));    /* ~13 MHz */
-    bcm_sd.clock_field = bcm_sd_clock_field(base_hz, 13000000u);
+    {
+        uint32_t def_field = bcm_sd_clock_field(base_hz, 25000000u);
+        sd_set_clock(def_field);
+        bcm_sd.clock_field = def_field;
+        bcm_sd.high_speed = 0u;
+        /* High-speed mode (up to 50 MHz -> 26 MHz from 52 MHz base), kept only
+         * if sector 0 reads back with its 0xAA55 signature (as totoro_medsd). */
+        if (sd_switch_high_speed() == 0) {
+            uint32_t hs_field = bcm_sd_clock_field(base_hz, 50000000u);
+            uint32_t mbr[128];
+            *r8(SDHC_HOST_CONTROL) = (uint8_t)(HOST_4BIT | HOST_HIGH_SPEED);
+            sd_set_clock(hs_field);
+            if (bcm_sd_read_block(0u, mbr) == 0 && (mbr[127] >> 16) == 0xAA55u) {
+                bcm_sd.clock_field = hs_field;
+                bcm_sd.high_speed = 1u;
+            } else {
+                bcm_sd.err = 0u;
+                *r8(SDHC_HOST_CONTROL) = (uint8_t)HOST_4BIT;
+                sd_set_clock(def_field);
+            }
+        } else {
+            bcm_sd.err = 0u;
+        }
+    }
     return 0;
 }
 
@@ -441,4 +528,172 @@ uint32_t bcm_fat_dir_scan(const uint8_t *s, uint8_t first_name[11])
         }
     }
     return n;
+}
+
+static uint32_t fat_cache_buf[128] __attribute__((aligned(32)));
+static uint32_t fat_bounce[128] __attribute__((aligned(32)));
+
+static uint32_t fat32_cluster_lba(uint32_t part_lba, const struct fat_info *f,
+                                  uint32_t cluster)
+{
+    uint32_t first_data = part_lba + f->reserved + f->fats * f->sectors_per_fat;
+    return first_data + (cluster - 2u) * f->sectors_per_cluster;
+}
+
+/* Follow one FAT32 cluster link with a 1-sector cache. Returns 0 on I/O error. */
+static uint32_t fat32_next_cluster(uint32_t part_lba, const struct fat_info *f,
+                                   uint32_t cluster, uint32_t *cached_lba)
+{
+    uint32_t fat_lba = part_lba + f->reserved + (cluster >> 7);
+
+    if (cluster < 2u) {
+        return 0u;
+    }
+    if (fat_lba != *cached_lba) {
+        if (bcm_sd_read_block(fat_lba, fat_cache_buf)) {
+            return 0u;
+        }
+        *cached_lba = fat_lba;
+    }
+    return fat_cache_buf[cluster & 127u] & 0x0FFFFFFFu;
+}
+
+/*
+ * Find a regular file by uppercase 8.3 name in a FAT32 root directory.
+ * Returns 0 on match, -1 if not found, -2 on I/O or format error.
+ */
+int bcm_fat_find_root_file(uint32_t part_lba, const struct fat_info *f,
+                           const uint8_t name11[11], uint32_t *first_cluster,
+                           uint32_t *file_size)
+{
+    uint32_t cl = f->root_cluster;
+    uint32_t cached_fat = 0xFFFFFFFFu;
+    uint32_t hops, sec;
+    unsigned i, k;
+
+    if (!f->is_fat32 || cl < 2u) {
+        return -2;
+    }
+    for (hops = 0; hops < 256u && cl >= 2u && cl < 0x0FFFFFF8u; hops++) {
+        uint32_t base = fat32_cluster_lba(part_lba, f, cl);
+        for (sec = 0; sec < f->sectors_per_cluster; sec++) {
+            const uint8_t *s = (const uint8_t *)fat_bounce;
+            if (bcm_sd_read_block(base + sec, fat_bounce)) {
+                return -2;
+            }
+            for (i = 0; i < 16u; i++) {
+                const uint8_t *e = s + 32u * i;
+                int match = 1;
+                if (e[0] == 0x00u) {
+                    return -1;
+                }
+                if (e[0] == 0xE5u || e[11] == 0x0Fu || (e[11] & 0x18u)) {
+                    continue;   /* deleted, LFN, volume label, subdirectory */
+                }
+                for (k = 0; k < 11u; k++) {
+                    if (e[k] != name11[k]) {
+                        match = 0;
+                        break;
+                    }
+                }
+                if (match) {
+                    *first_cluster = (le16(e + 20) << 16) | le16(e + 26);
+                    *file_size = le32(e + 28);
+                    return 0;
+                }
+            }
+        }
+        cl = fat32_next_cluster(part_lba, f, cl, &cached_fat);
+        if (cl == 0u) {
+            return -2;
+        }
+    }
+    return -1;
+}
+
+/*
+ * Stream a FAT32 file into dst[0..file_size), coalescing contiguous clusters
+ * into multi-block CMD18 bursts. Returns 0 on success, negative on error.
+ */
+int bcm_fat_read_file(uint32_t part_lba, const struct fat_info *f,
+                      uint32_t first_cluster, uint32_t file_size,
+                      uint8_t *dst, uint32_t max_bytes,
+                      void (*progress)(uint32_t done, uint32_t total))
+{
+    uint32_t cached_fat = 0xFFFFFFFFu;
+    uint32_t cl = first_cluster;
+    uint32_t done = 0u, remaining = file_size;
+
+    if (!f->is_fat32 || file_size > max_bytes) {
+        return -1;
+    }
+    while (remaining > 0u) {
+        uint32_t run_start = cl;
+        uint32_t run_end = cl;
+        uint32_t run_clusters = 1u;
+        uint32_t next_cl;
+        uint32_t start_lba, run_sectors, need_sectors;
+
+        if (cl < 2u || cl >= 0x0FFFFFF8u) {
+            return -2;      /* unexpected end of cluster chain */
+        }
+        need_sectors = (remaining + 511u) / 512u;
+        next_cl = 0x0FFFFFFFu;
+        while (run_clusters * f->sectors_per_cluster < need_sectors) {
+            next_cl = fat32_next_cluster(part_lba, f, run_end, &cached_fat);
+            if (next_cl == 0u) {
+                return -3;  /* FAT read error */
+            }
+            if (next_cl != run_end + 1u ||
+                run_clusters * f->sectors_per_cluster >= 512u) {
+                break;
+            }
+            run_end = next_cl;
+            run_clusters++;
+        }
+
+        start_lba = fat32_cluster_lba(part_lba, f, run_start);
+        run_sectors = run_clusters * f->sectors_per_cluster;
+        if (run_sectors > need_sectors) {
+            run_sectors = need_sectors;
+        }
+
+        while (run_sectors > 0u && remaining > 0u) {
+            if (remaining >= 512u && (((uintptr_t)(dst + done)) & 3u) == 0u) {
+                uint32_t n = remaining / 512u;
+                if (n > run_sectors) {
+                    n = run_sectors;
+                }
+                if (n > SD_MULTI_MAX) {
+                    n = SD_MULTI_MAX;
+                }
+                if (bcm_sd_read_blocks(start_lba, n, (uint32_t *)(dst + done))) {
+                    return -4;
+                }
+                done += n * 512u;
+                remaining -= n * 512u;
+                start_lba += n;
+                run_sectors -= n;
+            } else {
+                uint32_t chunk = remaining < 512u ? remaining : 512u;
+                uint32_t k;
+                const uint8_t *b = (const uint8_t *)fat_bounce;
+                if (bcm_sd_read_block(start_lba, fat_bounce)) {
+                    return -4;
+                }
+                for (k = 0u; k < chunk; k++) {
+                    dst[done + k] = b[k];
+                }
+                done += chunk;
+                remaining -= chunk;
+                start_lba++;
+                run_sectors--;
+            }
+            if (progress) {
+                progress(done, file_size);
+            }
+        }
+        cl = next_cl;
+    }
+    return 0;
 }

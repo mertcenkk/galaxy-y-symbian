@@ -75,8 +75,8 @@ pipeline. Later, the 5800 user side runs on top, as it already does in QEMU.
 | E3 file server ✅ | EFILE + ESTART with Z: from the core ROM; a text `eshell` or a log line from user side |
 | E4 screen ✅ | minimal LCD PDD on the LCDC PIO path (`bcm_lcdc_*`); EWSRV text shell visible |
 | E5 SD as a drive ✅ (read-only data card, read-write dedicated card) | `sd.c` as a media driver (read-only first), the 5800 ROFS from a file on SD |
-| E6 5800 user side | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO |
-| E7 cold boot | stub flashed as `boot`, ROM loaded from SD, PMU + pinmux init without Linux |
+| E6 5800 user side ✅ | hybrid ROM (sym94 personality) on the phone; touch, keys, GPIO, rotation |
+| E7 cold boot ✅ (dual-boot `mtd6` + SD self-load) | `boot_stub` loads `SYMBIAN.IMG`+`SYMBIAN.CFG` from FAT32 SD, cold-boot HW init in place, hands-free power-on boot from `mtd6` (keeping CWM on `VolUp+Home+Power`) |
 
 ## E1 result (2026-11-15): done, and E2 with it
 
@@ -774,3 +774,28 @@ Next: on a fresh CWM boot, replicate the driver's whole `AUDDRV_SetAudioMode` + 
 (`audio_vdriver_audvoc.c`), confirm it plays, then remove steps to find what the coefficient load depends on.
 Alternative: trace the driver's MMIO writes during its first `alsatone`.
 Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps.
+
+## Longer sessions & cold boot (2026-11-19)
+
+1. **Unlimited sessions (`totoro.run_s=0`) and hardware reboot chord.**
+   - `specific/assp.cpp` / `specific/interrupts.cpp`: `totoro.run_s=0` now sets `RunTicks = 0`, keeping WDT2 kicked indefinitely (real kernel hangs still reset into CWM, default remains 120 s if omitted). `profile.toml` now defaults to `totoro.run_s=0`.
+   - Verified on the handset: ran cleanly for **9 minutes 10 seconds** (`562,546` ticks, 85–94 % idle, zero crashes).
+   - `input/totoro_input.cpp`: holding **`VolUp + VolDown + Home` for ~1.5 s** triggers `Kern::Restart(0)` for an immediate clean soft reset back into CWM with scratch RAM intact.
+   - **Open (5800 "Switch off!" menu stall):** Tapping Power → *Switch off!* shows the Nokia shutdown splash and stalls without sending `MTC_POWER_OFF_REQ`. Diagnosed in QEMU (`nokia-5800-rm356`): after drawing the splash and cancelling ETel/audio routing, `SysAp::SysAp` calls into `CONNMON.DLL` (`SysAp+0x6b06` → `CONNMON_ord8` → `ord138` → `ord2` → `ord68` → `User::WaitForRequest`) and blocks indefinitely before ever reaching `Starter` / `MTC_POWER_OFF_REQ`.
+
+2. **SD self-loading `boot_stub.bin` (`STAGE_SD_BOOT = 0x21`).**
+   - `assp-bcm21553/src/sd.c`: added read-only multi-block `CMD18` (auto-CMD12, up to 128 sectors/burst), `CMD6` 26 MHz high-speed switch (with MBR verification & default-speed fallback), and a read-only FAT32 cluster-chain root file lookup & streaming reader (`bcm_fat_find_root_file` / `bcm_fat_read_file`), mirrored and tested in `s5360/sd.py` & `tests/test_sd.py` (strictly read-only enforced).
+   - `assp-bcm21553/src/boot_stub.c`: fast CPU setup (MMU + vectors + IRQ tick + caches in < 5 ms), then streams `SYMBIAN.IMG` from FAT32 p1 directly into `0x81800000` and optional `SYMBIAN.CFG` into `0x28006000` with a centered LCDC progress bar (`bcm_lcdc_fill_rect`), jumping to EKA2 via `bcm_chain_jump`. `kexec_stub chain` remains supported unchanged; falls back to diagnostic bars + recovery reset if `SYMBIAN.IMG` is absent.
+
+3. **Cold-boot hardware initialization (removing Linux assumptions).**
+   - Audited `~/linux-ref-kernel` (`board-totoro.c`, `i2c-bcm1161.c`, `max8986-regulator.c`, `bcm_keypad.c`, `silabs_f760_totoro.c`) against live CWM register dumps and added cold-boot init (read-first for PMU rails so kexec runs leave already-powered regulators untouched):
+     - `assp-bcm21553/src/bcm21553.c` & `sd.c`: `IOCR3.TWIF_ENB` + `CLKPWR.HSBSC` + `I2C1` init, `SYSCFG_SDHC3` pinmux/pull-ups/6 mA drive, MAX8986 `DLDO1` (`sd_a_vdd`, 3.0 V) enable if off.
+     - `baseport/totoro/medsd/totoro_medsd.cpp`: `SYSCFG_SDHC3` pinmux/pull-ups/6 mA drive.
+     - `baseport/totoro/input/totoro_input.cpp`: `I2C1` cold init, MAX8986 `ALDO9` (`touch_vcc`, 2.9 V) enable if off, GPIO 30 pull-disable (`GPIPEN0`), keypad matrix `IOCR1`/`KPIOR`/`KPCR`/`KPICR` cold init.
+     - `baseport/totoro/specific/totoro_accel.cpp`: `IOCR3` (`I2C3_EN = 0`) + `IOCR7` (`RFGPIO5_GPIO7_MUX`) pinmux for BMA222 GPIO 7/15.
+
+4. **Hands-free cold boot via dual-boot `mtd6` (`tools/totoro/mkdualboot.py`).**
+   - Built `rom/out/boot-dual-totoro.img` (`4,554,752` bytes, 688 KB free in 5 MiB `mtd6`, tested in `tests/test_dualboot.py`): preserves stock `mtd6.img`'s Linux kernel byte-for-byte, exact LZMA ramdisk header (`5d00008000ffffffffffffffff`), and all 293 original entries (`recovery.rc`, `/sbin/recovery`, charger mode) untouched; adds `/sbin/kexec_stub`, `/sbin/boot_stub.bin`, `/sbin/symbian_boot.sh`, and `start symbian_boot` under `init.gt-s5360board.rc`'s `on fs`.
+   - Normal power-on with `SYMBIAN.IMG` on SD p1 (and no `NOSYMBIAN` flag file) auto-kexecs `/sbin/boot_stub.bin` (or `/BOOTSTUB.BIN` from SD if present) → Symbian. `VolUp + Home + Power` (`BOOT_MODE=4`) enters CWM Recovery + ADB; removing `SYMBIAN.IMG` or creating `NOSYMBIAN` boots Android normally.
+   - Flashed to `mtd6` via `/sbin/flash_image boot`, read-back MD5 `ee9d7bd9de154172893abf4c81fc378b` matched byte-for-byte; verified both CWM (`adb reboot recovery`) and hands-free normal boot straight into Symbian S60 5th Edition on the handset!
+   - `mkdualboot.py --bare-metal` is also ready whenever we want to test a ~20 KB zero-Linux `boot.img` on `mtd6`.

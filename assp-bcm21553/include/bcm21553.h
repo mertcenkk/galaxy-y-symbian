@@ -172,6 +172,7 @@ enum {
     STAGE_HOLD_DONE,     /* 16: 5 s hold done on the IRQ tick */
     STAGE_WDT_TEST,      /* 17: (BOOTSTUB_WDT_TEST) waiting for WDT reset */
     STAGE_CHAIN = 0x20,  /* jumped to an EKA2 ROM (kexec_stub chain) */
+    STAGE_SD_BOOT = 0x21,/* loaded SYMBIAN.IMG from SD FAT32 and jumped to it */
 };
 #define DIAG_UART_TIMEOUT  (1u << 0)
 #define DIAG_GPT_TIMEOUT   (1u << 1)
@@ -189,6 +190,7 @@ struct sd_card {
     uint32_t caps;
     uint32_t base_hz;
     uint32_t clock_field;
+    uint32_t high_speed;
     uint32_t ocr;
     uint32_t high_capacity;
     uint32_t cid[4];
@@ -214,10 +216,18 @@ uint32_t bcm_sd_clock_field(uint32_t base_hz, uint32_t target_hz);
 uint32_t bcm_sd_csd_sectors(const uint32_t resp[4]);
 int bcm_sd_init(void);
 int bcm_sd_read_block(uint32_t lba, uint32_t *buf);
+int bcm_sd_read_blocks(uint32_t lba, uint32_t count, uint32_t *buf);
 int bcm_mbr_first_partition(const uint8_t *s, uint32_t *type, uint32_t *lba);
 int bcm_fat_parse_bpb(const uint8_t *s, struct fat_info *f);
 uint32_t bcm_fat_root_lba(uint32_t part_lba, const struct fat_info *f);
 uint32_t bcm_fat_dir_scan(const uint8_t *s, uint8_t first_name[11]);
+int bcm_fat_find_root_file(uint32_t part_lba, const struct fat_info *f,
+                           const uint8_t name11[11], uint32_t *first_cluster,
+                           uint32_t *file_size);
+int bcm_fat_read_file(uint32_t part_lba, const struct fat_info *f,
+                      uint32_t first_cluster, uint32_t file_size,
+                      uint8_t *dst, uint32_t max_bytes,
+                      void (*progress)(uint32_t done, uint32_t total));
 
 /*
  * Watchdog 2 (BCM21553_WDT_BASE1), the one Linux's bcm_watchdog drives
@@ -255,10 +265,14 @@ int  bcm_gpt_poll_tick(void);   /* 1 if a tick expired (and was acked) */
 uint32_t bcm_gpt_wait_ticks(uint32_t ticks, uint32_t max_polls);
 
 void bcm_lcdc_test_bars(void);
+void bcm_lcdc_fill_rect(unsigned x0, unsigned y0, unsigned x1, unsigned y1,
+                        uint32_t rgb);
 uint32_t bcm_lcdc_cr(void);
 uint32_t bcm_lcdc_status(void);
 
 void bcm_soft_reset(uint32_t reboot_mode) __attribute__((noreturn));
+void bcm_sd_pinmux(void);
+int  bcm_pmu_enable_sd(void);
 
 void bcm_log_init(void);
 void bcm_log_putc(char c);

@@ -66,12 +66,75 @@ static uint32_t loops_per_ticks(uint32_t n)
 }
 
 static uint32_t sector[128] __attribute__((aligned(32)));
+static uint8_t cfg_buf[BCM_CHAIN_CONFIG_MAX] __attribute__((aligned(32)));
 
+/* Progress bar geometry on the 240x320 panel during SD ROM loading. */
+#define BAR_X0  20u
+#define BAR_Y0  150u
+#define BAR_X1  219u
+#define BAR_Y1  169u
+#define BAR_IN_X0 (BAR_X0 + 2u)
+#define BAR_IN_Y0 (BAR_Y0 + 2u)
+#define BAR_IN_X1 (BAR_X1 - 2u)
+#define BAR_IN_Y1 (BAR_Y1 - 2u)
+#define BAR_IN_W  (BAR_IN_X1 - BAR_IN_X0 + 1u)
+
+static uint32_t bar_filled;
+
+static void bar_init(void)
+{
+    bar_filled = 0u;
+    bcm_lcdc_fill_rect(0u, 0u, SCREEN_W - 1u, SCREEN_H - 1u, 0x00081018u);
+    bcm_lcdc_fill_rect(BAR_X0, BAR_Y0, BAR_X1, BAR_Y1, 0x00B0C0D0u);
+    bcm_lcdc_fill_rect(BAR_IN_X0, BAR_IN_Y0, BAR_IN_X1, BAR_IN_Y1, 0x00101820u);
+}
+
+static void bar_progress(uint32_t done, uint32_t total)
+{
+    uint32_t w;
+
+    bcm_wdt_kick();
+    if (total == 0u) {
+        return;
+    }
+    /* Avoid 32-bit overflow: done <= 64 MiB, scale by >> 10 first. */
+    w = ((done >> 10) * BAR_IN_W) / ((total >> 10) ? (total >> 10) : 1u);
+    if (w > BAR_IN_W) {
+        w = BAR_IN_W;
+    }
+    if (w > bar_filled) {
+        bcm_lcdc_fill_rect(BAR_IN_X0 + bar_filled, BAR_IN_Y0,
+                           BAR_IN_X0 + w - 1u, BAR_IN_Y1, 0x0000C890u);
+        bar_filled = w;
+    }
+}
+
+static void write_board_config(const uint8_t *src, uint32_t len)
+{
+    volatile uint8_t *dst = (volatile uint8_t *)BCM_BOARD_CONFIG_ADDR;
+    uint32_t i;
+
+    if (len >= BCM_CHAIN_CONFIG_MAX) {
+        len = BCM_CHAIN_CONFIG_MAX - 1u;
+    }
+    while (len > 0u && (src[len - 1u] == '\n' || src[len - 1u] == '\r' ||
+                        src[len - 1u] == ' ' || src[len - 1u] == 0u)) {
+        len--;
+    }
+    for (i = 0u; i < BCM_CHAIN_CONFIG_MAX; i++) {
+        dst[i] = i < len ? src[i] : 0u;
+    }
+    ((volatile uint32_t *)BCM_CRUMB_ADDR)[CRUMB_CHAIN_CFG_LEN] =
+        len | ((uint32_t)dst[0] << 16);
+}
+
+#ifdef BOOTSTUB_DIAG
 static uint32_t pack4(const uint8_t *p)
 {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
+#endif
 
 static void sd_failed(void)
 {
@@ -83,6 +146,7 @@ static void sd_failed(void)
     bcm_uart_puts("\n");
 }
 
+#ifdef BOOTSTUB_DIAG
 /*
  * Step 6 (first half): bring up the card and read, never write, the MBR,
  * the FAT boot sector and the first root-directory sector; time a 128 KiB
@@ -166,6 +230,143 @@ static void sd_probe(void)
     bcm_uart_puts("sd speed ok\n");
     stage(STAGE_SD_SPEED);
 }
+#endif
+
+/*
+ * Cold-boot / self-load path: look for SYMBIAN.IMG (and optional SYMBIAN.CFG)
+ * in the FAT32 root directory of partition 1, stream the ROM to 0x81800000
+ * with multi-block CMD18, stage the board config at 0x28006000, and jump into
+ * the EKA2 bootstrap. Returns only if no image was found or an error occurred.
+ */
+static void sd_boot_if_present(void)
+{
+    static const uint8_t img_name[11] = {
+        'S', 'Y', 'M', 'B', 'I', 'A', 'N', ' ', 'I', 'M', 'G'
+    };
+    static const uint8_t cfg_name[11] = {
+        'S', 'Y', 'M', 'B', 'I', 'A', 'N', ' ', 'C', 'F', 'G'
+    };
+    const uint8_t *b = (const uint8_t *)sector;
+    struct fat_info fat;
+    uint32_t type = 0u, lba = 0u;
+    uint32_t img_cl = 0u, img_size = 0u;
+    uint32_t cfg_cl = 0u, cfg_size = 0u;
+    uint32_t t0, elapsed;
+    int part, r;
+
+    if (bcm_sd_init()) {
+        bcm_crumb(CRUMB_SD_PRESENT, bcm_sd.present_state);
+        sd_failed();
+        return;
+    }
+    bcm_crumb(CRUMB_SD_OCR, bcm_sd.ocr);
+    bcm_crumb(CRUMB_SD_RCA, bcm_sd.rca);
+    bcm_crumb(CRUMB_SD_SECTORS, bcm_sd.sectors);
+    bcm_crumb(CRUMB_SD_CAPS, bcm_sd.caps);
+    bcm_crumb(CRUMB_SD_CID3, bcm_sd.cid[3]);
+    bcm_crumb(CRUMB_SD_PRESENT, bcm_sd.present_state);
+    stage(STAGE_SD_INIT);
+
+    if (bcm_sd_read_block(0u, sector)) {
+        sd_failed();
+        return;
+    }
+    part = bcm_mbr_first_partition(b, &type, &lba);
+    bcm_crumb(CRUMB_SD_MBR, ((uint32_t)b[510] << 16) | ((uint32_t)b[511] << 24) |
+                            (type << 8) | ((uint32_t)part & 0xFFu));
+    bcm_crumb(CRUMB_SD_PART_LBA, lba);
+    if (part < 0) {
+        bcm_sd.err = 0x30000000u | ((uint32_t)-part);
+        sd_failed();
+        return;
+    }
+    stage(STAGE_SD_MBR);
+
+    if (bcm_sd_read_block(lba, sector)) {
+        sd_failed();
+        return;
+    }
+    if (bcm_fat_parse_bpb(b, &fat) || !fat.is_fat32) {
+        bcm_sd.err = 0x31000000u;
+        sd_failed();
+        return;
+    }
+    bcm_crumb(CRUMB_SD_FAT_GEOM, fat.sectors_per_cluster | (fat.fats << 8) |
+                                 (fat.is_fat32 << 16));
+    bcm_crumb(CRUMB_SD_FS_TYPE_HI, fat.fs_type_hi);
+    bcm_crumb(CRUMB_SD_FS_TYPE_LO, fat.fs_type_lo);
+    stage(STAGE_SD_FAT);
+
+    r = bcm_fat_find_root_file(lba, &fat, img_name, &img_cl, &img_size);
+    if (r != 0) {
+        bcm_uart_puts("sd boot: SYMBIAN.IMG not found\n");
+        return;
+    }
+    if (img_size == 0u || img_size > BCM_CHAIN_ROM_MAX) {
+        bcm_uart_puts("sd boot: bad SYMBIAN.IMG size ");
+        bcm_uart_puthex(img_size);
+        bcm_uart_puts("\n");
+        bcm_sd.err = 0x32000000u;
+        sd_failed();
+        return;
+    }
+
+    bar_init();
+
+    /* Optional SYMBIAN.CFG board config string. */
+    if (bcm_fat_find_root_file(lba, &fat, cfg_name, &cfg_cl, &cfg_size) == 0 &&
+        cfg_size > 0u) {
+        uint32_t to_read = cfg_size < (BCM_CHAIN_CONFIG_MAX - 1u)
+                               ? cfg_size
+                               : (BCM_CHAIN_CONFIG_MAX - 1u);
+        if (bcm_fat_read_file(lba, &fat, cfg_cl, to_read, cfg_buf,
+                              BCM_CHAIN_CONFIG_MAX - 1u, (void (*)(uint32_t, uint32_t))0) == 0) {
+            write_board_config(cfg_buf, to_read);
+            bcm_uart_puts("sd boot: SYMBIAN.CFG ");
+            bcm_uart_puthex(to_read);
+            bcm_uart_puts(" bytes\n");
+        } else {
+            write_board_config(cfg_buf, 0u);
+            bcm_uart_puts("sd boot: SYMBIAN.CFG read error\n");
+        }
+    } else {
+        write_board_config(cfg_buf, 0u);
+        bcm_uart_puts("sd boot: no SYMBIAN.CFG\n");
+    }
+
+    bcm_uart_puts("sd boot: loading SYMBIAN.IMG ");
+    bcm_uart_puthex(img_size);
+    bcm_uart_puts(" bytes (hs=");
+    bcm_uart_puthex(bcm_sd.high_speed);
+    bcm_uart_puts(")\n");
+
+    t0 = bcm_irq_ticks;
+    r = bcm_fat_read_file(lba, &fat, img_cl, img_size,
+                          (uint8_t *)BCM_CHAIN_ROM_ADDR, BCM_CHAIN_ROM_MAX,
+                          bar_progress);
+    elapsed = bcm_irq_ticks - t0;
+    if (r != 0) {
+        bcm_lcdc_fill_rect(BAR_IN_X0, BAR_IN_Y0, BAR_IN_X1, BAR_IN_Y1, 0x00E02020u);
+        bcm_sd.err = bcm_sd.err ? bcm_sd.err : (0x33000000u | ((uint32_t)-r));
+        sd_failed();
+        return;
+    }
+
+    bcm_lcdc_fill_rect(BAR_IN_X0, BAR_IN_Y0, BAR_IN_X1, BAR_IN_Y1, 0x0020E060u);
+    bcm_crumb(CRUMB_SD_READ_TICKS, elapsed);
+    bcm_crumb(CRUMB_SD_ERR, 0u);
+    bcm_crumb(CRUMB_CHAIN_ROM, BCM_CHAIN_ROM_ADDR);
+    bcm_crumb(CRUMB_CHAIN_SIZE, img_size);
+    bcm_uart_puts("sd boot: loaded in ");
+    bcm_uart_puthex(elapsed);
+    bcm_uart_puts(" ticks -> EKA2\n");
+
+    bcm_irq_disable();
+    bcm_intc_mask_all();
+    bcm_crumb(CRUMB_WDT_CR, bcm_wdt_start(CHAIN_WDT_TIMEOUT_S));
+    stage(STAGE_SD_BOOT);
+    bcm_chain_jump(BCM_CHAIN_ROM_ADDR);
+}
 
 /*
  * EKA2 chain load: if kexec_stub "chain" left a descriptor, hand over to the
@@ -220,7 +421,9 @@ static void chain_if_requested(void)
 
 void bcm_boot_main(uint32_t machine, uint32_t atags)
 {
+#ifdef BOOTSTUB_DIAG
     uint32_t ticks;
+#endif
 
     bcm_crumb_clear();
     /* Safety net first: any hang from here on resets into recovery and
@@ -256,14 +459,13 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     stage(STAGE_VARIANT);
 
     /* Linux (under kexec) or the bootloader leaves sources enabled:
-     * mask and clear everything, then enable only the tick. UART and
-     * LCD_TEAR get their handlers in a later milestone. */
+     * mask and clear everything, then enable only the tick. */
     bcm_intc_mask_all();
     bcm_intc_enable(IRQ_GPT1);
-    bcm_uart_puts("intc ok\n");
     stage(STAGE_INTC);
 
     bcm_gpt_start_1khz();
+#ifdef BOOTSTUB_DIAG
     ticks = bcm_gpt_wait_ticks(1024u, GPT_CHECK_POLLS);
     bcm_crumb(CRUMB_TICKS, ticks);
     bcm_crumb(CRUMB_GPT_CSR,
@@ -325,11 +527,33 @@ void bcm_boot_main(uint32_t machine, uint32_t atags)
     stage(STAGE_CACHES);
 
     sd_probe();
+#else
+    /* Fast path: MMU + vectors + IRQ tick + caches on, then boot SYMBIAN.IMG
+     * from SD FAT32 if present. Falls back to test bars + recovery reset. */
+    bcm_crumb(CRUMB_GPT_CSR,
+              *bcm_reg(BCM21553_GPTIMER_BASE, GPT_CSR(GPT_TICK_CHANNEL)));
+    stage(STAGE_GPT);
+    bcm_crumb(CRUMB_SCTLR_MMU, bcm_mmu_enable());
+    stage(STAGE_MMU);
+    bcm_vectors_install();
+    stage(STAGE_VECTORS);
+    bcm_irq_ticks = 0;
+    bcm_irq_enable();
+    bcm_crumb(CRUMB_SCTLR_CACHE, bcm_caches_enable());
+    stage(STAGE_CACHES);
+
+    sd_boot_if_present();
+
+    /* No SYMBIAN.IMG or load failed: show bars unless error bar is already up. */
+    if (!(bcm_diag_flags & DIAG_SD_FAIL)) {
+        bcm_lcdc_test_bars();
+    }
+#endif
 
 #ifdef BOOTSTUB_NO_RESET
-    for (ticks = 0;;) {
-        if (bcm_irq_ticks - ticks >= 1024u) {
-            ticks = bcm_irq_ticks;
+    for (uint32_t t = 0;;) {
+        if (bcm_irq_ticks - t >= 1024u) {
+            t = bcm_irq_ticks;
             bcm_uart_putc('.');
         }
     }

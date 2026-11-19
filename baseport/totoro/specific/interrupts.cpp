@@ -150,12 +150,13 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 // E1 bring-up: stop kicking after ~2 min of ticks, so even a
 // fully working boot ends in a watchdog reset into CWM with the log ring
 // intact, instead of needing a battery pull that would wipe it.
+// Board config totoro.run_s=0 sets RunTicks=0 (unlimited; WDT still catches hangs).
 const TUint32 KE1RunTicks = 120 * 1024;	// default 2 minutes; board config totoro.run_s overrides
 TUint32 SyborgInterrupt::RunTicks = KE1RunTicks;
 
 void SyborgInterrupt::KickWatchdog()
 {
-	if (TickCount >= RunTicks)
+	if (RunTicks && TickCount >= RunTicks)
 	{
 		if (TickCount == RunTicks)
 			{

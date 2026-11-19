@@ -7,7 +7,7 @@ CMD_CRC, CMD_IDX, CMD_DATA = 1 << 3, 1 << 4, 1 << 5
 R1 = RSP_48 | CMD_CRC | CMD_IDX
 
 # Commands the bring-up driver is allowed to send (no writes, ever).
-READ_ONLY_COMMANDS = {0, 2, 3, 7, 8, 9, 17, 55}
+READ_ONLY_COMMANDS = {0, 2, 3, 6, 7, 8, 9, 17, 18, 55}
 READ_ONLY_APP_COMMANDS = {6, 41}
 WRITE_COMMANDS = {24, 25, 27, 28, 29, 32, 33, 38, 42, 56}
 
@@ -107,3 +107,73 @@ def unpack_name(w0: int, w1: int, w2: int) -> str:
     raw = struct.pack("<III", w0, w1, w2)[:11]
     base, ext = raw[:8].decode("latin-1").rstrip(), raw[8:].decode("latin-1").rstrip()
     return f"{base}.{ext}" if ext else base
+
+
+def fat32_cluster_lba(part_lba: int, f: dict, cluster: int) -> int:
+    first_data = part_lba + f["reserved"] + f["fats"] * f["sectors_per_fat"]
+    return first_data + (cluster - 2) * f["sectors_per_cluster"]
+
+
+def fat32_next_cluster(read_sector, part_lba: int, f: dict, cluster: int) -> int:
+    if cluster < 2:
+        return 0
+    fat_lba = part_lba + f["reserved"] + (cluster >> 7)
+    sec = read_sector(fat_lba)
+    entry, = struct.unpack_from("<I", sec, (cluster & 127) * 4)
+    return entry & 0x0FFFFFFF
+
+
+def fat32_find_root_file(read_sector, part_lba: int, f: dict, name11: bytes) -> tuple[int, int] | None:
+    if not f["is_fat32"] or f["root_cluster"] < 2:
+        return None
+    cl = f["root_cluster"]
+    for _ in range(256):
+        if cl < 2 or cl >= 0x0FFFFFF8:
+            break
+        base = fat32_cluster_lba(part_lba, f, cl)
+        for sec_i in range(f["sectors_per_cluster"]):
+            sec = read_sector(base + sec_i)
+            for i in range(16):
+                e = sec[32 * i: 32 * i + 32]
+                if e[0] == 0x00:
+                    return None
+                if e[0] == 0xE5 or e[11] == 0x0F or (e[11] & 0x18):
+                    continue
+                if e[:11] == name11:
+                    hi, = struct.unpack_from("<H", e, 20)
+                    lo, = struct.unpack_from("<H", e, 26)
+                    size, = struct.unpack_from("<I", e, 28)
+                    return ((hi << 16) | lo), size
+        cl = fat32_next_cluster(read_sector, part_lba, f, cl)
+    return None
+
+
+def fat32_read_file(read_sector, part_lba: int, f: dict, first_cluster: int, file_size: int) -> bytes:
+    """Mirror of bcm_fat_read_file (cluster-chain streaming with contiguous runs)."""
+    out = bytearray()
+    cl = first_cluster
+    remaining = file_size
+    spc = f["sectors_per_cluster"]
+    while remaining > 0:
+        if cl < 2 or cl >= 0x0FFFFFF8:
+            raise ValueError("truncated cluster chain")
+        run_start = run_end = cl
+        run_clusters = 1
+        need_sectors = (remaining + 511) // 512
+        next_cl = 0x0FFFFFFF
+        while run_clusters * spc < need_sectors:
+            next_cl = fat32_next_cluster(read_sector, part_lba, f, run_end)
+            if next_cl == 0:
+                raise ValueError("FAT read error")
+            if next_cl != run_end + 1 or run_clusters * spc >= 512:
+                break
+            run_end = next_cl
+            run_clusters += 1
+        start_lba = fat32_cluster_lba(part_lba, f, run_start)
+        run_sectors = min(run_clusters * spc, need_sectors)
+        for s in range(run_sectors):
+            chunk = min(remaining, 512)
+            out.extend(read_sector(start_lba + s)[:chunk])
+            remaining -= chunk
+        cl = next_cl
+    return bytes(out)

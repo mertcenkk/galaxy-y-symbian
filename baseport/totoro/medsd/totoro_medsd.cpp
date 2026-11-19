@@ -221,6 +221,12 @@ TInt TSdCard::Init()
 	{
 	iErr = 0;
 	iRca = 0;
+	// Cold-boot support (board_sysconfig SYSCFG_SDHC3): SD3 mux, CMD/DAT pull-ups, 6 mA drive
+	SetReg32(KHwBaseSysCfg + 0x00, Reg32(KHwBaseSysCfg + 0x00) & ~0x3u);
+	SetReg32(KHwBaseSysCfg + 0x0C,
+			 (Reg32(KHwBaseSysCfg + 0x0C) & ~((3u << 19) | (3u << 22))) | (1u << 19) | (1u << 22));
+	SetReg32(KHwBaseSysCfg + 0x20,
+			 (Reg32(KHwBaseSysCfg + 0x20) & ~((7u << 6) | (7u << 9))) | (4u << 6) | (4u << 9));
 	SetReg32(KHwBaseSysCfg + KHoSysCfgSdio3AhbClkEn, 1);
 	SetReg32(KHwBaseClkPwr + KHoClkPwrSdio3Enable, 1);
 	Kern::NanoWait(2000000);

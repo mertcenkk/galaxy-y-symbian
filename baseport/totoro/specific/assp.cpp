@@ -256,10 +256,15 @@ EXPORT_C void Syborg::Init3()
 	Kern::Printf("totoro: board config [%s%s]", cfg, p[i] ? "..." : "");
 	}
 	{
-	TInt runS = BoardConfigIntValue("totoro.run_s", 0);
-	if (runS > 0)
+	TInt runS = BoardConfigIntValue("totoro.run_s", -1);
+	if (runS == 0)
+		SyborgInterrupt::RunTicks = 0;		// 0 = unlimited (WDT still guards against hangs)
+	else if (runS > 0)
 		SyborgInterrupt::RunTicks = (TUint32)runS * 1024;
-	Kern::Printf("totoro: watchdog run %d s", SyborgInterrupt::RunTicks / 1024);
+	if (SyborgInterrupt::RunTicks)
+		Kern::Printf("totoro: watchdog run %d s", SyborgInterrupt::RunTicks / 1024);
+	else
+		Kern::Printf("totoro: watchdog run unlimited");
 	}
 	{
 	TInt r = TotoroModemInit();

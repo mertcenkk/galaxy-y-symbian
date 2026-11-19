@@ -16,6 +16,8 @@ from s5360.sd import (
     fat_dir_scan,
     fat_parse_bpb,
     fat_root_lba,
+    fat32_find_root_file,
+    fat32_read_file,
     mbr_first_partition,
     raw_csd_to_sdhci_resp,
     sdclk_hz,
@@ -89,6 +91,63 @@ class TestFat(unittest.TestCase):
     def test_name_unpack(self):
         w = struct.unpack("<III", b"LOST    DIR\x00")
         self.assertEqual(unpack_name(*w), "LOST.DIR")
+
+    def test_fat32_find_and_read_fragmented_file(self):
+        part_lba, spc, reserved, fats, spf = 2048, 2, 32, 2, 4
+        bpb = bytearray(512)
+        struct.pack_into("<HBHB", bpb, 11, 512, spc, reserved, fats)
+        struct.pack_into("<I", bpb, 36, spf)
+        struct.pack_into("<I", bpb, 44, 2)  # root starts at cluster 2
+        bpb[82:90] = b"FAT32   "
+        bpb[510:512] = b"\x55\xaa"
+        f = fat_parse_bpb(bytes(bpb))
+        first_data = part_lba + reserved + fats * spf
+
+        # Build FAT: root dir spans clusters 2 -> 5 -> EOF;
+        # SYMBIAN.IMG spans 3 -> 4 -> 7 -> EOF (contiguous 3..4 then jump to 7);
+        # SYMBIAN.CFG lives in cluster 6 (short partial sector).
+        fat_sec = bytearray(512)
+        fat_entries = {2: 5, 5: 0x0FFFFFFF, 3: 4, 4: 7, 7: 0x0FFFFFFF, 6: 0x0FFFFFFF}
+        for cl, nxt in fat_entries.items():
+            struct.pack_into("<I", fat_sec, cl * 4, nxt)
+
+        sectors = {part_lba + reserved: bytes(fat_sec)}
+        # Root cluster 2: filled with deleted entries so lookup continues to cluster 5
+        del_sec = bytearray(512)
+        for i in range(16):
+            del_sec[32 * i] = 0xE5
+        for s in range(spc):
+            sectors[first_data + (2 - 2) * spc + s] = bytes(del_sec)
+
+        # Root cluster 5: SYMBIAN.IMG (2500 bytes, cl=3) and SYMBIAN.CFG (23 bytes, cl=6)
+        root2 = bytearray(512)
+        root2[0:11] = b"SYMBIAN IMG"
+        root2[11] = 0x20
+        struct.pack_into("<H", root2, 20, 0)
+        struct.pack_into("<H", root2, 26, 3)
+        struct.pack_into("<I", root2, 28, 2500)
+        root2[32:43] = b"SYMBIAN CFG"
+        root2[43] = 0x20
+        struct.pack_into("<H", root2, 52, 0)
+        struct.pack_into("<H", root2, 58, 6)
+        struct.pack_into("<I", root2, 60, 23)
+        sectors[first_data + (5 - 2) * spc] = bytes(root2)
+
+        payload = bytes((i * 37) & 0xFF for i in range(2500))
+        cfg = b"totoro.run_s=0;lcd.hs=1"
+        # Cluster 3 (1024 B), Cluster 4 (1024 B), Cluster 7 (452 B + padding)
+        for idx, cl in enumerate((3, 4, 7)):
+            chunk = payload[idx * 1024:(idx + 1) * 1024].ljust(1024, b"\xAA")
+            sectors[first_data + (cl - 2) * spc] = chunk[:512]
+            sectors[first_data + (cl - 2) * spc + 1] = chunk[512:1024]
+        sectors[first_data + (6 - 2) * spc] = cfg.ljust(512, b"\x00")
+
+        read_sec = lambda lba: sectors.get(lba, bytes(512))
+        self.assertEqual(fat32_find_root_file(read_sec, part_lba, f, b"SYMBIAN IMG"), (3, 2500))
+        self.assertEqual(fat32_find_root_file(read_sec, part_lba, f, b"SYMBIAN CFG"), (6, 23))
+        self.assertIsNone(fat32_find_root_file(read_sec, part_lba, f, b"MISSING BIN"))
+        self.assertEqual(fat32_read_file(read_sec, part_lba, f, 3, 2500), payload)
+        self.assertEqual(fat32_read_file(read_sec, part_lba, f, 6, 23), cfg)
 
 
 class TestReadOnlyDriver(unittest.TestCase):
