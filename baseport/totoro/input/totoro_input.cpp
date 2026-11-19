@@ -16,6 +16,7 @@
  */
 
 #include <kernel/kernel.h>
+#include <kernel/kern_priv.h>	// hang dump: DThread, DSession, RMessageK, DObjectCon
 #include <e32hal.h>
 #include <u32hal.h>
 #include <e32keys.h>
@@ -381,6 +382,302 @@ void DTotoroInput::Event(const TRawEvent& aEvent)
 const TUint32 KRebootChordMask = (1u << 0) | (1u << 8) | (1u << 16);
 const TInt KRebootChordPolls = 75;		// ~1.5 s at 20 ms/poll
 
+// ---- hang dump (2026-11-19): who waits on whom, printed by the reboot chord before the restart --------
+// For a phone that hangs idle (Switch off: 92 % idle, no modem traffic) the 8 KB log ring shows nothing
+// of the user side. The chord walks the kernel's session and thread containers and prints, cheapest
+// first (the ring keeps the newest lines, so the most decisive come last):
+//   HD A client>server fN   async request of a shutdown actor (SysAp, sysstart, akncapserver), accepted
+//   HD W thread state obj   thread waiting on a semaphore / mutex / condition variable
+//   HD Q client>server fN   message delivered but not yet received: the server's thread is stuck
+//   HD S client>server fN   synchronous call accepted but not completed: the client is blocked on it
+// Runs on DfcThread0 (thread context: the container mutexes may be waited on). Debug aid only.
+#define iMState iWaitLink.iSpare1		// as the kernel's own sipc.cpp
+const TInt KHangDumpMax = 30;			// lines per category
+const TInt KHangMsgsPerSession = 8;
+
+static TBuf8<0x100> HangName;			// DfcThread0 only: kept off its small stack
+static TBuf8<0x100> HangLine;
+
+static void HangAppend(TDes8& aBuf, DObject* aObj)
+	{
+	if (!aObj)
+		{
+		if (aBuf.Length() < aBuf.MaxLength())
+			aBuf.Append('-');
+		return;
+		}
+	HangName.Zero();
+	aObj->TraceAppendName(HangName, ETrue);
+	TInt b = HangName.Locate('[');		// "SysAp[100058f3]0001" -> "SysAp"
+	if (b >= 0)
+		HangName.SetLength(b);
+	aBuf.Append(HangName.Left(aBuf.MaxLength() - aBuf.Length()));
+	}
+
+static void HangAppendThread(TDes8& aBuf, DThread* aThread)
+	{
+	if (aThread)
+		{
+		HangAppend(aBuf, aThread->iOwningProcess);
+		if (aBuf.Length() + 2 <= aBuf.MaxLength())
+			aBuf.Append(_L8("::"));
+		}
+	HangAppend(aBuf, aThread);
+	}
+
+static TBool HangActor(const TDesC8& aClient)
+	{
+	return aClient.Find(_L8("SysAp")) >= 0 || aClient.Find(_L8("sysstart")) >= 0	// names as the IPC trace
+		|| aClient.Find(_L8("akncap")) >= 0;										// shows them (no FindF here)
+	}
+
+struct SHangMsg
+	{
+	DThread* iClient;
+	TInt iFunction;
+	TUint8 iType;
+	TUint8 iState;		// 'Q' delivered, 'A' accepted
+	};
+
+const TInt KHangStuckMax = 4;
+static DServer* HangStuck[KHangStuckMax];	// servers with queued (unreceived) messages, from the Q pass
+static TInt HangStuckCount;
+
+static void HangDumpSessions(DObjectCon& aCon, TUint8 aMode)
+	{
+	TInt shown = 0, total = 0;
+	SHangMsg m[KHangMsgsPerSession];
+	aCon.Wait();
+	for (TInt i = 0; i < aCon.Count(); i++)
+		{
+		DSession* s = (DSession*)aCon[i];
+		if (!s)
+			continue;
+		TInt n = 0;
+		NKern::LockSystem();
+		DServer* svr = s->iServer;
+		SDblQueLink* anchor = &s->iMsgQ.iA;
+		TInt guard = 64;
+		for (SDblQueLink* l = anchor->iNext; l && l != anchor && n < KHangMsgsPerSession && --guard; l = l->iNext)
+			{
+			RMessageK* k = _LOFF(l, RMessageK, iSessionLink);
+			TUint8 st = k->IsAccepted() ? 'A' : k->IsDelivered() ? 'Q' : 0;
+			if (!st)
+				continue;
+			m[n].iClient = k->iClient;
+			m[n].iFunction = k->iFunction;
+			m[n].iType = k->iMsgType;
+			m[n].iState = st;
+			n++;
+			}
+		NKern::UnlockSystem();
+		for (TInt j = 0; j < n; j++)
+			{
+			total++;
+			const SHangMsg& x = m[j];
+			TBool show = aMode == 'Q' ? x.iState == 'Q'
+					   : aMode == 'S' ? x.iState == 'A' && x.iType == RMessageK::ESync
+					   : x.iState == 'A' && x.iType != RMessageK::ESync;
+			if (show && aMode == 'Q' && svr)
+				{
+				TInt k = 0;
+				while (k < HangStuckCount && HangStuck[k] != svr)
+					k++;
+				if (k == HangStuckCount && HangStuckCount < KHangStuckMax)
+					HangStuck[HangStuckCount++] = svr;
+				}
+			if (!show || shown >= (aMode == 'A' ? 8 : KHangDumpMax))	// A: mostly idle notifications
+				continue;
+			HangLine.Zero();
+			HangAppendThread(HangLine, x.iClient);
+			if (aMode == 'A' && !HangActor(HangLine))
+				continue;
+			if (HangLine.Length() < HangLine.MaxLength())
+				HangLine.Append('>');
+			HangAppend(HangLine, svr);
+			Kern::Printf("HD %c %S f%d", aMode, &HangLine, x.iFunction);
+			shown++;
+			}
+		}
+	aCon.Signal();
+	Kern::Printf("HD %c: %d shown, %d outstanding", aMode, shown, total);
+	}
+
+static void HangDumpThreads(DObjectCon& aCon)
+	{
+	TInt shown = 0, waiting = 0;
+	aCon.Wait();
+	for (TInt i = 0; i < aCon.Count(); i++)
+		{
+		DThread* t = (DThread*)aCon[i];
+		if (!t)
+			continue;
+		TUint8 st = t->iMState;
+		if (st < DThread::EWaitSemaphore || st > DThread::EWaitCondVarSuspended || st == DThread::EHoldMutexPending)
+			continue;
+		waiting++;
+		if (shown >= KHangDumpMax)
+			continue;
+		HangLine.Zero();
+		HangAppendThread(HangLine, t);
+		if (HangLine.Length() < HangLine.MaxLength())
+			HangLine.Append(' ');
+		HangAppend(HangLine, (DObject*)t->iWaitObj);
+		Kern::Printf("HD W %S st%d", &HangLine, st);
+		shown++;
+		}
+	aCon.Signal();
+	Kern::Printf("HD W: %d shown, %d waiting", shown, waiting);
+	}
+
+// A stuck server (messages queued, never received): what its thread is in, and every request its
+// process has outstanding with other servers (the next link of the chain).
+//   HD O server thread mM nN    m: DThread::iMState, n: nanokernel state (2 = waiting on its request
+//                               semaphore, i.e. User::WaitForRequest / an active scheduler; 3 sleep; 4 blocked)
+//   HD O client>server fN Q|A   a request of that process: Q not yet received, A received, not completed
+static void HangDumpContext(DThread* aThread);
+
+static void HangDumpOwner(DObjectCon& aCon, DServer* aSvr)
+	{
+	DThread* owner = aSvr->iOwningThread;
+	HangLine.Zero();
+	HangAppend(HangLine, aSvr);
+	if (HangLine.Length() < HangLine.MaxLength())
+		HangLine.Append(' ');
+	HangAppendThread(HangLine, owner);
+	Kern::Printf("HD O %S m%d n%d", &HangLine, owner ? owner->iWaitLink.iSpare1 : -1,
+				 owner ? owner->iNThread.iSpare1 : -1);
+	if (!owner)
+		return;
+	HangDumpContext(owner);
+	DProcess* proc = owner->iOwningProcess;
+	TInt shown = 0;
+	SHangMsg m[KHangMsgsPerSession];
+	aCon.Wait();
+	for (TInt i = 0; i < aCon.Count() && shown < KHangDumpMax; i++)
+		{
+		DSession* s = (DSession*)aCon[i];
+		if (!s)
+			continue;
+		TInt n = 0;
+		NKern::LockSystem();
+		DServer* svr = s->iServer;
+		SDblQueLink* anchor = &s->iMsgQ.iA;
+		TInt guard = 64;
+		for (SDblQueLink* l = anchor->iNext; l && l != anchor && n < KHangMsgsPerSession && --guard; l = l->iNext)
+			{
+			RMessageK* k = _LOFF(l, RMessageK, iSessionLink);
+			TUint8 st = k->IsAccepted() ? 'A' : k->IsDelivered() ? 'Q' : 0;
+			if (!st || !k->iClient || k->iClient->iOwningProcess != proc)
+				continue;
+			m[n].iClient = k->iClient;
+			m[n].iFunction = k->iFunction;
+			m[n].iType = k->iMsgType;
+			m[n].iState = st;
+			n++;
+			}
+		NKern::UnlockSystem();
+		for (TInt j = 0; j < n && shown < KHangDumpMax; j++)
+			{
+			HangLine.Zero();
+			HangAppendThread(HangLine, m[j].iClient);
+			if (HangLine.Length() < HangLine.MaxLength())
+				HangLine.Append('>');
+			HangAppend(HangLine, svr);
+			Kern::Printf("HD O %S f%d %c%s", &HangLine, m[j].iFunction, m[j].iState,
+						 m[j].iType == RMessageK::ESync ? " sync" : "");
+			shown++;
+			}
+		}
+	aCon.Signal();
+	Kern::Printf("HD O: %d requests of that process", shown);
+	}
+
+// Where a stuck server thread sits in its own code: the user registers saved at its last exec call, and
+// every word of its user stack that points into a loaded module (return addresses, newest first).
+//   HD P pc=module+off lr=module+off sp=ADDR
+//   HD P sp+OFF module+off
+static TBool HangCodeName(TDes8& aBuf, TUint32 aAddr, DProcess* aProc)
+	{
+	DCodeSeg* seg = Kern::CodeSegFromAddress(aAddr, aProc);		// caller holds Kern::AccessCode()
+	if (!seg)
+		return EFalse;
+	TInt room = aBuf.MaxLength() - aBuf.Length() - 10;			// "+" and up to 8 hex digits
+	if (room <= 0)
+		return ETrue;
+	aBuf.Append(seg->iRootName.Left(room));
+	aBuf.Append('+');
+	aBuf.AppendNum(aAddr - seg->iRunAddress, EHex);
+	return ETrue;
+	}
+
+static TUint32 HangStack[96];
+
+static void HangDumpContext(DThread* aThread)
+	{
+	TUint32 regs[32];
+	memclr(regs, sizeof(regs));
+	TUint32 avail = 0;
+	NKern::ThreadGetUserContext(&aThread->iNThread, regs, avail);	// TArmRegSet: R0..R15, flags, DACR
+	TUint32 sp = regs[13], lr = regs[14], pc = regs[15];
+	DProcess* proc = aThread->iOwningProcess;
+	Kern::AccessCode();
+	HangLine.Zero();
+	HangLine.Append(_L8("pc="));
+	if (!HangCodeName(HangLine, pc, proc))
+		HangLine.AppendNumFixedWidth(pc, EHex, 8);
+	HangLine.Append(_L8(" lr="));
+	if (!HangCodeName(HangLine, lr, proc))
+		HangLine.AppendNumFixedWidth(lr, EHex, 8);
+	Kern::EndAccessCode();
+	Kern::Printf("HD P %S sp=%08x mask=%x", &HangLine, sp, avail);
+	if (!(avail & (1u << 13)) || !sp)
+		return;
+	TInt r = Kern::ThreadRawRead(aThread, (const TAny*)sp, HangStack, sizeof(HangStack));
+	if (r != KErrNone)
+		{
+		Kern::Printf("HD P stack read %d", r);
+		return;
+		}
+	// XIP ROM code (0x80000000..) has no DCodeSeg to name it: those words are printed raw, for
+	// qembian's tools/syb_sym.py addr (the firmware's ROM keeps its own addresses in the hybrid)
+	TInt shown = 0;
+	Kern::AccessCode();
+	for (TInt i = 0; i < (TInt)(sizeof(HangStack) / 4) && shown < 24; i++)
+		{
+		TUint32 w = HangStack[i];
+		TBool rom = w >= 0x80000000u && w < 0x83000000u;
+		TBool ramcode = w >= 0x70000000u && w < 0x80000000u;
+		if (!rom && !ramcode)
+			continue;
+		HangLine.Zero();
+		if (!HangCodeName(HangLine, w, proc))
+			{
+			HangLine.Append(rom ? _L8("rom ") : _L8("code "));
+			HangLine.AppendNumFixedWidth(w, EHex, 8);
+			}
+		Kern::EndAccessCode();
+		Kern::Printf("HD P sp+%03x %S", i * 4, &HangLine);
+		Kern::AccessCode();
+		shown++;
+		}
+	Kern::EndAccessCode();
+	}
+
+static void HangDump()
+	{
+	DObjectCon* const* cons = Kern::Containers();
+	Kern::Printf("HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)");
+	HangStuckCount = 0;
+	HangDumpSessions(*cons[ESession], 'A');
+	HangDumpThreads(*cons[EThread]);
+	HangDumpSessions(*cons[ESession], 'Q');
+	for (TInt i = 0; i < HangStuckCount; i++)
+		HangDumpOwner(*cons[ESession], HangStuck[i]);
+	HangDumpSessions(*cons[ESession], 'S');
+	}
+#undef iMState
+
 void DTotoroInput::PollKeys()
 	{
 	TUint32 pressed = ~Reg32(KHwBaseGpio + KHoKeypadKpssr0);
@@ -388,6 +685,7 @@ void DTotoroInput::PollKeys()
 		{
 		if (++iChordPolls == KRebootChordPolls)
 			{
+			HangDump();
 			Kern::Printf("totoro: reboot chord (VolUp+VolDown+Home) -> recovery");
 			Kern::Restart(0);
 			}

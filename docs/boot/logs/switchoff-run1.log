@@ -1,0 +1,228 @@
+--- log: 357878 chars written ---
+
+ press 12 events 257 ms, 0 overflows, at 483,17
+
+totoro LCD: 271 synchronous pushes (total in 725 out 725)
+
+totoro LCD: 271 WSERV updates, 301 checks, 164 sent, 36 skipped busy in 30090 ms; per check: discard 139 us, read 3543 us; per frame: start 261 us, DMA done within 21725 us, DMA exact 7764 us (5 timed)
+
+totoro touch down 185,317
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 70 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 70 68 00 00 
+
+totoro touch up 185,317
+
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 633,82
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e0c8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro touch down 28,266
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 71 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 71 68 00 00 
+
+totoro SD: in 30797 ms: 669 reads, 7382 blocks (355 multi-block commands), 926 ms, 125 us/block; 259 writes, 678 blocks, 777 ms, 1146 us/block; ROFS cache 295 hits 188 misses; 1580 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro touch up 28,266
+
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 531,317
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e0c8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+SYBCODE: Z:\sys\bin\cfmwecaengine.dll code=70410000+89a8 data=00000000+0 bss=00000000+0 ep=70410000
+
+SYBCODE: Z:\sys\bin\SenXml.dll code=703a8000+73dc data=00000000+0 bss=00000000+0 ep=703a8000
+
+SYBCODE: Z:\sys\bin\cfmwecaserviceui.exe code=70000000+6a84 data=00400000+0 bss=00400000+0 ep=70000000
+
+SYBCODE: Z:\sys\bin\iaupdateapi.dll code=70580000+ee8 data=00000000+0 bss=00000000+0 ep=70580000
+
+SYBCODE: Z:\sys\bin\iaupdatetools.dll code=70610000+44c data=00000000+0 bss=00000000+0 ep=70610000
+
+SYBCODE: Z:\sys\bin\CfmwMsgServ.exe code=70470000+1374 data=00400000+0 bss=00400000+0 ep=70470000
+
+SYBCODE: Z:\sys\bin\iaupdateengine.dll code=70bb8000+b62c data=00000000+0 bss=00000000+0 ep=70bb8000
+
+SYBCODE: Z:\sys\bin\iaupdaterfiles.dll code=70bc8000+16f0 data=00000000+0 bss=00000000+0 ep=70bc8000
+
+SYBCODE: Z:\sys\bin\ncdengine_20019119.dll code=70bd0000+63c data=00000000+0 bss=00000000+0 ep=70bd0000
+
+SYBCODE: Z:\sys\bin\ncdutils_20019119.dll code=70bd8000+47fc data=00000000+0 bss=00000000+0 ep=70bd8000
+
+SYBCODE: Z:\sys\bin\iaupdate.exe code=70ba0000+c138 data=00400000+c bss=0040000c+0 ep=70ba0000
+
+SYBCODE: Z:\sys\bin\ncddevicemgmt_20019119.dll code=70738000+5288 data=00000000+0 bss=00000000+0 ep=70738000
+
+SYBCODE: Z:\sys\bin\ncdproxy_20019119.dll code=70708000+2a1a4 data=00000000+0 bss=00000000+0 ep=70708000
+
+SYBCODE: Z:\sys\bin\ncdserver_20019119.exe code=708f0000+6dbf8 data=00400000+3c bss=0040003c+0 ep=708f0000
+
+ISCPEER: ch 7 send (12): 00 00 00 09 06 00 00 00 06 1d 2d 00 
+
+ISCPEER: ch 7 deliver (12): 00 6c 00 09 06 00 07 00 06 1e 2d 24 
+
+totoro prof: 56.5% ekern.exe::Null
+
+totoro prof: 7.1% ALF::ALF
+
+totoro prof: 7.1% EwSrv.exe::Wserv
+
+totoro perf: idle 53.5%, LCD push 4.3% (200 frames, 6764 us each), log 415 chars/s, clock mode f
+
+totoro touch down 210,317
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 72 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 72 68 00 00 
+
+totoro touch up 211,317
+
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,43
+
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 05 00 00 80 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+
+ISCPEER: ch 36 send (48): 00 00 00 77 2a 00 00 00 00 01 00 02 00 00 00 14 00 00 00 00 00 01 00 00 ff ff ff ff fe 01 00 00 01 00 00 10 00 06 01 00 11 0a 6c 19 0b 00 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 77 06 00 24 00 00 09 00 00 
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e0c8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+
+totoro touch down 207,192
+
+totoro touch up 207,192
+
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 383,49
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e0c8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro touch down 210,311
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 73 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 73 68 00 00 
+
+totoro touch up 210,311
+
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 621,44
+
+totoro touch down 233,230
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 74 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 74 68 00 00 
+
+totoro touch up 231,71
+
+SYBSTUB: exyin press 40 events 859 ms, 0 overflows, at 141,13
+
+totoro touch down 188,317
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 75 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 75 68 00 00 
+
+totoro touch up 188,317
+
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 633,77
+
+totoro touch down 192,317
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 76 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 76 68 00 00 
+
+totoro touch up 200,317
+
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,59
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e170 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f5e0c8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro accel: 730 samples in 30 s, now x -140 y 578 z 796 mg
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 2/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 1/10
+
+totoro key VolUp up (scan 0xa2)
+
+totoro key VolDown up (scan 0xa3)
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 2/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 1/10
+
+totoro key Home down (scan 0xb4)
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

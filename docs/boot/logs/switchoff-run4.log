@@ -1,0 +1,204 @@
+--- log: 280253 chars written ---
+
+YBSTUB: DisplayDriver u-1 ctl 11 a1=00f6e0f8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro touch down 161,98
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 24 67 80 0a 0b 00 00 0f 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 24 68 00 00 
+
+totoro touch up 161,97
+
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 193,118
+
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 05 00 00 80 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+
+ISCPEER: ch 36 send (48): 00 00 00 77 2a 00 00 00 00 01 00 02 00 00 00 14 00 00 00 00 00 01 00 00 ff ff ff ff fe 01 00 00 01 00 00 10 00 06 01 00 11 0a 76 0a 0b 00 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 77 06 00 24 00 00 09 00 00 
+
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c822cb50 exited (type 0 reason 0); not faulting
+
+ISCPEER: ch 7 send (20): 00 00 00 02 0e 00 00 00 00 06 00 01 0d 08 06 06 00 00 00 00 
+
+ISCPEER: ch 7 deliver (16): 00 6c 00 02 0a 00 07 00 00 07 00 00 00 00 00 00 
+
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8131aa0 exited (type 0 reason 0); not faulting
+
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c813eb60 exited (type 0 reason 0); not faulting
+
+totoro LCD: 46 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 46 WSERV updates, 96 checks, 38 sent, 6 skipped busy in 30024 ms; per check: discard 229 us, read 5694 us; per frame: start 416 us, DMA done within 28413 us, DMA exact 7474 us (2 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 88.9% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 1.4% EwSrv.exe::Wserv
+
+totoro perf: idle 85.0%, LCD push 1.4% (11 frames, 41038 us each), log 83 chars/s, clock mode f
+
+totoro accel: 731 samples in 30 s, now x 15 y 0 z 984 mg
+
+totoro SD: in 43416 ms: 70 reads, 815 blocks (30 multi-block commands), 126 ms, 155 us/block; 0 writes, 0 blocks, 0 ms, 0 us/block; ROFS cache 41 hits 24 misses; 47 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 58 checks, 0 sent, 0 skipped busy in 30024 ms; per check: discard 248 us, read 6229 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 93.8% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.1% !SensorServer::SensrvMain
+
+totoro perf: idle 89.7%, LCD push 1.2% (0 frames, 0 us each), log 23 chars/s, clock mode f
+
+totoro accel: 730 samples in 30 s, now x 15 y -15 z 1000 mg
+
+SYBSTUB: accelerometerldd ctl 0 -> 0
+
+SYBSTUB: accelerometerldd request 9
+
+SYBLCD: display off requested (ignored)
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 26 06 03 01 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 26 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x9 args 0000000d 00403ca4 completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (40): 00 00 00 3a 22 00 00 00 28 20 00 00 00 00 00 00 00 00 00 01 00 22 00 02 12 04 00 00 14 0c 00 00 ff ff 27 10 00 01 00 00 
+
+ISCPEER: ch 35 deliver (40): 00 6c 00 3a 22 00 23 00 28 21 00 00 00 00 00 00 00 00 00 01 00 22 00 02 12 04 00 00 14 0c 00 00 ff ff 27 10 00 01 00 00 
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 2a 20 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 2a 21 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+SYBLCD: display off requested (ignored)
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 2c 20 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 2c 21 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30012 ms; per check: discard 243 us, read 6221 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 93.5% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.2% Home screen::Home screen
+
+totoro perf: idle 90.9%, LCD push 1.2% (0 frames, 0 us each), log 59 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 243 us, read 6212 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 242 us, read 6214 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.0% sqlsrv.exe::!SQL Server
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 18 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30011 ms; per check: discard 245 us, read 6210 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro SD: in 148962 ms: 20 reads, 194 blocks (13 multi-block commands), 35 ms, 181 us/block; 10 writes, 12 blocks, 15 ms, 1278 us/block; ROFS cache 4 hits 5 misses; 44 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 58 checks, 0 sent, 0 skipped busy in 30018 ms; per check: discard 240 us, read 6217 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.1% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.0% efile.exe::DriveThread_02
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 25 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30013 ms; per check: discard 244 us, read 6210 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 246 us, read 6208 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 16 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 258 out 258)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 245 us, read 6210 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro key Home down (scan 0xb4)
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

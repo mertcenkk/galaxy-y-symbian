@@ -1,0 +1,240 @@
+--- log: 279464 chars written ---
+
+40): 00 6c 00 3a 22 00 23 00 26 21 00 00 00 00 00 00 00 00 00 01 00 22 00 02 12 04 00 00 14 0c 00 00 ff ff 27 10 00 01 00 00 
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 28 20 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 28 21 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+SYBLCD: display off requested (ignored)
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 2a 20 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 2a 21 00 00 00 00 00 00 00 00 00 02 00 22 00 01 12 04 00 00 
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30016 ms; per check: discard 244 us, read 6231 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 92.9% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.3% Home screen::Home screen
+
+totoro perf: idle 89.5%, LCD push 1.2% (0 frames, 0 us each), log 67 chars/s, clock mode f
+
+totoro SD: in 30582 ms: 27 reads, 256 blocks (18 multi-block commands), 45 ms, 176 us/block; 0 writes, 0 blocks, 0 ms, 0 us/block; ROFS cache 6 hits 6 misses; 39 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 243 us, read 6217 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.0% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro prof: 0.0% centralrepositorysrv.e::!CentralRepository
+
+totoro perf: idle 91.5%, LCD push 1.2% (0 frames, 0 us each), log 22 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 58 checks, 0 sent, 0 skipped busy in 30018 ms; per check: discard 242 us, read 6214 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.0% sqlsrv.exe::!SQL Server
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 18 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30012 ms; per check: discard 242 us, read 6214 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro SD: in 99693 ms: 2 reads, 4 blocks (1 multi-block commands), 6 ms, 1587 us/block; 10 writes, 12 blocks, 13 ms, 1094 us/block; ROFS cache 0 hits 0 misses; 23 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 244 us, read 6214 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.1% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.0% sqlsrv.exe::!SQL Server
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 24 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 239 us, read 6218 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 247 us, read 6208 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 16 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 58 checks, 0 sent, 0 skipped busy in 30017 ms; per check: discard 238 us, read 6217 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro prof: 94.3% ekern.exe::Null
+
+totoro prof: 5.6% ekern.exe::DfcThread0
+
+totoro perf: idle 91.8%, LCD push 1.2% (0 frames, 0 us each), log 13 chars/s, clock mode f
+
+totoro LCD: 0 synchronous pushes (total in 183 out 183)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30011 ms; per check: discard 242 us, read 6215 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash e4a6c016 diff 82243 px(0,1)=ffffffff px(120,160)=ffffffff px(10,300)=ffffffff
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 16 chars/s, clock mode f
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro key Home down (scan 0xb4)
+
+HD: hang dump (A actor async, W waits, Q queued, S sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>CdlServer f3
+
+HD A akncapserver::akncapserver>!AknSkinServer f6
+
+HD A akncapserver::akncapserver>TfxServer f20
+
+HD A akncapserver::akncapserver>!Windowserver f65630
+
+HD A akncapserver::akncapserver>!ViewServer f16
+
+HD A akncapserver::akncapserver>!ViewServer f4
+
+HD A akncapserver::OOM FW>!Windowserver f65541
+
+HD A SysAp::SysAp>!FileServer f3
+
+HD A SysAp::SysAp>!CentralRepository f23
+
+HD A SysAp::SysAp>!CentralRepository f20
+
+HD A SysAp::SysAp>!CentralRepository f20
+
+HD A SysAp::SysAp>!CentralRepository f20
+
+HD A SysAp::SysAp>!CentralRepository f20
+
+HD A SysAp::SysAp>!CentralRepository f20
+
+HD A SysAp::SysAp>!CentralRepository f23
+
+HD A SysAp::SysAp>!CentralRepository f23
+
+HD A SysAp::SysAp>CdlServer f3
+
+HD A SysAp::SysAp>!AknSkinServer f6
+
+HD A: 30 shown, 540 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A2 Local-c813b210 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A2 Local-c813b2d0 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A2 Local-c813bf30 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A2 Local-c813bff0 st3
+
+HD W CFServer.exe::Local-c81cfd90 Local-c81d01f8 st3
+
+HD W CFServer.exe::Local-c81ea1b8 Local-c81e7458 st3
+
+HD W CFServer.exe::Local-c81ea600 Local-c8175f88 st3
+
+HD W CFServer.exe::Local-c81eaa48 Local-c81ebe70 st3
+
+HD W CFServer.exe::Local-c81eb198 Local-c81ebf58 st3
+
+HD W CFServer.exe::Local-c81eb5e0 Local-c81ec060 st3
+
+HD W CFServer.exe::Local-c81eba28 Local-c81ec168 st3
+
+HD W: 11 shown, 11 waiting
+
+HD Q SysAp::SysAp>!ConnectionMonitorServer f15
+
+HD Q Dataconnectionlogger.exe::DataConnectionLogger>!ConnectionMonitorServer f-1
+
+HD Q ALWAYSONLINESTARTER.exe::!AlwaysOnlineManagerServer>!ConnectionMonitorServer f-1
+
+HD Q: 3 shown, 540 outstanding
+
+HD S: 0 shown, 540 outstanding
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

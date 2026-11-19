@@ -1,0 +1,246 @@
+--- log: 279442 chars written ---
+
+ updates, 58 checks, 0 sent, 0 skipped busy in 30017 ms; per check: discard 243 us, read 6213 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+SYBLCD: fb probe hash cb48398a diff 81844 px(0,1)=ff000000 px(120,160)=ff000000 px(10,300)=ff000000
+
+totoro prof: 94.2% ekern.exe::Null
+
+totoro prof: 5.7% ekern.exe::DfcThread0
+
+totoro prof: 0.0% sqlsrv.exe::!SQL Server
+
+totoro perf: idle 91.7%, LCD push 1.2% (0 frames, 0 us each), log 17 chars/s, clock mode f
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro SD: in 75269 ms: 2 reads, 33 blocks (1 multi-block commands), 7 ms, 215 us/block; 10 writes, 12 blocks, 12 ms, 1002 us/block; ROFS cache 0 hits 1 misses; 22 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro LCD: 0 synchronous pushes (total in 91 out 91)
+
+totoro LCD: 0 WSERV updates, 57 checks, 0 sent, 0 skipped busy in 30010 ms; per check: discard 238 us, read 6218 us; per frame: start 0 us, DMA done within 0 us, DMA exact 0 us (0 timed)
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c44 completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 37 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 37 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 7 send (20): 00 00 00 01 0e 00 00 00 06 28 00 01 03 08 00 00 00 01 00 a3 
+
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+
+totoro key Home down (scan 0xb4)
+
+totoro key VolDown up (scan 0xa3)
+
+totoro key Home up (scan 0xb4)
+
+totoro key VolUp up (scan 0xa2)
+
+totoro key Lock switch down (scan 0xb3)
+
+totoro key Lock switch up (scan 0xb3)
+
+ISCPEER: ch 7 send (24): 00 00 00 01 12 00 00 00 06 28 00 01 03 0c 00 00 00 02 00 a3 00 b3 00 00 
+
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 39 06 03 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 39 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 3b 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 3b 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 3d 20 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 3d 21 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 3f 06 03 01 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 3f 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 41 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 41 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 42 67 40 4b 03 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 42 68 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 43 67 40 00 04 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 43 68 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 44 67 40 4b 03 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 44 68 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 45 67 40 00 04 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 45 68 00 00 
+
+SYBSTUB: install accelerometerldd (S60 5th, sensor present)
+
+SYBSTUB: accelerometerldd open unit -1 ver 1.0.1816 by !SensorServer::Ssy@12
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+SYBSTUB: accelerometerldd request 7
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+SYBSTUB: accelerometerldd ctl 6 -> 0
+
+SYBSTUB: accelerometerldd request 0
+
+totoro accel: 519 samples in 143 s, now x 156 y 390 z 906 mg
+
+SYBSTUB: accelerometerldd publish (156,390,906) mg -> 0
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 47 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 47 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 49 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 49 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 4b 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 4b 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 4d 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 4d 29 00 e9 ff 00 00 00 
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f080b0 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro key Home down (scan 0xb4)
+
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A: 8 shown, 552 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A3 Local-c813b230 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A3 Local-c813b2f0 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A4 Local-c813bf50 st3
+
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A4 Local-c813c010 st3
+
+HD W CFServer.exe::Local-c81cccd0 Local-c81ca390 st3
+
+HD W CFServer.exe::Local-c81da820 Local-c8175de0 st3
+
+HD W CFServer.exe::Local-c81dac80 Local-c8175ee8 st3
+
+HD W CFServer.exe::Local-c81db1f0 Local-c81dc8e0 st3
+
+HD W CFServer.exe::Local-c81db650 Local-c81dc9c8 st3
+
+HD W CFServer.exe::Local-c81dbbc0 Local-c81dcad0 st3
+
+HD W CFServer.exe::Local-c81dc020 Local-c81dcbd8 st3
+
+HD W: 11 shown, 11 waiting
+
+HD Q Dataconnectionlogger.exe::DataConnectionLogger>!ConnectionMonitorServer f-1
+
+HD Q ALWAYSONLINESTARTER.exe::!AlwaysOnlineManagerServer>!ConnectionMonitorServer f-1
+
+HD Q: 2 shown, 552 outstanding
+
+HD O !ConnectionMonitorServer CONNMONEXE.EXE::!ConnectionMonitorServer m2 n2
+
+HD P pc=8028d0d4 lr=80297685 sp=00405cf0 mask=1eff0
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!SocketServer f85 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40020 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40024 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40018 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f20086 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f20092 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f1000062 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f24015 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!CentralRepository f23 A
+
+HD O: 10 requests of that process
+
+HD S: 0 shown, 552 outstanding
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

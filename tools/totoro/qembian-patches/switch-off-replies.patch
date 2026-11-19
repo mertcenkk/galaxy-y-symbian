@@ -1,0 +1,75 @@
+--- a/platform/isi/replies-bb5.txt
++++ b/platform/isi/replies-bb5.txt
+@@ -8,6 +8,7 @@
+ reply 1B 2E 2F len=16 00 01 F0 00 00 10                   # PP: product profile bits (nsb>=1)
+ reply 0A 0B 0C 00 01 04 04 00 00                          # NET_RSSI_GET
+ reply 0A 36 37 00 01 2C 04 01 00                          # NET_RAT
++reply 0A 00 01 00 01 00 04 06 00                          # NET_MODEM_REG_STATUS_GET (old numbering, S60 5th): OK, NET_REG_INFO_COMMON, NOSERV_NOSIM (6), as C8 00; the C handler answers it only with sim.present (and runs first then). Unanswered, the 5800 connection monitor (CONNMON.DLL+0x4280: RMobilePhone::GetNetworkRegistrationStatus, IPC 20054, then User::WaitForRequest) blocked from boot on the slower handset, queued every later client and hung Switch off: SysAp waited on it forever (symbian-s5360 2026-11-19, hang dump)
+ reply C8 36 37 00 01 2C 04 01 00                          # NET_RAT on PN_MODEM_NETWORK (Symbian^3 TSY): unanswered, Anna's connection monitor waited on its ETel request forever and the home screen on it
+ reply C8 00 01 00 01 00 04 06 00                          # NET_MODEM_REG_STATUS_GET on PN_MODEM_NETWORK: OK, NET_REG_INFO_COMMON, NOSERV_NOSIM (6), as 0A 00 (docs/devices/nokia-n95-8gb-rm320/n95-isc-isi-protocol-2.md 3.1.7)
+ reply 17 00 01 01 01 00 04 02 00                          # GSS (old id) op 0
+@@ -16,6 +17,7 @@
+ reply 17 0A 0B 01 02 16 04 07 07 15 04 01 00
+ reply 17 08 09 01 01 13 04 01 00                          # SAEm op 0x08 (sb 0x13)
+ reply 15 16 79 00 00                                      # MTC RF status: normal
++reply 02 06 07 00 00 00 00 00 00                          # SMS_PP_ROUTING (01 set / 00 release, sb 0D) -> 07, cause 00 OK at [10] as the C handler: that handler answers only with sim.present and modem.sms = pp-routing (and runs first then); otherwise unanswered, and at Switch off the 5800 waits for the release (02 06 {00 01 0d 08 06 06}) forever, so SysAp never sent MTC_POWER_OFF_REQ (symbian-s5360 2026-11-19, handset log)
+ reply 31 11 12 01                                         # GSS 0x11 {00 FF FF 00 00 00} -> 12 {01}; unanswered, N8 Belle and 701/808 retried it every 10 s and reached NormalRfOff ~80 s late (on: real N8 Delight, no SIM, phonet 2026-11-11)
+ reply 31 19 1A 00 00 00 00 00 00 00 00 00 00 00 03          # GSS 0x19 (on: real N8 Delight, no SIM, phonet 2026-11-11)
+ reply 31 30 31 00 00 01 00 55 55                         # GSS 0x30 (on: real N8 Delight, phonet)
+--- /dev/null
++++ b/tests/isi_replies_test.py
+@@ -0,0 +1,54 @@
++#!/usr/bin/env python3
++"""Host-only regression tests for the fake modem's canned reply tables (tools/isi.py gen-table; no QEMU, no phone).
++
++  python3 tests/isi_replies_test.py
++"""
++import os
++import subprocess
++import sys
++import tempfile
++import unittest
++
++ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++
++
++def table(device):
++    """the reply table QEMU and the totoro kernel load for DEVICE: rows [res, req, resp, len, data...] (hex)"""
++    tab = os.path.join(tempfile.mkdtemp(), 'replies.tab')
++    subprocess.run([sys.executable, os.path.join(ROOT, 'tools/isi.py'), 'gen-table', tab], cwd=ROOT, check=True,
++                   capture_output=True, env=dict(os.environ, SYBORG_DEVICE=device))
++    with open(tab) as f:
++        return [ln.split('#')[0].split() for ln in f if ln.strip() and not ln.startswith('#')]
++
++
++class SwitchOffSmsRouting(unittest.TestCase):
++    """5800 Switch off hang (2026-11-19): at shutdown the SMS stack releases PP routing (02 06 {00 01 0d 08 06 06 ..})
++    and waits for 07. Without sim.present / modem.sms = pp-routing the C handler skips it, so the canned table must
++    answer it, or SysAp never reaches MTC_POWER_OFF_REQ and the phone hangs on the shutdown screen."""
++    def test_5800_switch_off_sms_routing_release_answered(self):
++        rows = [r for r in table('nokia-5800-rm356') if r[:2] == ['02', '06']]
++        self.assertEqual(len(rows), 1, 'exactly one reply for PN_SMS 06')
++        res, req, resp, n, *data = rows[0]
++        self.assertEqual(resp, '07')
++        self.assertEqual(int(n, 16), len(data))
++        self.assertEqual(data, ['00'] * 6, 'same body as the pp-routing C handler: cause 00 OK')
++
++
++class NetRegStatusNoSim(unittest.TestCase):
++    """5800 connection monitor hung from boot (2026-11-19): CONNMON.DLL calls RMobilePhone::GetNetworkRegistrationStatus
++    (IPC 20054) and waits synchronously; the TSY sends PN_NETWORK NET_MODEM_REG_STATUS_GET (0A 00), which the C handler
++    answers only with sim.present. Unanswered, every later client queued on the server and SysAp's Switch off waited on
++    it forever. Without a SIM the table must answer it as it answers C8 00 (the same request, new numbering)."""
++    def test_5800_net_reg_status_get_answered_without_sim(self):
++        rows = table('nokia-5800-rm356')
++        old = [r for r in rows if r[:2] == ['0A', '00']]
++        new = [r for r in rows if r[:2] == ['C8', '00']]
++        self.assertEqual(len(old), 1, 'exactly one reply for PN_NETWORK 00')
++        self.assertEqual(old[0][2], '01')
++        self.assertEqual(int(old[0][3], 16), len(old[0][4:]))
++        self.assertEqual(len(new), 1)
++        self.assertEqual(old[0][2:], new[0][2:], 'same answer as the PN_MODEM_NETWORK request: NOSERV_NOSIM')
++
++
++if __name__ == '__main__':
++    unittest.main()

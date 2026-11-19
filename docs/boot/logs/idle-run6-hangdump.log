@@ -1,0 +1,260 @@
+--- log: 282916 chars written ---
+
+ mode f
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro SD: in 57814 ms: 4 reads, 96 blocks (3 multi-block commands), 11 ms, 121 us/block; 0 writes, 0 blocks, 0 ms, 0 us/block; ROFS cache 3 hits 3 misses; 3 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c44 completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 37 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 37 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 7 send (20): 00 00 00 01 0e 00 00 00 06 28 00 01 03 08 00 00 00 01 00 a3 
+
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+
+totoro key Home down (scan 0xb4)
+
+totoro key Home up (scan 0xb4)
+
+totoro key VolUp up (scan 0xa2)
+
+totoro key VolDown up (scan 0xa3)
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f09040 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+
+totoro key Lock switch down (scan 0xb3)
+
+totoro key Lock switch up (scan 0xb3)
+
+ISCPEER: ch 7 send (24): 00 00 00 01 12 00 00 00 06 28 00 01 03 0c 00 00 00 02 00 a3 00 b3 00 00 
+
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 39 06 03 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 39 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 3b 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 3b 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 3d 20 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 3d 21 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+
+totoro LCD: power up, fb lin cd500000 phys 85b00000
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 3f 06 03 01 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 3f 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 41 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 41 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 42 67 40 4b 03 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 42 68 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 43 67 40 00 04 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 43 68 00 00 
+
+SYBSTUB: install accelerometerldd (S60 5th, sensor present)
+
+SYBSTUB: accelerometerldd open unit -1 ver 1.0.1816 by !SensorServer::Ssy@12
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+SYBSTUB: accelerometerldd request 7
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 44 67 40 4b 03 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 44 68 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 45 67 40 00 04 00 00 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 45 68 00 00 
+
+SYBSTUB: accelerometerldd ctl 6 -> 0
+
+SYBSTUB: accelerometerldd request 0
+
+totoro accel: 364 samples in 210 s, now x 234 y 437 z 921 mg
+
+SYBSTUB: accelerometerldd publish (234,437,921) mg -> 0
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 47 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 47 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 49 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 49 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 4b 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 4b 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 4d 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 4d 29 00 e9 ff 00 00 00 
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro key VolUp up (scan 0xa2)
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown up (scan 0xa3)
+
+totoro key VolUp up (scan 0xa2)
+
+totoro key VolUp down (scan 0xa2)
+
+totoro audio: volume 10/10
+
+totoro key VolDown down (scan 0xa3)
+
+totoro audio: volume 9/10
+
+totoro key Home down (scan 0xb4)
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 4f 06 03 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 4f 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 51 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 51 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A: 8 shown, 555 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 7AA189B8000002A1 Local-c813b260 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA18A78000002A1 Local-c813b320 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA263D0000002A2 Local-c813bf80 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA26490000002A2 Local-c813c040 st3
+
+HD W CFServer.exe::Local-c819ed88 Local-c819f300 st3
+
+HD W CFServer.exe::Local-c81ea1d8 Local-c8176168 st3
+
+HD W CFServer.exe::Local-c81ea748 Local-c81ec178 st3
+
+HD W CFServer.exe::Local-c81eaba8 Local-c81ec280 st3
+
+HD W CFServer.exe::Local-c81eb420 Local-c81ec388 st3
+
+HD W CFServer.exe::Local-c81eb868 Local-c81ec490 st3
+
+HD W CFServer.exe::Local-c81ebcb0 Local-c81ec598 st3
+
+HD W: 11 shown, 11 waiting
+
+HD Q Messaging::Messaging>!ConnectionMonitorServer f3
+
+HD Q Dataconnectionlogger.exe::DataConnectionLogger>!ConnectionMonitorServer f3
+
+HD Q: 2 shown, 555 outstanding
+
+HD O !ConnectionMonitorServer CONNMONEXE.EXE::!ConnectionMonitorServer m2 n2
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!SocketServer f85 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40020 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40024 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f40018 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f20086 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f20092 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f1000062 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!EtelServer f24015 A
+
+HD O CONNMONEXE.EXE::!ConnectionMonitorServer>!CentralRepository f23 A
+
+HD O: 10 requests of that process
+
+HD S: 0 shown, 555 outstanding
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

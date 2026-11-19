@@ -815,7 +815,47 @@ Ringtones too (below). Not yet: the on-screen volume bar, the vibra motor.
    - `specific/assp.cpp` / `specific/interrupts.cpp`: `totoro.run_s=0` now sets `RunTicks = 0`, keeping WDT2 kicked indefinitely (real kernel hangs still reset into CWM, default remains 120 s if omitted). `profile.toml` now defaults to `totoro.run_s=0`.
    - Verified on the handset: ran cleanly for **9 minutes 10 seconds** (`562,546` ticks, 85–94 % idle, zero crashes).
    - `input/totoro_input.cpp`: holding **`VolUp + VolDown + Home` for ~1.5 s** triggers `Kern::Restart(0)` for an immediate clean soft reset back into CWM with scratch RAM intact.
-   - **Open (5800 "Switch off!" menu stall):** Tapping Power → *Switch off!* shows the Nokia shutdown splash and stalls without sending `MTC_POWER_OFF_REQ`. Diagnosed in QEMU (`nokia-5800-rm356`): after drawing the splash and cancelling ETel/audio routing, `SysAp::SysAp` calls into `CONNMON.DLL` (`SysAp+0x6b06` → `CONNMON_ord8` → `ord138` → `ord2` → `ord68` → `User::WaitForRequest`) and blocks indefinitely before ever reaching `Starter` / `MTC_POWER_OFF_REQ`.
+   - **Switch off (solved 2026-11-19, below).** Power → *Switch off!* used to stop on the Nokia shutdown screen.
+
+## Switch off: the connection monitor blocked from boot (2026-11-19, solved)
+
+*Switch off!* now powers the handset off (owner, 2026-11-19). Before, the phone sat on the Nokia shutdown
+screen for minutes, 92 % idle, no modem traffic, `MTC_POWER_OFF_REQ` never sent.
+
+- **Cause.** The connection monitor server (`CONNMONEXE.EXE`) was stuck **from boot**: at start-up
+  `CONNMON.DLL+0x4280` calls `RMobilePhone::GetNetworkRegistrationStatus` (`etelmm.dll` ord 557, ETel IPC
+  `0x4e47+15` = 20054) and waits with `User::WaitForRequest`. The TSY turns it into `PN_NETWORK` (0x0A)
+  `NET_MODEM_REG_STATUS_GET_REQ` (00), which qembian's fake modem answered in C only with `sim.present`; the
+  5800 profile has no SIM, so it was never answered. Every later request to the server only queued, and at
+  Switch off SysAp's (function 15) waited on it forever, before ever handing over to Starter.
+- **Why QEMU did not show it.** The same request is unanswered in QEMU, but there the connection monitor had
+  finished its start-up first; the QEMU 5800 shutdown completes (trace boot: SysAp → StarterServer, system
+  state 117, `MTC_POWER_OFF_REQ` 8.6 s later, QEMU off). A timing difference, so the handset is the reference.
+- **Fix.** `tools/totoro/qembian-patches/switch-off-replies.patch` (shared BB5 reply table):
+  `reply 0A 00 01 00 01 00 04 06 00` (OK, NOSERV_NOSIM, the same answer as the existing `C8 00`), and
+  `reply 02 06 07 …` for the SMS PP-routing release that shutdown also sends unanswered (harmless, but it was
+  the first suspect). The C handlers still run first when a SIM is configured. Regression tests:
+  qembian `tests/isi_replies_test.py` (`NetRegStatusNoSim`, `SwitchOffSmsRouting`). The reply table is
+  compiled into the variant (`gen_modem.py` → `modem_replies.inc`): a table change needs `tools/totoro/build.sh`
+  and a full `hybrid.py`, not `--no-standins`.
+- **Logs.** `docs/boot/logs/switchoff-run{1..5}*.log`, `idle-run{6,7,8}*.log`.
+
+### Hang dump on the reboot chord
+
+`input/totoro_input.cpp`: the reboot chord (`VolUp + VolDown + Home`, ~1.5 s) first prints who waits on whom
+into the log ring, then restarts into CWM. Read it with `kexec_stub log` (lines `HD`, most decisive last):
+
+| Line | Meaning |
+|---|---|
+| `HD A client>server fN` | accepted async request of SysAp / sysstart / akncapserver (8 at most; mostly idle notifications) |
+| `HD W thread obj stN` | thread waiting on a semaphore / mutex / condition variable (`DThread::iMState`) |
+| `HD Q client>server fN` | delivered but never received: **the server's thread is stuck** |
+| `HD O server thread mM nN` | that stuck server's thread (`n2` = waiting on its request semaphore) and below it every request its process has outstanding (`Q`/`A`, 8 per session) |
+| `HD P pc=… lr=… sp=…` / `HD P sp+OFF rom ADDR` | its saved user registers and the code addresses on its user stack; XIP ROM addresses are raw: name them with qembian `tools/syb_sym.py addr ADDR` and disassemble with `ARM_OBJDUMP=/usr/bin/arm-none-eabi-objdump tools/xipdis.py core-flat.img core.json MODULE.DLL` |
+| `HD S client>server fN` | synchronous call accepted, not completed: the client is blocked on it |
+
+It found this hang in three runs without a debugger. Caveat: it waits on the kernel's container mutexes; if a
+hang ever holds one, the chord does not restart (battery pull, log lost).
 
 2. **SD self-loading `boot_stub.bin` (`STAGE_SD_BOOT = 0x21`).**
    - `assp-bcm21553/src/sd.c`: added read-only multi-block `CMD18` (auto-CMD12, up to 128 sectors/burst), `CMD6` 26 MHz high-speed switch (with MBR verification & default-speed fallback), and a read-only FAT32 cluster-chain root file lookup & streaming reader (`bcm_fat_find_root_file` / `bcm_fat_read_file`), mirrored and tested in `s5360/sd.py` & `tests/test_sd.py` (strictly read-only enforced).
