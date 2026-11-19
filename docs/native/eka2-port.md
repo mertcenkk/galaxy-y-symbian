@@ -721,7 +721,7 @@ unanswered and Autolock was killed with -33 after 2 x 30 s. Now `reply 08 07 08 
 `reply 08 04 05 00 00` (nokiatsy's dispatch at 0x8099403c). The repeating READ_IMSI (09 1D) requests
 come from RightsServer (DRM), answered "not available"; harmless.
 
-## Sound, part A (2026-11-16, in progress): a test tone through the Galaxy Y loudspeaker
+## Sound, part A (2026-11-16 → 2026-11-19, solved): a test tone through the Galaxy Y loudspeaker
 
 Background: the 5800's own audio (RAPIDO DSP shared memory) is unsolved in qembian too, so full sound
 needs (A) a Galaxy Y PCM output and (B) PCM out of the 5800's audio engine. This is A.
@@ -763,17 +763,13 @@ by hand there (`tools/totoro/audio/cwm-audtest.sh`, peek-tool commands `i2cset`,
   at +0x474; the kernel's copy matches). Every mode: config `0x0881` (8 biquads, output from stage 8, clip 1;
   bit 0 reads back as 0). 12 sections of `[0,0,0,0,0x100000]` (identity), except loudspeaker mode 4 which has
   two real sections (7, 8). Saved as `rom/out/audio-capture/bq-mode4.bin`.
-- **Open**: loading those same coefficients from user space (config first, then 4x60 words through
-  `0xF9A/0xF9C/0xF9E`, as `chal_audiomixer_CfgIirCoeff`) never gave a clean tone: buzz/click or silence,
-  also slowed down, with `MPM_FORCEOFF` set, and on a fresh boot before the mixer ever ran. Bypass
-  (NUM 0 with OUTSEL 8) did not work either. The last runs also mixed in the poly compensation filter mode
-  (FIR coefficients are never loaded on a fresh boot; the working runs were all IIR), so the next round
-  needs a clean control first.
-
-Next: on a fresh CWM boot, replicate the driver's whole `AUDDRV_SetAudioMode` + playback start in order
-(`audio_vdriver_audvoc.c`), confirm it plays, then remove steps to find what the coefficient load depends on.
-Alternative: trace the driver's MMIO writes during its first `alsatone`.
-Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps.
+- **Solved (2026-11-19):** Comparing `cwm-audtest.sh` against Linux's `AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT)` (`csl_aud_drv_hw.c`) and the live ALSA capture (`cwm-alsa-playing-full.txt`) revealed two bugs:
+  1. **Order vs `PLYEN`:** `cwm-audtest.sh` loaded `BIQUAD_CFG` (`0xFF6`) and the MPM biquad coefficients (`0xF9A/0xF9C/0xF9E`) while `PLYEN == 0` and then cleared `0x30800F60 = 0`, resetting the MPM block (`0xF9A` read back `0x0000` instead of `0x00F0`, `0xFF6` read back `0x9150` instead of `0xC880`). Linux explicitly enables `PLYEN = 1` **first**, then runs `client_SetMusicMode()` (PR IIR, `BIQUAD_CFG`, MPM biquads, mixer gains, MPM DGAs), and only then powers up the analog DAC (`auddrv_powerOnSpkr()`).
+  2. **`PCOMPMOD` (IIR vs FIR):** `cwm-audtest.sh` wrote `0x30800F60 = 0x1401` (bit 2 = 0 = FIR mode, whose coefficients are never loaded on a fresh boot) instead of `0x1405` (bit 2 = 1 = IIR mode, matching Linux's `chal_audiopopath_SelectFilter(CHAL_AUDIO_IIR)` and ALSA's `0x5405`).
+- **Verified on the handset (owner listening):**
+  - Fresh CWM boot (`tools/totoro/audio/cwm-audtest.sh`, without ever running `alsatone`), both with `bq-mode4.bin` and with **pure identity mixer biquads** (`[0, 0, 0, 0, 0x00100000]` × 48, zero sysparm data): clean 1 kHz tone **heard** (`0x30800F9A = 0x00F0`, `0x30800FF6 = 0xC880`, 0 underflows).
+  - Native Symbian (`baseport/totoro/specific/totoro_audio.cpp`, pure identity PR IIR / PR EQ / MPM biquads, no external blobs) on the Nokia 5800 S60 hybrid ROM (`audio.test=1`, 10 s after boot): two 0.8 s 1 kHz beeps **heard** directly from the Symbian kernel.
+- Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps. Next: **Sound, part B** (wiring PCM out of the 5800's audio engine / `AAMDAIFDRIVER` into this native AUDVOC output).
 
 ## Longer sessions & cold boot (2026-11-19)
 

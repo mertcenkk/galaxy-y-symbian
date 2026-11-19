@@ -1,12 +1,12 @@
 // totoro (Samsung GT-S5360, symbian-s5360): audio bring-up test (board config audio.test=1).
-// Plays two 1 kHz beeps through the loudspeaker, AP only (no DSP, no modem), as Linux's
-// alsa_athena driver does for music and ringtones (drivers/staging/bcm21553/.../alsa_athena):
-// the AUDVOC poly-ringer (PR) FIFO at 0x30800604 -> mixer DAC1 -> loudspeaker DAC (SYSCFG
-// ANACR0) -> MAX8986 audio amplifier (I2C1, slave 0x4D: audio only; the 0x08 slave with the
-// regulators is never written). Beep 1 with the PR compensation filter in FIR mode, beep 2 in
-// IIR mode (Linux's), since the filter coefficients Linux loads from the modem's sysparms are
-// unknown here. Every register it changes is logged before and after.
-// Never touched: AMCR (voice), the AUDVOC/DSP resets (SYSCFG DSPCTRL), ANACR1/2, other CLKPWR bits.
+// Plays two 1 kHz beeps through the loudspeaker, AP only (no DSP, no modem), following Linux's
+// AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT) sequence (drivers/staging/bcm21553/.../alsa_athena):
+//   1. AUDVOC poly-ringer (PR) FIFO at 0x30800604 -> PCOMPMOD=1 (IIR), 48 kHz, PLYEN=1 (0x1405) FIRST
+//   2. After PLYEN=1 (digital/MPM domain out of reset): identity PR IIR, PR EQ, mixer biquads
+//      (BIQUAD_CFG=0x0881 + 4x60 identity 22-bit words), mixer gains (0x1FC6), MPM DGAs (0)
+//   3. Loudspeaker DAC (CLKPWR 0x140, SYSCFG ANACR1/3/0, APRR ramp) -> MAX8986 audio amplifier
+//      (I2C1, slave 0x4D: audio only; the 0x08 slave with the regulators is never written)
+// Never touched: AMCR (voice), the AUDVOC/DSP resets (SYSCFG DSPCTRL), PMU slave 0x08.
 
 #include <syborg_priv.h>
 
@@ -21,6 +21,7 @@ static TLinAddr Aud, Tl3r;
 enum
 	{
 	KPiFifoData1 = 0x604,		// 32-bit: [15:0] L, [31:16] R
+	KAir = 0xF5C,				// AIR_R: bit 2 CCR_TONE (Fs/2 suppression + shuffler)
 	KAprr = 0xF5E,				// analog power ramp
 	KPolyAudMod = 0xF60,		// b14 DMA_EN, b13:10 rate, b2 PCOMPMOD (1 IIR), b0 PLYEN
 	KPFifoCtrl = 0xF62,			// b15 clear out FIFO, b14:8 out threshold, b7 clear in FIFO, b6:0 in threshold
@@ -31,6 +32,7 @@ enum
 	KSdmDther = 0xFDE,
 	KPeqCofAdd = 0xF88, KPeqCofData = 0xF8A,
 	KPCompIirCofAdd = 0xF90, KPCompIirCofData = 0xF92,
+	KMpmBiquadAddr = 0xF9A, KMpmBiquadDataH = 0xF9C, KMpmBiquadDataL = 0xF9E,
 	KMixerInputSel = 0xFF0,
 	KMixerGainChSel = 0xFF2,
 	KMixerGainAdjust = 0xFF4,
@@ -197,27 +199,29 @@ static TInt Feed(TInt aFrames, TBool aSilent)
 	return underflows;
 	}
 
-// a coefficient table behind an address/data port: Linux writes address 0 and then every
-// word to the data port (auto-increment); a read after writing address i returns word i-1
-static void TableDump(const char* aName, TUint aAddrReg, TUint aDataReg)
-	{
-	TUint16 v[26];
-	for (TInt i = 0; i < 26; i++)
-		{
-		SetA16(aAddrReg, (TUint16)i);
-		v[i] = A16(aDataReg);
-		}
-	Kern::Printf("totoro audio: %s: %x %x %x %x %x | %x %x %x %x %x | %x %x %x %x %x | %x %x %x %x %x | %x %x %x %x %x",
-				 aName, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15],
-				 v[16], v[17], v[18], v[19], v[20], v[21], v[22], v[23], v[24], v[25]);
-	}
-
 // 5 sections of {0, 0, 0, 0, aUnity}: the identity filter Android had loaded (2026-11-16 capture)
 static void TableLoadIdentity(TUint aAddrReg, TUint aDataReg, TUint16 aUnity)
 	{
 	SetA16(aAddrReg, 0);
 	for (TInt i = 0; i < 25; i++)
 		SetA16(aDataReg, (TUint16)((i % 5) == 4 ? aUnity : 0));
+	}
+
+// 4 mixers x 12 biquads of identity {0, 0, 0, 0, 0x00100000} (22-bit: WDATAH = w >> 6, WDATAL = w & 0x3F).
+// Must run AFTER PLYEN=1 so the AUDVOC MPM block is out of reset and clocked (Linux client_SetMusicMode).
+static void LoadMixerBiquadsIdentity()
+	{
+	const TUint16 cfg = 0x0881;				// 8 biquads, output from stage 8, clip 1
+	for (TInt m = 0; m < 4; m++)
+		SetA16(KBiquadCfg, (TUint16)(cfg | (m << 14)));
+	for (TInt i = 0; i < 240; i++)
+		{
+		if ((i % 60) == 0)
+			SetA16(KMpmBiquadAddr, (TUint16)i);
+		TUint32 w = (i % 5) == 4 ? 0x00100000u : 0u;
+		SetA16(KMpmBiquadDataH, (TUint16)(w >> 6));
+		SetA16(KMpmBiquadDataL, (TUint16)(w & 0x3F));
+		}
 	}
 
 static TBool MapPages()
@@ -237,52 +241,9 @@ static TBool MapPages()
 	return ETrue;
 	}
 
-static void Beep(TInt aPcompmod)
-	{
-	// PR path stopped, filter mode, FIFOs cleared, thresholds, primed with zeros, then 48 kHz + enable
-	SetA16(KPolyAudMod, 0);
-	SetA16(KPolyAudMod, (TUint16)(aPcompmod << 2));
-	SetA16(KPFifoCtrl, 0x8000);
-	SetA16(KPFifoCtrl, 0x0000);
-	SetA16(KPFifoCtrl, 0x0080);
-	SetA16(KPFifoCtrl, 0x0000);
-	SetA16(KPFifoCtrl, 0x4041);
-	for (TInt i = 0; i < KFifoFrames - 1; i++)
-		*(volatile TUint32*)(Aud + KPiFifoData1) = 0;
-	SetA16(KPolyAudMod, (TUint16)(KRate48k << 10 | aPcompmod << 2));
-	SetA16(KPolyAudMod, (TUint16)(KRate48k << 10 | aPcompmod << 2 | 1));
-	// the MPM gains (DGA) after PLYEN: turning the poly path off with the other paths off resets
-	// them (CWM: 0x1FFF, probably full attenuation; Android plays with 0)
-	for (TInt i = 0; i < 4; i++)
-		{
-		SetA16(KMpmAddr, (TUint16)i);
-		Kern::Printf("totoro audio: MPM DGA %d was %04x %04x", i, A16(KMpmDataH), A16(KMpmDataL));
-		SetA16(KMpmDataH, 0);
-		SetA16(KMpmDataL, 0);
-		}
-	{
-	TUint16 v[20];
-	for (TInt i = 0; i < 20; i++)
-		{
-		SetA16(KMpmAddr, (TUint16)i);
-		v[i] = A16(KMpmDataL);
-		}
-	Kern::Printf("totoro audio: MPM ALGC after: dga %x %x %x %x slope %x %x %x %x atk/dec %x %x %x %x %x %x %x %x %x %x %x %x",
-				 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14],
-				 v[15], v[16], v[17], v[18], v[19]);
-	}
-	SetA16(KPlSlopGain, 0x81FF);			// 0 dB (Android: 0x81FF)
-	SetA16(KPrSlopGain, 0x81FF);
-	AudDump(aPcompmod ? "beep IIR" : "beep FIR");
-	Feed(48000, EFalse);					// 1 s
-	SetA16(KPlSlopGain, 0xA000);			// mute
-	SetA16(KPrSlopGain, 0xA000);
-	Feed(4800, ETrue);						// 0.1 s of silence to drain
-	}
-
 static void AudioTestDfcFn(TAny*)
 	{
-	Kern::Printf("totoro audio: test start (two 1 kHz beeps: FIR, then IIR)");
+	Kern::Printf("totoro audio: test start (two 1 kHz beeps)");
 	VarCrumb(KCrumbAudio, 0xA0000001);
 	if (!MapPages())
 		return;
@@ -292,42 +253,48 @@ static void AudioTestDfcFn(TAny*)
 	AmpDump("as left");
 	MakeSine();
 
-	// digital path: PLRCH L=L R=R, no SDM dither, mixer DAC1 <- PL|PR, MPM DGA gains 0
+	// 1. Digital path setup & enable PR path FIRST (Linux AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT)):
+	//    PCOMPMOD=1 (IIR), 48 kHz, PLYEN=1 (0x1405). Enabling PLYEN takes the MPM block out of reset
+	//    so subsequent biquad/DGA writes latch instead of being ignored or reset.
 	SetA16(KSdmDther, A16(KSdmDther) & ~0x5);
-	SetA16(KPlrCh, 0x000A);
-	SetA16(KMixerInputSel, 0x000C);			// DAC1 <- PL|PR (Android: 0x000C)
+	SetA16(KAir, A16(KAir) | 0x0004);		// CCR_TONE=1 (Fs/2 suppression + shuffler)
+	SetA16(KPlrCh, 0x000A);					// L=L, R=R
+	SetA16(KMixerInputSel, 0x000C);			// mixer DAC1 <- PL|PR
+	SetA16(KPlSlopGain, 0xA000);			// muted while configuring
+	SetA16(KPrSlopGain, 0xA000);
+	SetA16(0xF74, 0x0400);
+	SetA16(0xF76, 0x0400);
+
+	SetA16(KPolyAudMod, 0x0004);			// PCOMPMOD=1 (IIR), PLYEN=0
+	SetA16(KPFifoCtrl, 0x8000);
+	SetA16(KPFifoCtrl, 0x0000);
+	SetA16(KPFifoCtrl, 0x0080);
+	SetA16(KPFifoCtrl, 0x0000);
+	SetA16(KPFifoCtrl, 0x4041);
+	for (TInt i = 0; i < KFifoFrames - 1; i++)
+		*(volatile TUint32*)(Aud + KPiFifoData1) = 0;
+	SetA16(KPolyAudMod, (TUint16)((KRate48k << 10) | 0x0004));
+	SetA16(KPolyAudMod, (TUint16)((KRate48k << 10) | 0x0004 | 1));	// 0x1405: 48 kHz, IIR, PLYEN=1
+
+	// 2. After PLYEN=1 (Linux client_SetMusicMode): identity PR IIR, PR EQ, mixer biquads, mixer gains, MPM DGAs
+	TableLoadIdentity(KPCompIirCofAdd, KPCompIirCofData, 0x2000);
+	TableLoadIdentity(KPeqCofAdd, KPeqCofData, 0x1000);
+	LoadMixerBiquadsIdentity();
+	for (TInt n = 0; n < 4; n++)
+		{
+		SetA16(KMixerGainChSel, (TUint16)n);
+		SetA16(KMixerGainAdjust, 0x1FC6);
+		}
 	for (TInt i = 0; i < 4; i++)
 		{
 		SetA16(KMpmAddr, (TUint16)i);
 		SetA16(KMpmDataH, 0);
 		SetA16(KMpmDataL, 0);
 		}
-	SetA16(KPlSlopGain, 0xA000);
-	SetA16(KPrSlopGain, 0xA000);
+	Kern::Printf("totoro audio: MPM loaded: BQADDR %04x BQCFG %04x", A16(KMpmBiquadAddr), A16(KBiquadCfg));
 
-	// Android's playback state (captured over adb, docs/boot/logs/audio-capture-*): identity poly
-	// compensation IIR and poly EQ, mixer biquads OFF here (their coefficients are write-only and come
-	// from the modem's sysparms; CWM left mixer 0 at 12 biquads), mixer gains 0x1FC6, F74/F76 0x0400
-	TableDump("PR IIR as left", KPCompIirCofAdd, KPCompIirCofData);
-	TableDump("PR EQ as left", KPeqCofAdd, KPeqCofData);
-	TableLoadIdentity(KPCompIirCofAdd, KPCompIirCofData, 0x2000);
-	TableLoadIdentity(KPeqCofAdd, KPeqCofData, 0x1000);
-	TableDump("PR IIR loaded", KPCompIirCofAdd, KPCompIirCofData);
-	for (TInt n = 0; n < 4; n++)
-		{
-		SetA16(KBiquadCfg, (TUint16)(n << 14));			// mixer n: 0 biquads
-		SetA16(KMixerGainChSel, (TUint16)n);
-		SetA16(KMixerGainAdjust, 0x1FC6);
-		}
-	SetA16(0xF74, 0x0400);
-	SetA16(0xF76, 0x0400);
-
-	// loudspeaker DAC: clock on, ANACR0 driver mode (BGTCSP 3, MODE_SELL 0, DRVR_SELL 1), mid PGA, power up
-	// DAC and ADC clocks on (bits 0 and 5, as Android), ANACR0 as Android while playing: 0x240020D4
+	// 3. Loudspeaker DAC (Linux auddrv_powerOnSpkr): DAC/ADC clocks on, ANACR1/3/0, APRR ramp up
 	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) & ~0x21u);
-	// ANACR1 (IHF/EP DAC offset generators) and ANACR3 (DAC reference, PGA gain) as Android sets
-	// them at boot; CWM leaves them at reset (0x180, 0x10000)
-	Kern::Printf("totoro audio: ANACR1 %08x ANACR3 %08x as left", Reg32(KHwBaseSysCfg + 0x84), Reg32(KHwBaseSysCfg + 0x8C));
 	SetReg32(KHwBaseSysCfg + 0x84, 0xC0000180);
 	SetReg32(KHwBaseSysCfg + 0x8C, 0x00012400);
 	SetReg32(KHwBaseSysCfg + KHoAnacr0, 0x240020FF);
@@ -335,24 +302,31 @@ static void AudioTestDfcFn(TAny*)
 	SetA16(KAprr, 0x0080);					// ramp up
 	NKern::Sleep(NKern::TimerTicks(150));
 
-	// MAX8986 audio amplifier: as Linux's probe + loudspeaker on (totoro pdata)
+	// MAX8986 audio amplifier (I2C1 slave 0x4D, totoro pdata)
 	TInt r3 = AmpRead(0x03), r8 = AmpRead(0x08);
 	TBool ok = r3 >= 0 && r8 >= 0 &&
 		AmpWrite(0x03, (TUint8)(r3 | 0xC0)) &&		// no slew / zero-cross
 		AmpWrite(0x09, 0x01) &&						// charge pump
 		AmpWrite(0x01, 0x48) &&						// HP mixers INB
-		AmpWrite(0x02, 0x02) &&						// speaker mixer INA2 (Android)
+		AmpWrite(0x02, 0x02) &&						// speaker mixer INA2
 		AmpWrite(0x00, 0x80 | (2 << 3)) &&			// INA differential, INA preamp 0 dB
-		AmpWrite(0x05, 0x21) &&						// speaker, unmuted (Android: 0x21)
-		AmpWrite(0x08, 0x90);						// enabled + SPKEN, no bypass (Android: 0x90)
+		AmpWrite(0x05, 0x21) &&						// speaker volume, unmuted
+		AmpWrite(0x08, 0x90);						// enabled + SPKEN, no bypass
 	AmpDump(ok ? "on" : "on (I2C ERROR)");
 	VarCrumb(KCrumbAudio, 0xA0000002 | (ok ? 0x100 : 0));
 
-	Beep(0);
-	NKern::Sleep(NKern::TimerTicks(700));
-	Beep(1);
+	// 4. Unmute and play two 1 kHz beeps (0.8 s on, 0.3 s silent, 0.8 s on) while keeping PLYEN=1
+	AudDump("playing");
+	SetA16(KPlSlopGain, 0x81FF);			// 0 dB
+	SetA16(KPrSlopGain, 0x81FF);
+	Feed(38400, EFalse);					// 0.8 s beep 1
+	Feed(14400, ETrue);						// 0.3 s silence
+	Feed(38400, EFalse);					// 0.8 s beep 2
+	SetA16(KPlSlopGain, 0xA000);			// mute
+	SetA16(KPrSlopGain, 0xA000);
+	Feed(4800, ETrue);						// 0.1 s silence to drain
 
-	// off: amplifier speaker off, PR path off, DAC powered down again
+	// 5. Off: amplifier speaker off, PR path off, DAC powered down, DAC/ADC clocks off
 	TInt r8b = AmpRead(0x08);
 	if (r8b >= 0)
 		AmpWrite(0x08, (TUint8)(r8b & ~0x10 & ~0x80));
@@ -360,6 +334,7 @@ static void AudioTestDfcFn(TAny*)
 	SetA16(KAprr, 0x0000);
 	SetReg32(KHwBaseSysCfg + KHoAnacr0, Reg32(KHwBaseSysCfg + KHoAnacr0) |
 			 KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl);
+	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) | 0x21u);
 	AudDump("after");
 	AmpDump("after");
 	Kern::Printf("totoro audio: test done");
@@ -381,5 +356,5 @@ void TotoroAudioTestInit()
 	AudioTestDfc = new TDfc(&AudioTestDfcFn, NULL, 1);
 	AudioTestTimer = new NTimer(&AudioTestTimerFn, NULL);
 	if (AudioTestDfc && AudioTestTimer)
-		AudioTestTimer->OneShot(NKern::TimerTicks(30000));	// after the boot trace: its lines stay in the log ring
+		AudioTestTimer->OneShot(NKern::TimerTicks(10000));	// 10 s after boot: after boot trace, in log ring
 	}
