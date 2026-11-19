@@ -1,0 +1,7 @@
+--- a/models/nokia-5800-rm356/isi-replies.txt
++++ b/models/nokia-5800-rm356/isi-replies.txt
+@@ -1,3 +1,4 @@
+ # Fake-modem replies of the 5800 XpressMusic (RM-356) that differ from the shared table: none. All replies live in
+ # platform/isi/replies-bb5.txt (one table for every BB5 phone, docs/cleanup-review.md 2.1); a reply here
+ # would override the shared one for the same (resource, request) on this phone only.
++reply 1C 67 68 00 00                                      # vibra control (SAServer::SystemAdaptation, ch 35: `67 40 00 03` at a ringtone preview with "Vibrating alert" on, `67 80 0a 0b 00 00 0f` per touch feedback); unanswered, every ringtone preview hung before opening its stream (symbian-s5360 2026-11-19); reply id/body inferred, any 68 releases it

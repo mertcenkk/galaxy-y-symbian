@@ -774,7 +774,7 @@ by hand there (`tools/totoro/audio/cwm-audtest.sh`, peek-tool commands `i2cset`,
 ## Sound, part B (2026-11-19): the 5800's own sound through the loudspeaker
 
 Working on the phone (owner listening): game sound (Bounce), the dialler's key tones, the side volume keys.
-Not yet: ringtones (AAC) and the on-screen volume bar.
+Ringtones too (below). Not yet: the on-screen volume bar, the vibra motor.
 
 - **Engine** (`baseport/totoro/specific/totoro_audio.cpp`): qembian's syborg-snd registers served natively
   (`TotoroSndRead/Write`, reached by `aamdaifdriver.ldd` through `qembian-patches/sybsnd-totoro.patch`; the
@@ -797,9 +797,13 @@ Not yet: ringtones (AAC) and the on-screen volume bar.
   side keys also step the engine's own gain (`TotoroSndVolumeStep`, ordinal 52, called by EINPUT): 11
   levels about 3 dB apart, top -6 dB (unity was loud and distorted through the amplifier), lowest -33 dB.
   No volume bar (S60 never learns the level). Bounce stops its stream at its own lowest volume.
-- **Ringtones** (open): every 5800 tone is AAC. The preview loads `AdvancedAudioController.dll` /
-  `EAACPlusAudioControllerUtility.dll` but never opens an MdaifDriver stream, in QEMU too, so the
-  player never ends and the UI that waits on it freezes.
+- **Ringtones** (fixed, owner heard them 2026-11-19): AAC is decoded on the ARM (`MmfAacDec.dll` /
+  `MmfAacCodec.dll`, ECom "AAC -> PCM16") and plays through the same ring. The preview hung because,
+  with "Vibrating alert" on, it first asks the modem to start the vibra (SAServer, ch 35, PN_ACCESSORY
+  `1C 67`, `67 40 00 03`; touch feedback sends `67 80 0a 0b 00 00 0f`) and waits for the answer. qembian's
+  5800 reply table now has `reply 1C 67 68 00 00` (`qembian-patches/vibra-reply-5800.patch`; reply body
+  inferred). Found in QEMU: without the reply no stream, with it the preview's ring writes start at once.
+  The phone does not vibrate (the Galaxy Y motor is not driven).
 - Logging: the F3 0x34/0x35 pacing lines (~100 a second while anything plays) are no longer logged on
   totoro (`iscpeer-quietlog-totoro.patch`); they flushed the 8 KB ring within a second.
 - The first menu open after boot builds its cache ("precache loop" up to 275) with the CPU fully busy
