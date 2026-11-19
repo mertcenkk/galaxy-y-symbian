@@ -49,4 +49,7 @@ EXPORTS
 	TotoroFbUpdate @ 47 NONAME
 	TotoroAccelRead @ 48 NONAME
 	TotoroSensorRead @ 49 NONAME
+	TotoroSndRead @ 50 NONAME
+	TotoroSndWrite @ 51 NONAME
+	TotoroSndVolumeStep @ 52 NONAME
 

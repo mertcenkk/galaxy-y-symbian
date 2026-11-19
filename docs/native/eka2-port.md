@@ -769,7 +769,41 @@ by hand there (`tools/totoro/audio/cwm-audtest.sh`, peek-tool commands `i2cset`,
 - **Verified on the handset (owner listening):**
   - Fresh CWM boot (`tools/totoro/audio/cwm-audtest.sh`, without ever running `alsatone`), both with `bq-mode4.bin` and with **pure identity mixer biquads** (`[0, 0, 0, 0, 0x00100000]` × 48, zero sysparm data): clean 1 kHz tone **heard** (`0x30800F9A = 0x00F0`, `0x30800FF6 = 0xC880`, 0 underflows).
   - Native Symbian (`baseport/totoro/specific/totoro_audio.cpp`, pure identity PR IIR / PR EQ / MPM biquads, no external blobs) on the Nokia 5800 S60 hybrid ROM (`audio.test=1`, 10 s after boot): two 0.8 s 1 kHz beeps **heard** directly from the Symbian kernel.
-- Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps. Next: **Sound, part B** (wiring PCM out of the 5800's audio engine / `AAMDAIFDRIVER` into this native AUDVOC output).
+- Careful: PMU register 0x01 is INT1 (cleared by reading); keep it out of dumps. Next: **Sound, part B** (below).
+
+## Sound, part B (2026-11-19): the 5800's own sound through the loudspeaker
+
+Working on the phone (owner listening): game sound (Bounce), the dialler's key tones, the side volume keys.
+Not yet: ringtones (AAC) and the on-screen volume bar.
+
+- **Engine** (`baseport/totoro/specific/totoro_audio.cpp`): qembian's syborg-snd registers served natively
+  (`TotoroSndRead/Write`, reached by `aamdaifdriver.ldd` through `qembian-patches/sybsnd-totoro.patch`; the
+  shared ring is uncached, `aamdaif-totoro.patch`). The 1 ms tick ISR (`TotoroAudioTick`) mixes the running
+  rings and the tone generator into the 128-frame AUDVOC FIFO; a DFC on DfcQue0 powers the part A path up on
+  demand and down after ~2 s of silence. Ring pacing (F3 0x34/0x35) through the fake modem's snd hooks.
+- **Ring format**: the profile's `audio.streams = "48000/2/24/240,..."` (the N8's measured format) is right
+  for the 5800 too: Bounce plays cleanly. Its ring is 16 x 1920 bytes (positions wrap at 30720).
+- **Dialler tones are not PCM**: the 5800 dialler sends PN_AUDIO_ROUTE `77 01` per key with the digit in a
+  `11 01 0f 04 <digit>` block ('2' for key 2) and lets the modem's DSP play the DTMF. qembian's modem core
+  now plays the DTMF pair through `snd_beep` (second frequency in bits 31..16; `audio.dtmf = "MS/GAIN"`,
+  default 120 ms / 64), on the phone and in QEMU (`qembian-patches/modem-dtmf.patch`, with a regression
+  test in qembian's `tests/modem_unit_test.py`, class `DialerDtmf`).
+- **Kernel fault found on the way**: the first DTMF tone queued the engine's DFC (`TDfc::Add`) from inside the
+  modem call, which runs on its private stack with interrupts off; the next tick IRQ faulted in
+  `IrqDispatch` with the IRQ-mode sp at 0xc9105f90 (normally 0xc003xxxx) and r4-r11 overwritten. Now every
+  caller only raises a flag and the tick ISR queues the DFC. No fault since (3 runs with tones and Bounce).
+- **Volume**: the 5800 does not scale samples: each volume key makes the audio server do an MdaifDriver
+  ctl 10 lookup in the DSP parameter table (`AAMdaifApi` ord 3/5), which the stand-in leaves empty. So the
+  side keys also step the engine's own gain (`TotoroSndVolumeStep`, ordinal 52, called by EINPUT): 11
+  levels about 3 dB apart, top -6 dB (unity was loud and distorted through the amplifier), lowest -33 dB.
+  No volume bar (S60 never learns the level). Bounce stops its stream at its own lowest volume.
+- **Ringtones** (open): every 5800 tone is AAC. The preview loads `AdvancedAudioController.dll` /
+  `EAACPlusAudioControllerUtility.dll` but never opens an MdaifDriver stream, in QEMU too, so the
+  player never ends and the UI that waits on it freezes.
+- Logging: the F3 0x34/0x35 pacing lines (~100 a second while anything plays) are no longer logged on
+  totoro (`iscpeer-quietlog-totoro.patch`); they flushed the 8 KB ring within a second.
+- The first menu open after boot builds its cache ("precache loop" up to 275) with the CPU fully busy
+  for a while: the menu shows title and softkeys only until it finishes. Not a hang.
 
 ## Longer sessions & cold boot (2026-11-19)
 

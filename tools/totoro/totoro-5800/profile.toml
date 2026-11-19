@@ -5,6 +5,10 @@
 
 remove = ["medrofs", "mednvmem2"]   # ROFS and E: come from the SD card (MEDSD.PDD in the variant)
 
+[board.audio]
+# RAPIDO stream type -> syborg-snd PCM format (same libeapcontrolup + aamdaif stack as N8; verified on first write)
+streams = "48000/2/24/240,48000/1/24,16000/1/24"
+
 [kernel]
 baseport = "totoro"
 variant = "urel"                    # optimised kernel side (2026-11-17: udeb is -O0 everywhere; "udeb" for debugging, with tools/totoro/build.sh udeb)

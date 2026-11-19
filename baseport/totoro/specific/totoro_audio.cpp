@@ -1,38 +1,45 @@
-// totoro (Samsung GT-S5360, symbian-s5360): audio bring-up test (board config audio.test=1).
-// Plays two 1 kHz beeps through the loudspeaker, AP only (no DSP, no modem), following Linux's
-// AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT) sequence (drivers/staging/bcm21553/.../alsa_athena):
-//   1. AUDVOC poly-ringer (PR) FIFO at 0x30800604 -> PCOMPMOD=1 (IIR), 48 kHz, PLYEN=1 (0x1405) FIRST
-//   2. After PLYEN=1 (digital/MPM domain out of reset): identity PR IIR, PR EQ, mixer biquads
-//      (BIQUAD_CFG=0x0881 + 4x60 identity 22-bit words), mixer gains (0x1FC6), MPM DGAs (0)
-//   3. Loudspeaker DAC (CLKPWR 0x140, SYSCFG ANACR1/3/0, APRR ramp) -> MAX8986 audio amplifier
-//      (I2C1, slave 0x4D: audio only; the 0x08 slave with the regulators is never written)
-// Never touched: AMCR (voice), the AUDVOC/DSP resets (SYSCFG DSPCTRL), PMU slave 0x08.
+// totoro (Samsung GT-S5360, symbian-s5360): native AUDVOC loudspeaker driver and syborg-snd backend.
+//
+// Part A (hardware output, AP only — no DSP, no modem):
+//   AUDVOC poly-ringer (PR) FIFO at 0x30800604 (128 stereo frames, 48 kHz S16_LE) -> PR IIR/EQ ->
+//   mixer DAC1 (with MPM biquads) -> loudspeaker DAC (CLKPWR 0x140, SYSCFG ANACR1/3/0, APRR) ->
+//   MAX8986 audio amplifier (I2C1 slave 0x4D; PMU slave 0x08 is never written).
+//   Critical order (Linux AUDDRV_EnableHWOutput / client_SetMusicMode): PLYEN=1 (0x1405, IIR mode)
+//   MUST be set before loading BIQUAD_CFG (0xFF6), MPM biquads (0xF9A/F9C/F9E), mixer gains, and
+//   MPM DGAs; pure identity biquads ({0,0,0,0,0x100000} x 48) work with zero sysparm blobs.
+//
+// Part B (Symbian audio stack integration):
+//   Implements the syborg-snd register interface (TotoroSndRead/Write via sybsnd.h) for
+//   aamdaifdriver.ldd and the fake-modem pacing/keytone hooks (TotoroSndRingWritten/Pending/
+//   RingSize/Beep via totoro_modem.cpp). A lightweight 1 ms GPT1 ISR hook (TotoroAudioTick)
+//   mixes active PCM rings + key tones and feeds ~47 stereo frames/ms into the 128-frame FIFO.
+//   Hardware power-up and idle auto-shutdown (~2 s) run on Kern::DfcQue0() (serialized with EINPUT
+//   on I2C1). Board config audio.test=1 still triggers two 1 kHz test beeps 10 s after boot.
 
 #include <syborg_priv.h>
 
-// ---- mappings (physical pages outside the bootstrap's I/O banks)
+// ---- hardware addresses and register maps
 const TPhysAddr KAudvocPhys = 0x30800000;		// AHB_AUDIO_BASE_ADDR
 const TPhysAddr KTl3rPhys = 0x30400000;			// AHB_TL3R
 static DPlatChunkHw* AudChunk;
 static DPlatChunkHw* Tl3rChunk;
 static TLinAddr Aud, Tl3r;
 
-// AUDVOC registers (byte offsets, *_R_OFFSET; 16-bit except the FIFO)
 enum
 	{
 	KPiFifoData1 = 0x604,		// 32-bit: [15:0] L, [31:16] R
 	KAir = 0xF5C,				// AIR_R: bit 2 CCR_TONE (Fs/2 suppression + shuffler)
 	KAprr = 0xF5E,				// analog power ramp
 	KPolyAudMod = 0xF60,		// b14 DMA_EN, b13:10 rate, b2 PCOMPMOD (1 IIR), b0 PLYEN
-	KPFifoCtrl = 0xF62,			// b15 clear out FIFO, b14:8 out threshold, b7 clear in FIFO, b6:0 in threshold
+	KPFifoCtrl = 0xF62,			// b15 clear out FIFO, b14:8 out thres, b7 clear in FIFO, b6:0 in thres
 	KPiFifoSt = 0xF64,			// b10 OVF, b9 UDF, b8 THMET, b7:0 empty entries
 	KPlrCh = 0xF66,
 	KPlSlopGain = 0xF70,
 	KPrSlopGain = 0xF72,
-	KSdmDther = 0xFDE,
 	KPeqCofAdd = 0xF88, KPeqCofData = 0xF8A,
 	KPCompIirCofAdd = 0xF90, KPCompIirCofData = 0xF92,
 	KMpmBiquadAddr = 0xF9A, KMpmBiquadDataH = 0xF9C, KMpmBiquadDataL = 0xF9E,
+	KSdmDther = 0xFDE,
 	KMixerInputSel = 0xFF0,
 	KMixerGainChSel = 0xFF2,
 	KMixerGainAdjust = 0xFF4,
@@ -40,26 +47,20 @@ enum
 	KMpmAddr = 0xFFA, KMpmDataH = 0xFFC, KMpmDataL = 0xFFE
 	};
 const TInt KRate48k = 5;
+const TInt KOutRate = 48000;
 const TInt KFifoFrames = 128;
-// crumb word 54 (the modem self-test's): 0xA00000ss, ss = stage (1 start, 2 amp set up, 3 done),
-// bit 8 amp I2C ok, bits 16..23 underflow polls of the last beep, bit 12 FIFO stuck
-const TInt KCrumbAudio = 54;
+const TUint32 KIdleOffTicks = 2048;				// ~2 s of silence before powering down amp + DAC
 
 static inline TUint16 A16(TUint aOff) { return *(volatile TUint16*)(Aud + aOff); }
 static inline void SetA16(TUint aOff, TUint16 aV) { *(volatile TUint16*)(Aud + aOff) = aV; }
 
 // SYSCFG / CLKPWR
 const TUint KHoAnacr0 = 0x80;
-const TUint KHoClkAnalogPhases = 0x140;			// invert-enable: bit 0 clear = DAC clock on
-const TUint32 KAnacr0Bgtcsp = 0x1C0, KAnacr0ModeSell = 0x38000, KAnacr0DrvrSell = 0x2000,
-	KAnacr0PgaCtrll = 0x0E000000;
-const TUint32 KAnacr0PwrdnD2c = 1 << 0, KAnacr0PwrdnDacl = 1 << 1, KAnacr0PwrdnDacr = 1 << 2,
-	KAnacr0PwrdnDrvl = 1 << 3, KAnacr0PwrdnDrvr = 1 << 4, KAnacr0PwrdnRef = 1 << 5;
-const TUint32 KAnacr0ModeSelr = 0x1C0000, KAnacr0DrvrSelr = 0x4000, KAnacr0PgaCtrlr = 0x70000000;
-// run 1 (left half only, mixer DAC1, amp INA2) was silent: the speaker is differential, so
-// both halves of the speaker DAC are powered and both mixers fed; the amp mixes INA1+INA2
+const TUint KHoClkAnalogPhases = 0x140;			// invert-enable: bits 0, 5 clear = DAC/ADC clocks on
+const TUint32 KAnacr0PwrdnD2c = 1 << 0, KAnacr0PwrdnDacl = 1 << 1, KAnacr0PwrdnDrvl = 1 << 3,
+	KAnacr0PwrdnRef = 1 << 5;
 
-// ---- I2C1 (polled; as EINPUT's power key, Linux i2c-bcm1161.c)
+// ---- I2C1 (polled; runs only on Kern::DfcQue0() with EINPUT)
 const TUint32 KI2c1 = KHwBaseWdt2 - 0x10 + 0x20;
 enum { KI2cCs = 0x00, KI2cDat = 0x08, KI2cIsr = 0x28, KI2cClkEn = 0x2C };
 const TUint8 KCsEn = 0x01, KCsStart = 0x02, KCsStop = 0x04, KCsRead = 0x06, KCsAck = 0x08,
@@ -131,75 +132,8 @@ static TBool AmpWrite(TUint8 aReg, TUint8 aValue)
 	return ok;
 	}
 
-static void AmpDump(const char* aWhen)
-	{
-	TInt r[10];
-	for (TInt i = 0; i < 10; i++)
-		r[i] = AmpRead((TUint8)i);
-	Kern::Printf("totoro audio: amp %s: %x %x %x %x %x %x %x %x %x %x", aWhen, r[0], r[1], r[2], r[3], r[4],
-				 r[5], r[6], r[7], r[8], r[9]);
-	}
+// ---- AUDVOC hardware bring-up / shutdown (runs only on Kern::DfcQue0())
 
-static void AudDump(const char* aWhen)
-	{
-	Kern::Printf("totoro audio: %s: POLY %04x FIFOCTRL %04x FIFOST %04x PLRCH %04x SLOP %04x/%04x APRR %04x",
-				 aWhen, A16(KPolyAudMod), A16(KPFifoCtrl), A16(KPiFifoSt), A16(KPlrCh), A16(KPlSlopGain),
-				 A16(KPrSlopGain), A16(KAprr));
-	Kern::Printf("totoro audio: %s: MIXSEL %04x MIXGAIN %04x BIQUAD %04x SDM %04x ANACR0 %08x ANACR10 %08x CLK140 %08x",
-				 aWhen, A16(KMixerInputSel), A16(KMixerGainAdjust), A16(KBiquadCfg), A16(KSdmDther),
-				 Reg32(KHwBaseSysCfg + KHoAnacr0), Reg32(KHwBaseSysCfg + 0xA8), Reg32(KHwBaseClkPwr + KHoClkAnalogPhases));
-	}
-
-// a quarter-amplitude 1 kHz sine at 48 kHz: 48 samples per period
-static TInt16 Sine[48];
-static void MakeSine()
-	{
-	static const TInt16 KQuarter[13] = { 0, 1069, 2120, 3135, 4096, 4987, 5793, 6500, 7094, 7568, 7913, 8125, 8192 };
-	for (TInt i = 0; i < 48; i++)
-		{
-		TInt q = i % 24, v = q <= 12 ? KQuarter[q] : KQuarter[24 - q];
-		Sine[i] = (TInt16)(i < 24 ? v : -v);
-		}
-	}
-
-// aFrames stereo frames of the sine (aSilent: zeros), CPU-fed; returns underflows seen
-static TInt Feed(TInt aFrames, TBool aSilent)
-	{
-	TInt sent = 0, underflows = 0, phase = 0;
-	TUint32 t0 = TotoroPerfUs();
-	while (sent < aFrames)
-		{
-		TUint16 st = A16(KPiFifoSt);
-		if (st & 0x200)
-			++underflows;
-		TInt n = st & 0xFF;
-		if (n > aFrames - sent)
-			n = aFrames - sent;
-		for (TInt i = 0; i < n; i++)
-			{
-			TUint16 s = aSilent ? 0 : (TUint16)Sine[phase];
-			*(volatile TUint32*)(Aud + KPiFifoData1) = (TUint32)s << 16 | s;
-			phase = (phase + 1) % 48;
-			}
-		sent += n;
-		if (TotoroPerfUs() - t0 > 5000000)		// 5 s guard: the FIFO never drains
-			{
-			TUint32 c = KHwBaseScratch + KHoCrumb + 4 * KCrumbAudio;
-			SetReg32(c, Reg32(c) | 0x1000);
-			Kern::Printf("totoro audio: FIFO stuck after %d frames (FIFOST %04x)", sent, st);
-			break;
-			}
-		}
-	Kern::Printf("totoro audio: fed %d frames in %d us, %d underflow polls", sent, TotoroPerfUs() - t0, underflows);
-	if (!aSilent)
-		{
-		TUint32 c = KHwBaseScratch + KHoCrumb + 4 * KCrumbAudio;
-		SetReg32(c, (Reg32(c) & ~0x00FF0000u) | (TUint32)Min(underflows, 255) << 16);
-		}
-	return underflows;
-	}
-
-// 5 sections of {0, 0, 0, 0, aUnity}: the identity filter Android had loaded (2026-11-16 capture)
 static void TableLoadIdentity(TUint aAddrReg, TUint aDataReg, TUint16 aUnity)
 	{
 	SetA16(aAddrReg, 0);
@@ -207,8 +141,6 @@ static void TableLoadIdentity(TUint aAddrReg, TUint aDataReg, TUint16 aUnity)
 		SetA16(aDataReg, (TUint16)((i % 5) == 4 ? aUnity : 0));
 	}
 
-// 4 mixers x 12 biquads of identity {0, 0, 0, 0, 0x00100000} (22-bit: WDATAH = w >> 6, WDATAL = w & 0x3F).
-// Must run AFTER PLYEN=1 so the AUDVOC MPM block is out of reset and clocked (Linux client_SetMusicMode).
 static void LoadMixerBiquadsIdentity()
 	{
 	const TUint16 cfg = 0x0881;				// 8 biquads, output from stage 8, clip 1
@@ -224,11 +156,15 @@ static void LoadMixerBiquadsIdentity()
 		}
 	}
 
-static TBool MapPages()
+static TBool EnsureHwMapped()
 	{
+	if (Aud && Tl3r)
+		return ETrue;
 	NKern::ThreadEnterCS();
-	TInt r = DPlatChunkHw::New(AudChunk, KAudvocPhys, 0x1000, EMapAttrSupRw | EMapAttrFullyBlocking);
-	if (r == KErrNone)
+	TInt r = KErrNone;
+	if (!AudChunk)
+		r = DPlatChunkHw::New(AudChunk, KAudvocPhys, 0x1000, EMapAttrSupRw | EMapAttrFullyBlocking);
+	if (r == KErrNone && !Tl3rChunk)
 		r = DPlatChunkHw::New(Tl3rChunk, KTl3rPhys, 0x1000, EMapAttrSupRw | EMapAttrFullyBlocking);
 	NKern::ThreadLeaveCS();
 	if (r != KErrNone)
@@ -241,21 +177,187 @@ static TBool MapPages()
 	return ETrue;
 	}
 
-static void AudioTestDfcFn(TAny*)
-	{
-	Kern::Printf("totoro audio: test start (two 1 kHz beeps)");
-	VarCrumb(KCrumbAudio, 0xA0000001);
-	if (!MapPages())
-		return;
-	// ARM access to the DSP-side peripherals (Linux chal_audiospeaker.c)
-	*(volatile TUint32*)(Tl3r + 0x2C) = 0xACCE5504;
-	AudDump("as left");
-	AmpDump("as left");
-	MakeSine();
+// ---- syborg-snd slot & tone state (exact register map of qembian sybsnd.h / syborg_audio.c)
 
-	// 1. Digital path setup & enable PR path FIRST (Linux AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT)):
-	//    PCOMPMOD=1 (IIR), 48 kHz, PLYEN=1 (0x1405). Enabling PLYEN takes the MPM block out of reset
-	//    so subsequent biquad/DGA writes latch instead of being ignored or reset.
+const TUint32 KSndId = 0xC51D0012u;
+const TInt KSndSlots = 16;
+enum { StRun = 1, StEos = 2, StUnder = 4, StDecErr = 8, StWm = 16, StPause = 32 };
+enum { FS16 = 0, FS8 = 1, FALaw = 2, FMp3 = 3, FAac = 4, FS24in32 = 5, FS32 = 6 };
+
+struct SSlot
+	{
+	TUint32 iFormat, iSwap16, iRate, iChannels, iRingAddr, iRingSize, iWatermark, iGain, iClass, iStatus, iPlanar;
+	TUint64 iWpos, iRpos, iFrames;
+	TBool iEosSet, iWmArmed, iPrimed;
+	TInt32 iPrev[2], iCur[2];
+	TUint32 iPhase;
+	DPlatChunkHw* iChunk;
+	const TUint8* iRingLin;
+	TPhysAddr iMappedPhys;
+	TUint32 iMappedSize;
+	};
+
+static SSlot Slots[KSndSlots];
+static TUint32 SndMaster = 256, SndRoute, SndIntStatus, SndIntEnable;
+
+// side-key volume (TotoroSndVolumeStep): 11 levels, about 3 dB apart; the top one is -6 dB (owner 2026-11-19:
+// unity was loud and distorted through the MAX8986 at speaker volume 0x21) and the lowest -33 dB (the step
+// from silence to the old lowest, -27 dB, was too big)
+static const TUint16 KVolGain[11] = { 0, 6, 8, 11, 16, 23, 32, 45, 64, 91, 128 };
+static volatile TInt VolLevel = 10;
+static TUint64 SndClock;
+
+// Tone generator (key tones from ISI 0x0B 0x14 / audio.test=1)
+static volatile TUint32 TonePhase, ToneInc, ToneLen, ToneLeft, ToneGain;
+static volatile TUint32 TonePhase2, ToneInc2;	// DTMF: the second tone (0 = none)
+
+// Hardware power state
+static volatile TBool HwActive;				// true when AUDVOC + DAC + amp are on and ISR may feed FIFO
+static volatile TBool WantHw;				// true when slots or tone want hardware powered on
+static volatile TUint32 IdleTicks;
+static volatile TUint32 UnderflowPolls;
+static TDfc* HwDfc;
+
+// One-shot diagnostic dump on first F3 0x34 ring write (to verify 5800's exact PCM layout)
+static volatile TBool RingDumpDone;
+static volatile TBool RingDumpPending;
+static TInt RingDumpSlot;
+static TUint32 RingDumpPos, RingDumpAdv, RingDumpRate, RingDumpCh, RingDumpFmt, RingDumpPlanar;
+static TUint32 RingDumpHead[8];
+static TUint32 RingDumpMid[4];
+
+// Quarter-wave sine LUT: 65 entries for [0, pi/2], amplitude 32767
+static const TInt16 KSinQ[65] = {
+	    0,   804,  1608,  2410,  3212,  4011,  4808,  5602,
+	 6393,  7179,  7962,  8739,  9512, 10278, 11039, 11793,
+	12539, 13279, 14010, 14732, 15446, 16151, 16846, 17530,
+	18204, 18868, 19519, 20159, 20787, 21403, 22005, 22594,
+	23170, 23731, 24279, 24811, 25329, 25832, 26319, 26790,
+	27245, 27683, 28105, 28510, 28898, 29268, 29621, 29956,
+	30273, 30571, 30852, 31113, 31356, 31580, 31785, 31971,
+	32137, 32285, 32412, 32521, 32609, 32678, 32728, 32757,
+	32767
+	};
+
+static inline TInt32 SinFromPhase(TUint32 aPhase)
+	{
+	TUint idx = aPhase >> 24;				// 0..255
+	if (idx < 64)
+		return KSinQ[idx];
+	if (idx < 128)
+		return KSinQ[128 - idx];
+	if (idx < 192)
+		return -KSinQ[idx - 128];
+	return -KSinQ[256 - idx];
+	}
+
+static inline TUint32 SampleBytes(TUint32 aFmt)
+	{
+	return aFmt == FS16 ? 2u : aFmt >= FS24in32 ? 4u : 1u;
+	}
+
+static inline TUint32 FrameBytes(const SSlot& s)
+	{
+	return SampleBytes(s.iFormat) * (s.iChannels == 2 ? 2u : 1u);
+	}
+
+static inline TUint32 SlotUnit(const SSlot& s)
+	{
+	if (s.iFormat == FMp3 || s.iFormat == FAac)
+		return 1u;
+	return (s.iPlanar && s.iChannels == 2) ? (s.iPlanar * FrameBytes(s)) : FrameBytes(s);
+	}
+
+static inline TUint32 SlotQueued(const SSlot& s)
+	{
+	TUint64 q = s.iWpos > s.iRpos ? s.iWpos - s.iRpos : 0;
+	return q > s.iRingSize ? s.iRingSize : (TUint32)q;
+	}
+
+static inline TUint32 RingReadU32(const SSlot& s, TUint32 aOff)
+	{
+	const TUint8* p = s.iRingLin;
+	TUint32 sz = s.iRingSize;
+	aOff %= sz;
+	if (aOff + 4 <= sz)
+		return (TUint32)p[aOff] | ((TUint32)p[aOff + 1] << 8) | ((TUint32)p[aOff + 2] << 16) | ((TUint32)p[aOff + 3] << 24);
+	return (TUint32)p[aOff] | ((TUint32)p[(aOff + 1) % sz] << 8) |
+		   ((TUint32)p[(aOff + 2) % sz] << 16) | ((TUint32)p[(aOff + 3) % sz] << 24);
+	}
+
+static inline TInt32 RingReadSample(const SSlot& s, TUint32 aOff)
+	{
+	const TUint8* p = s.iRingLin;
+	TUint32 sz = s.iRingSize;
+	aOff %= sz;
+	switch (s.iFormat)
+		{
+	case FS16:
+		{
+		TUint16 u = (TUint16)p[aOff] | ((TUint16)p[(aOff + 1) % sz] << 8);
+		return (TInt16)u;
+		}
+	case FS8:
+		return (TInt32)(TInt8)p[aOff] << 8;
+	case FS24in32:
+		{
+		TInt32 w = (TInt32)RingReadU32(s, aOff) >> 8;
+		return w > 32767 ? 32767 : w < -32768 ? -32768 : w;
+		}
+	case FS32:
+		return (TInt32)RingReadU32(s, aOff) >> 16;
+	default:
+		return 0;
+		}
+	}
+
+static TBool SlotNextFrame(SSlot& s, TInt32 aOut[2])
+	{
+	if (!s.iRingLin || !s.iRingSize)
+		return EFalse;
+	TUint32 fb = FrameBytes(s);
+	TUint32 unit = SlotUnit(s);
+	if (s.iPlanar && s.iChannels == 2)
+		{
+		TUint32 ss = SampleBytes(s.iFormat);
+		TUint32 at = (TUint32)(s.iRpos % unit);
+		if (SlotQueued(s) + at < unit)
+			return EFalse;
+		TUint32 base = (TUint32)((s.iRpos - at) % s.iRingSize);
+		aOut[0] = RingReadSample(s, base + at);
+		aOut[1] = RingReadSample(s, base + s.iPlanar * ss + at);
+		s.iRpos += ss;
+		if (at + ss >= s.iPlanar * ss)
+			s.iRpos += s.iPlanar * ss;
+		return ETrue;
+		}
+	if (SlotQueued(s) < fb)
+		return EFalse;
+	TUint32 off = (TUint32)(s.iRpos % s.iRingSize);
+	aOut[0] = RingReadSample(s, off);
+	aOut[1] = s.iChannels == 2 ? RingReadSample(s, off + SampleBytes(s.iFormat)) : aOut[0];
+	s.iRpos += fb;
+	return ETrue;
+	}
+
+// Callers run in every context (the modem core on its private stack with interrupts off, aamdaifdriver's
+// thread, timer callbacks): they only raise this flag. The 1 ms tick ISR queues the DFC (TDfc::Add is an
+// ISR call), so no scheduler call ever runs on the modem stack (2026-11-19: a dialler key tone was followed
+// by a kernel fault with the IRQ stack pointer off its stack).
+static volatile TBool HwDfcWanted;
+static void ScheduleHwDfc()
+	{
+	HwDfcWanted = ETrue;
+	}
+
+static void HwPowerOn()
+	{
+	if (HwActive || !EnsureHwMapped())
+		return;
+	// ARM access to DSP-side peripherals (Linux chal_audiospeaker.c)
+	*(volatile TUint32*)(Tl3r + 0x2C) = 0xACCE5504;
+
+	// 1. Digital path setup & PLYEN=1 FIRST (Linux AUDDRV_EnableHWOutput(AUDDRV_RINGTONE_OUTPUT))
 	SetA16(KSdmDther, A16(KSdmDther) & ~0x5);
 	SetA16(KAir, A16(KAir) | 0x0004);		// CCR_TONE=1 (Fs/2 suppression + shuffler)
 	SetA16(KPlrCh, 0x000A);					// L=L, R=R
@@ -276,7 +378,7 @@ static void AudioTestDfcFn(TAny*)
 	SetA16(KPolyAudMod, (TUint16)((KRate48k << 10) | 0x0004));
 	SetA16(KPolyAudMod, (TUint16)((KRate48k << 10) | 0x0004 | 1));	// 0x1405: 48 kHz, IIR, PLYEN=1
 
-	// 2. After PLYEN=1 (Linux client_SetMusicMode): identity PR IIR, PR EQ, mixer biquads, mixer gains, MPM DGAs
+	// 2. After PLYEN=1 (Linux client_SetMusicMode): PR IIR, PR EQ, mixer biquads, mixer gains, MPM DGAs
 	TableLoadIdentity(KPCompIirCofAdd, KPCompIirCofData, 0x2000);
 	TableLoadIdentity(KPeqCofAdd, KPeqCofData, 0x1000);
 	LoadMixerBiquadsIdentity();
@@ -291,70 +393,536 @@ static void AudioTestDfcFn(TAny*)
 		SetA16(KMpmDataH, 0);
 		SetA16(KMpmDataL, 0);
 		}
-	Kern::Printf("totoro audio: MPM loaded: BQADDR %04x BQCFG %04x", A16(KMpmBiquadAddr), A16(KBiquadCfg));
 
-	// 3. Loudspeaker DAC (Linux auddrv_powerOnSpkr): DAC/ADC clocks on, ANACR1/3/0, APRR ramp up
+	// 3. Loudspeaker DAC (Linux auddrv_powerOnSpkr)
 	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) & ~0x21u);
 	SetReg32(KHwBaseSysCfg + 0x84, 0xC0000180);
 	SetReg32(KHwBaseSysCfg + 0x8C, 0x00012400);
 	SetReg32(KHwBaseSysCfg + KHoAnacr0, 0x240020FF);
-	SetReg32(KHwBaseSysCfg + KHoAnacr0, 0x240020FF & ~(KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl));
+	SetReg32(KHwBaseSysCfg + KHoAnacr0,
+			 0x240020FF & ~(KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl));
 	SetA16(KAprr, 0x0080);					// ramp up
-	NKern::Sleep(NKern::TimerTicks(150));
+	NKern::Sleep(NKern::TimerTicks(50));
 
-	// MAX8986 audio amplifier (I2C1 slave 0x4D, totoro pdata)
-	TInt r3 = AmpRead(0x03), r8 = AmpRead(0x08);
-	TBool ok = r3 >= 0 && r8 >= 0 &&
-		AmpWrite(0x03, (TUint8)(r3 | 0xC0)) &&		// no slew / zero-cross
-		AmpWrite(0x09, 0x01) &&						// charge pump
-		AmpWrite(0x01, 0x48) &&						// HP mixers INB
-		AmpWrite(0x02, 0x02) &&						// speaker mixer INA2
-		AmpWrite(0x00, 0x80 | (2 << 3)) &&			// INA differential, INA preamp 0 dB
-		AmpWrite(0x05, 0x21) &&						// speaker volume, unmuted
-		AmpWrite(0x08, 0x90);						// enabled + SPKEN, no bypass
-	AmpDump(ok ? "on" : "on (I2C ERROR)");
-	VarCrumb(KCrumbAudio, 0xA0000002 | (ok ? 0x100 : 0));
+	// 4. MAX8986 audio amplifier (I2C1 slave 0x4D, totoro pdata)
+	TInt r3 = AmpRead(0x03);
+	TBool ok = r3 >= 0 &&
+		AmpWrite(0x03, (TUint8)(r3 | 0xC0)) &&
+		AmpWrite(0x09, 0x01) &&
+		AmpWrite(0x01, 0x48) &&
+		AmpWrite(0x02, 0x02) &&
+		AmpWrite(0x00, 0x90) &&
+		AmpWrite(0x05, 0x21) &&
+		AmpWrite(0x08, 0x90);
 
-	// 4. Unmute and play two 1 kHz beeps (0.8 s on, 0.3 s silent, 0.8 s on) while keeping PLYEN=1
-	AudDump("playing");
-	SetA16(KPlSlopGain, 0x81FF);			// 0 dB
+	// 5. Prime FIFO with silence, unmute slope gains, and hand FIFO feeding to the 1 ms GPT1 ISR
+	for (TInt i = 0; i < 64; i++)
+		*(volatile TUint32*)(Aud + KPiFifoData1) = 0;
+	SetA16(KPlSlopGain, 0x81FF);
 	SetA16(KPrSlopGain, 0x81FF);
-	Feed(38400, EFalse);					// 0.8 s beep 1
-	Feed(14400, ETrue);						// 0.3 s silence
-	Feed(38400, EFalse);					// 0.8 s beep 2
-	SetA16(KPlSlopGain, 0xA000);			// mute
-	SetA16(KPrSlopGain, 0xA000);
-	Feed(4800, ETrue);						// 0.1 s silence to drain
+	TInt irq = NKern::DisableAllInterrupts();
+	IdleTicks = 0;
+	UnderflowPolls = 0;
+	HwActive = ETrue;
+	NKern::RestoreInterrupts(irq);
+	Kern::Printf("totoro audio: hw on (amp %s, BQADDR %04x BQCFG %04x)",
+				 ok ? "ok" : "I2C ERR", A16(KMpmBiquadAddr), A16(KBiquadCfg));
+	}
 
-	// 5. Off: amplifier speaker off, PR path off, DAC powered down, DAC/ADC clocks off
-	TInt r8b = AmpRead(0x08);
-	if (r8b >= 0)
-		AmpWrite(0x08, (TUint8)(r8b & ~0x10 & ~0x80));
+static void HwPowerOff()
+	{
+	TInt irq = NKern::DisableAllInterrupts();
+	if (WantHw || !HwActive)
+		{
+		NKern::RestoreInterrupts(irq);
+		return;
+		}
+	HwActive = EFalse;
+	TUint32 udf = UnderflowPolls;
+	NKern::RestoreInterrupts(irq);
+
+	SetA16(KPlSlopGain, 0xA000);
+	SetA16(KPrSlopGain, 0xA000);
+	TInt r8 = AmpRead(0x08);
+	if (r8 >= 0)
+		AmpWrite(0x08, (TUint8)(r8 & ~0x90));
 	SetA16(KPolyAudMod, 0);
 	SetA16(KAprr, 0x0000);
 	SetReg32(KHwBaseSysCfg + KHoAnacr0, Reg32(KHwBaseSysCfg + KHoAnacr0) |
 			 KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl);
 	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) | 0x21u);
-	AudDump("after");
-	AmpDump("after");
-	Kern::Printf("totoro audio: test done");
-	VarCrumb(KCrumbAudio, (Reg32(KHwBaseScratch + KHoCrumb + 4 * KCrumbAudio) & ~0xFFu) | 0x03);
+	Kern::Printf("totoro audio: hw off (underflows %d)", udf);
 	}
 
-static TDfc* AudioTestDfc;
+static void HwDfcFn(TAny*)
+	{
+	if (RingDumpPending)
+		{
+		RingDumpPending = EFalse;
+		Kern::Printf("totoro audio: first ring write slot %d pos %x adv %x fmt %d %dHz %dch planar %d",
+					 RingDumpSlot, RingDumpPos, RingDumpAdv, RingDumpFmt, RingDumpRate, RingDumpCh, RingDumpPlanar);
+		Kern::Printf("totoro audio: head %08x %08x %08x %08x %08x %08x %08x %08x",
+					 RingDumpHead[0], RingDumpHead[1], RingDumpHead[2], RingDumpHead[3],
+					 RingDumpHead[4], RingDumpHead[5], RingDumpHead[6], RingDumpHead[7]);
+		Kern::Printf("totoro audio: +960 %08x %08x %08x %08x",
+					 RingDumpMid[0], RingDumpMid[1], RingDumpMid[2], RingDumpMid[3]);
+		}
+	if (WantHw && !HwActive)
+		HwPowerOn();
+	else if (!WantHw && HwActive)
+		HwPowerOff();
+	}
+
+// ---- 1 ms GPT1 ISR feeder (called from SyborgInterrupt::MsTimerTick)
+
+void TotoroAudioTick()
+	{
+	if (HwDfcWanted && HwDfc)
+		{
+		HwDfcWanted = EFalse;
+		HwDfc->Add();
+		}
+	if (!HwActive || !Aud)
+		return;
+	TUint16 st = A16(KPiFifoSt);
+	if (st & 0x200)
+		++UnderflowPolls;
+	TInt n = st & 0xFF;
+	if (n == 0)
+		return;
+	if (n > KFifoFrames)
+		n = KFifoFrames;
+
+	volatile TUint32* fifo = (volatile TUint32*)(Aud + KPiFifoData1);
+	TBool anyAudio = EFalse;
+
+	for (TInt i = 0; i < n; i++)
+		{
+		TInt32 l = 0, r = 0;
+
+		// Mix active PCM slots (0..2 for RAPIDO; supports arbitrary slots)
+		for (TInt k = 0; k < 4; k++)
+			{
+			SSlot& sl = Slots[k];
+			if ((sl.iStatus & (StRun | StPause)) != StRun || !sl.iRingLin)
+				continue;
+			TInt32 gain = (TInt32)sl.iGain;
+			if (sl.iRate == (TUint32)KOutRate)
+				{
+				TInt32 f[2];
+				if (SlotNextFrame(sl, f))
+					{
+					l += (f[0] * gain) >> 8;
+					r += (f[1] * gain) >> 8;
+					sl.iFrames++;
+					anyAudio = ETrue;
+					}
+				}
+			else if (sl.iRate > 0)
+				{
+				TUint32 step = (TUint32)(((TUint64)sl.iRate << 16) / (TUint32)KOutRate);
+				if (!sl.iPrimed)
+					{
+					if (!SlotNextFrame(sl, sl.iCur))
+						continue;
+					sl.iPrev[0] = sl.iCur[0];
+					sl.iPrev[1] = sl.iCur[1];
+					sl.iPrimed = ETrue;
+					sl.iPhase = 0;
+					}
+				TBool ok = ETrue;
+				while (sl.iPhase >= 0x10000u)
+					{
+					TInt32 f[2];
+					if (!SlotNextFrame(sl, f))
+						{
+						ok = EFalse;
+						break;
+						}
+					sl.iPrev[0] = sl.iCur[0];
+					sl.iPrev[1] = sl.iCur[1];
+					sl.iCur[0] = f[0];
+					sl.iCur[1] = f[1];
+					sl.iPhase -= 0x10000u;
+					sl.iFrames++;
+					}
+				if (ok)
+					{
+					TInt32 fr = (TInt32)sl.iPhase;
+					TInt32 fl = sl.iPrev[0] + (((sl.iCur[0] - sl.iPrev[0]) * fr) >> 16);
+					TInt32 fr2 = sl.iPrev[1] + (((sl.iCur[1] - sl.iPrev[1]) * fr) >> 16);
+					l += (fl * gain) >> 8;
+					r += (fr2 * gain) >> 8;
+					sl.iPhase += step;
+					anyAudio = ETrue;
+					}
+				}
+			}
+
+		// Mix keytone / beep synthesizer (4 ms linear fade-in/out)
+		if (ToneLeft > 0)
+			{
+			TUint32 left = ToneLeft;
+			TUint32 pos = ToneLen - left;
+			const TUint32 fade = 192;		// 4 ms at 48 kHz
+			TUint32 env = pos < fade ? pos : (left < fade ? left : fade);
+			TInt32 w = SinFromPhase(TonePhase);
+			if (ToneInc2)
+				{
+				w = (w + SinFromPhase(TonePhase2)) >> 1;	// DTMF pair, half level each
+				TonePhase2 += ToneInc2;
+				}
+			TInt32 v = (w * (TInt32)ToneGain) >> 8;
+			if (env < fade)
+				v = (v * (TInt32)env) / (TInt32)fade;
+			TonePhase += ToneInc;
+			ToneLeft = left - 1;
+			l += v;
+			r += v;
+			anyAudio = ETrue;
+			}
+
+		const TInt32 g = (TInt32)((SndMaster * KVolGain[VolLevel]) >> 8);
+		l = (l * g) >> 8;
+		r = (r * g) >> 8;
+		if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
+		if (r > 32767) r = 32767; else if (r < -32768) r = -32768;
+		*fifo = ((TUint32)(TUint16)(TInt16)r << 16) | (TUint16)(TInt16)l;
+		}
+
+	SndClock += (TUint64)n;
+	if (anyAudio)
+		IdleTicks = 0;
+	else if (++IdleTicks >= KIdleOffTicks && WantHw)
+		{
+		WantHw = EFalse;
+		ScheduleHwDfc();
+		}
+	}
+
+// ---- syborg-snd register interface (exported to aamdaifdriver via sybsnd.h)
+
+EXPORT_C TUint32 TotoroSndRead(TUint32 aAddr)
+	{
+	if (aAddr < KHwSVPAudioDevice || aAddr >= KHwSVPAudioDevice + 0x1000 || (aAddr & 3))
+		return 0;
+	TUint32 off = aAddr - KHwSVPAudioDevice;
+	TInt irq = NKern::DisableAllInterrupts();
+	TUint32 v = 0;
+	if (off >= 0x100)
+		{
+		TInt k = (TInt)((off - 0x100) / 0x40);
+		if (k < KSndSlots)
+			{
+			SSlot& s = Slots[k];
+			switch ((off & 0x3F) >> 2)
+				{
+			case 1: v = s.iFormat | (s.iSwap16 << 8); break;
+			case 2: v = s.iRate; break;
+			case 3: v = s.iChannels; break;
+			case 4: v = s.iRingAddr; break;
+			case 5: v = s.iRingSize; break;
+			case 6: v = (TUint32)s.iWpos; break;
+			case 7: v = (TUint32)s.iRpos; break;
+			case 8: v = s.iWatermark; break;
+			case 9: v = s.iGain; break;
+			case 10: v = s.iClass; break;
+			case 11: v = s.iStatus; s.iStatus &= ~StUnder; break;
+			case 12: v = (TUint32)s.iFrames; break;
+			case 13: v = (TUint32)(s.iFrames >> 32); break;
+			case 14: v = s.iPlanar; break;
+			default: break;
+				}
+			}
+		}
+	else
+		{
+		switch (off >> 2)
+			{
+		case 0: v = KSndId; break;
+		case 1: v = (TUint32)(KSndSlots << 8); break;
+		case 2: v = (TUint32)SndClock; break;
+		case 3: v = (TUint32)(SndClock >> 32); break;
+		case 4: v = SndMaster; break;
+		case 5: v = SndRoute; break;
+		case 6: v = SndIntStatus; break;
+		case 7: v = SndIntEnable; break;
+		case 8: v = KSndSlots - 1; break;
+		default: break;
+			}
+		}
+	NKern::RestoreInterrupts(irq);
+	return v;
+	}
+
+static void SlotStartThread(TInt aSlot)
+	{
+	SSlot& s = Slots[aSlot];
+	// Stop first under IRQ lock so ISR is not reading iRingLin while we remap
+	TInt irq = NKern::DisableAllInterrupts();
+	s.iStatus &= ~(StRun | StPause);
+	s.iEosSet = EFalse;
+	TUint32 phys = s.iRingAddr;
+	TUint32 size = s.iRingSize;
+	TUint32 rate = s.iRate;
+	TUint32 fmt = s.iFormat;
+	NKern::RestoreInterrupts(irq);
+
+	TBool ok = size >= 16 && size <= 16u * 1024u * 1024u && fmt <= FS32 && rate > 0 && rate <= 192000;
+	DPlatChunkHw* newChunk = s.iChunk;
+	const TUint8* newLin = s.iRingLin;
+	TPhysAddr newPhys = s.iMappedPhys;
+	TUint32 newSize = s.iMappedSize;
+
+	if (ok && (phys != s.iMappedPhys || size != s.iMappedSize || !s.iChunk))
+		{
+		// Map the ring page-aligned, uncached write-combining (matches aamdaifdriver's EMapAttrBufferedC)
+		TPhysAddr pagePhys = phys & ~0xFFFu;
+		TUint32 pageOff = phys & 0xFFFu;
+		TUint32 mapSize = (size + pageOff + 0xFFFu) & ~0xFFFu;
+		DPlatChunkHw* oldChunk = s.iChunk;
+		newChunk = NULL;
+		NKern::ThreadEnterCS();
+		if (oldChunk)
+			oldChunk->Close(NULL);
+		TInt r = DPlatChunkHw::New(newChunk, pagePhys, mapSize, EMapAttrSupRw | EMapAttrBufferedC);
+		NKern::ThreadLeaveCS();
+		if (r == KErrNone && newChunk)
+			{
+			newLin = (const TUint8*)(newChunk->LinearAddress() + pageOff);
+			newPhys = phys;
+			newSize = size;
+			}
+		else
+			{
+			Kern::Printf("totoro audio: slot %d ring map phys %08x size %x failed %d", aSlot, phys, size, r);
+			newChunk = NULL;
+			newLin = NULL;
+			newPhys = 0;
+			newSize = 0;
+			ok = EFalse;
+			}
+		}
+
+	irq = NKern::DisableAllInterrupts();
+	s.iChunk = newChunk;
+	s.iRingLin = newLin;
+	s.iMappedPhys = newPhys;
+	s.iMappedSize = newSize;
+	s.iWpos = s.iRpos = s.iFrames = 0;
+	s.iPrimed = EFalse;
+	s.iPhase = 0;
+	s.iWmArmed = ETrue;
+	s.iStatus = ok ? StRun : StDecErr;
+	NKern::RestoreInterrupts(irq);
+	}
+
+EXPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue)
+	{
+	if (aAddr < KHwSVPAudioDevice || aAddr >= KHwSVPAudioDevice + 0x1000 || (aAddr & 3))
+		return;
+	TUint32 off = aAddr - KHwSVPAudioDevice;
+	if (off >= 0x100)
+		{
+		TInt k = (TInt)((off - 0x100) / 0x40);
+		if (k >= KSndSlots)
+			return;
+		TInt r = (TInt)((off & 0x3F) >> 2);
+		if (r == 0)
+			{
+			if (aValue & 2)
+				{
+				TInt irq = NKern::DisableAllInterrupts();
+				Slots[k].iStatus &= ~(StRun | StPause);
+				Slots[k].iEosSet = EFalse;
+				NKern::RestoreInterrupts(irq);
+				}
+			if (aValue & 1)
+				SlotStartThread(k);
+			if (aValue & (4 | 8 | 16))
+				{
+				TInt irq = NKern::DisableAllInterrupts();
+				if (aValue & 4) Slots[k].iStatus |= StPause;
+				if (aValue & 8) Slots[k].iStatus &= ~StPause;
+				if (aValue & 16) { Slots[k].iEosSet = ETrue; Slots[k].iStatus &= ~StEos; }
+				NKern::RestoreInterrupts(irq);
+				}
+			return;
+			}
+		TInt irq = NKern::DisableAllInterrupts();
+		SSlot& s = Slots[k];
+		TBool running = (s.iStatus & StRun) != 0;
+		if (r == 6 && running)
+			{
+			TUint32 d = aValue - (TUint32)s.iWpos;
+			if (d <= s.iRingSize - SlotQueued(s))
+				{
+				s.iWpos += d;
+				s.iWmArmed = ETrue;
+				s.iStatus &= ~StWm;
+				WantHw = ETrue;
+				IdleTicks = 0;
+				if (!HwActive)
+					ScheduleHwDfc();
+				}
+			}
+		else if (r == 8) { s.iWatermark = aValue; s.iWmArmed = ETrue; }
+		else if (r == 9) s.iGain = aValue < 1024 ? aValue : 1024;
+		else if (r == 10) s.iClass = aValue;
+		else if (!running)
+			{
+			if (r == 1) { s.iFormat = aValue & 0xFF; s.iSwap16 = (aValue >> 8) & 1; }
+			else if (r == 2) s.iRate = aValue;
+			else if (r == 3) s.iChannels = aValue == 1 ? 1 : 2;
+			else if (r == 4) s.iRingAddr = aValue;
+			else if (r == 5) s.iRingSize = aValue;
+			else if (r == 14) s.iPlanar = aValue;
+			}
+		NKern::RestoreInterrupts(irq);
+		return;
+		}
+
+	TInt irq = NKern::DisableAllInterrupts();
+	switch (off >> 2)
+		{
+	case 4: SndMaster = aValue < 1024 ? aValue : 1024; break;
+	case 5: SndRoute = aValue; break;
+	case 6: SndIntStatus &= ~aValue; break;
+	case 7: SndIntEnable = aValue; break;
+	default: break;
+		}
+	NKern::RestoreInterrupts(irq);
+	}
+
+// ---- fake-modem host hooks (called from totoro_modem.cpp with interrupts disabled)
+
+TBool TotoroSndRingWritten(TInt aSlot, TUint32 aPos, TUint64* aTarget)
+	{
+	if (aSlot < 0 || aSlot >= KSndSlots)
+		return EFalse;
+	SSlot& sl = Slots[aSlot];
+	if (!(sl.iStatus & StRun) || !sl.iRingSize)
+		return EFalse;
+	TUint32 size = sl.iRingSize;
+	TUint32 d = ((aPos % size) + size - (TUint32)(sl.iWpos % size)) % size;
+	TUint32 room = size - SlotQueued(sl);
+	if (d > room)
+		{
+		TUint32 unit = SlotUnit(sl);
+		TUint32 drop = d - room;
+		drop = ((drop + unit - 1) / unit) * unit;
+		TUint32 q = SlotQueued(sl);
+		sl.iRpos += drop < q ? drop : q;
+		sl.iPrimed = EFalse;
+		}
+	sl.iWpos += d;
+	if (sl.iWpos > sl.iRpos + size)
+		sl.iRpos = sl.iWpos - size;
+	sl.iWmArmed = ETrue;
+	if (aTarget)
+		*aTarget = sl.iWpos;
+
+	// Capture first non-empty write for format verification in log
+	if (!RingDumpDone && sl.iRingLin && d >= 64)
+		{
+		RingDumpDone = ETrue;
+		RingDumpSlot = aSlot;
+		RingDumpPos = aPos;
+		RingDumpAdv = d;
+		RingDumpRate = sl.iRate;
+		RingDumpCh = sl.iChannels;
+		RingDumpFmt = sl.iFormat;
+		RingDumpPlanar = sl.iPlanar;
+		for (TInt i = 0; i < 8; i++)
+			RingDumpHead[i] = RingReadU32(sl, (TUint32)(i * 4));
+		for (TInt i = 0; i < 4; i++)
+			RingDumpMid[i] = RingReadU32(sl, (TUint32)(960 + i * 4));
+		RingDumpPending = ETrue;
+		ScheduleHwDfc();
+		}
+
+	WantHw = ETrue;
+	IdleTicks = 0;
+	if (!HwActive)
+		ScheduleHwDfc();
+	return ETrue;
+	}
+
+TUint32 TotoroSndPending(TInt aSlot, TUint64 aTarget)
+	{
+	if (aSlot < 0 || aSlot >= KSndSlots)
+		return 0;
+	const SSlot& sl = Slots[aSlot];
+	if (!(sl.iStatus & StRun))
+		return 0;
+	if (aTarget <= sl.iRpos)
+		return 0;
+	TUint64 diff = aTarget - sl.iRpos;
+	return diff > 0xFFFFFFFFu ? 0xFFFFFFFFu : (TUint32)diff;
+	}
+
+TUint32 TotoroSndRingSize(TInt aSlot)
+	{
+	if (aSlot < 0 || aSlot >= KSndSlots)
+		return 0;
+	return Slots[aSlot].iRingSize;
+	}
+
+// aHz bits 31..16: a second tone (the modem core's DTMF key tones), 0 = a single tone
+void TotoroSndBeep(TUint32 aHz, TUint32 aMs, TUint32 aGain)
+	{
+	const TUint32 hz2 = aHz >> 16;
+	aHz &= 0xFFFF;
+	if (!aHz || aHz >= (TUint32)(KOutRate / 2) || hz2 >= (TUint32)(KOutRate / 2) || !aMs || aMs > 10000)
+		return;
+	ToneInc = (TUint32)(((TUint64)aHz << 32) / (TUint32)KOutRate);
+	ToneInc2 = (TUint32)(((TUint64)hz2 << 32) / (TUint32)KOutRate);
+	TonePhase2 = 0;
+	ToneLen = (TUint32)(KOutRate / 1000) * aMs;
+	ToneLeft = ToneLen;
+	TonePhase = 0;
+	ToneGain = aGain < 256 ? aGain : 256;
+	WantHw = ETrue;
+	IdleTicks = 0;
+	if (!HwActive)
+		ScheduleHwDfc();
+	}
+
+EXPORT_C TInt TotoroSndVolumeStep(TInt aDir)
+	{
+	TInt v = VolLevel + (aDir > 0 ? 1 : aDir < 0 ? -1 : 0);
+	VolLevel = v < 0 ? 0 : v > 10 ? 10 : v;
+	Kern::Printf("totoro audio: volume %d/10", VolLevel);
+	return VolLevel;
+	}
+
+// ---- optional boot self-test (board config audio.test=1)
+
 static NTimer* AudioTestTimer;
+static TInt AudioTestStep;
 static void AudioTestTimerFn(TAny*)
 	{
-	AudioTestDfc->SetDfcQ(Kern::DfcQue0());		// with EINPUT's polls: one user of I2C1 at a time
-	AudioTestDfc->Add();
+	TInt irq = NKern::DisableAllInterrupts();
+	TotoroSndBeep(1000, 700, 96);
+	NKern::RestoreInterrupts(irq);
+	if (++AudioTestStep < 2)
+		AudioTestTimer->Again(NKern::TimerTicks(1000));
 	}
 
-void TotoroAudioTestInit()
+void TotoroAudioInit()
 	{
-	if (BoardConfigIntValue("audio.test", 0) != 1)
-		return;
-	AudioTestDfc = new TDfc(&AudioTestDfcFn, NULL, 1);
-	AudioTestTimer = new NTimer(&AudioTestTimerFn, NULL);
-	if (AudioTestDfc && AudioTestTimer)
-		AudioTestTimer->OneShot(NKern::TimerTicks(10000));	// 10 s after boot: after boot trace, in log ring
+	for (TInt k = 0; k < KSndSlots; k++)
+		{
+		Slots[k].iGain = 256;
+		Slots[k].iChannels = 2;
+		Slots[k].iRate = KOutRate;
+		}
+	HwDfc = new TDfc(&HwDfcFn, NULL, Kern::DfcQue0(), 1);	// serialised with EINPUT on I2C1
+	if (BoardConfigIntValue("audio.test", 0) == 1)
+		{
+		AudioTestStep = 0;
+		AudioTestTimer = new NTimer(&AudioTestTimerFn, NULL);
+		if (AudioTestTimer)
+			AudioTestTimer->OneShot(NKern::TimerTicks(10000));
+		}
 	}

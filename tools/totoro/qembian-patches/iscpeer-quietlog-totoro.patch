@@ -1,0 +1,15 @@
+--- a/src/standins/_shared/iscpeer.inl
++++ b/src/standins/_shared/iscpeer.inl
+@@ -244,6 +244,12 @@
+ 
+ void DIscPeerChannel::Log(const char* aWhat, const TUint8* m, TInt aLen) const
+ 	{
++#ifdef __TOTORO__
++	// RAPIDO ring pacing (F3 0x34 data written / 0x35 room again): ~100 lines a second while anything plays,
++	// which flushes the phone's 8 KB log ring within a second (an XIP LDD has no writable statics to sample them)
++	if (aLen >= 10 && m[3] == 0xF3 && (m[9] == 0x34 || m[9] == 0x35))
++		return;
++#endif
+ 	static const char KHex[] = "0123456789abcdef";
+ 	TBuf8<200> hex;
+ 	for (TInt i = 0; i < aLen && hex.Length() < 190; ++i)

@@ -1,0 +1,24 @@
+--- a/src/standins/aamdaifdriver/aamdaifdriver.cpp
++++ b/src/standins/aamdaifdriver/aamdaifdriver.cpp
+@@ -36,7 +36,11 @@
+ 		TChunkCreateInfo info;
+ 		info.iType = TChunkCreateInfo::ESharedKernelMultiple;
+ 		info.iMaxSize = KWritableSize;
++#ifdef __TOTORO__
++		info.iMapAttr = EMapAttrBufferedC;	// uncached write-combining: coherent with totoro_audio.cpp on ARM1136
++#else
+ 		info.iMapAttr = EMapAttrCachedMax;
++#endif
+ 		info.iOwnsMemory = EFalse;
+ 		info.iDestroyedDfc = NULL;
+ 		TLinAddr kaddr;
+--- a/src/standins/aamdaifdriver/aamdaifdriver.mmp
++++ b/src/standins/aamdaifdriver/aamdaifdriver.mmp
+@@ -7,6 +7,7 @@
+ sourcepath		.
+ source			aamdaifdriver.cpp
+ noexportlibrary
++library			PlatformLib	// TotoroSndRead/Write (sybsnd.h, __TOTORO__)
+ vendorid		0x70000001
+ capability		all
+ userinclude		../../specific

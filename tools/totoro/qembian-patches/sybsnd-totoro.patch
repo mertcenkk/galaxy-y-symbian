@@ -1,0 +1,19 @@
+--- a/src/standins/_shared/sybsnd.h
++++ b/src/standins/_shared/sybsnd.h
+@@ -32,6 +32,16 @@
+ 		};
+ 	inline TReg G(TUint aOff) { TReg r = { KHwSVPAudioDevice + aOff }; return r; }
+ 	inline TReg S(TInt aSlot, TUint aOff) { TReg r = { KHwSVPAudioDevice + 0x100 + aSlot * 0x40 + aOff }; return r; }
++#elif defined(__TOTORO__)
++	// symbian-s5360's totoro board: native AUDVOC audio engine in the variant (totoro_audio.cpp)
++	struct TReg
++		{
++		TUint32 iAddr;
++		inline operator TUint32() const { return TotoroSndRead(iAddr); }
++		inline TReg& operator=(TUint32 aValue) { TotoroSndWrite(iAddr, aValue); return *this; }
++		};
++	inline TReg G(TUint aOff) { TReg r = { KHwSVPAudioDevice + aOff }; return r; }
++	inline TReg S(TInt aSlot, TUint aOff) { TReg r = { KHwSVPAudioDevice + 0x100 + aSlot * 0x40 + aOff }; return r; }
+ #else
+ 	inline volatile TUint32& G(TUint aOff) { return *(volatile TUint32*)(KHwSVPAudioDevice + aOff); }
+ 	inline volatile TUint32& S(TInt aSlot, TUint aOff) { return *(volatile TUint32*)(KHwSVPAudioDevice + 0x100 + aSlot * 0x40 + aOff); }

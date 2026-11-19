@@ -400,11 +400,7 @@ void DTotoroInput::PollKeys()
 		TBool now = (pressed & k.iBit) != 0, was = (iKeyState & k.iBit) != 0;
 		if (now == was)
 			continue;
-		TRawEvent e;
-		e.Set(now ? TRawEvent::EKeyDown : TRawEvent::EKeyUp, k.iScanCode);
-		Event(e);
-		VarCrumbInc(ECrumbKeyEvents);
-		Kern::Printf("totoro key %s %s (scan 0x%x)", k.iName, now ? "down" : "up", k.iScanCode);
+		KeyPress(k.iScanCode, now, k.iName);
 		if (now) iKeyState |= k.iBit; else iKeyState &= ~k.iBit;
 		}
 	}
@@ -423,6 +419,10 @@ void DTotoroInput::KeyPress(TInt aScan, TBool aDown, const char* aName)
 	Event(e);
 	VarCrumbInc(ECrumbKeyEvents);
 	Kern::Printf("totoro key %s %s (scan 0x%x)", aName, aDown ? "down" : "up", aScan);
+	// the 5800 hands volume to its RAPIDO DSP (MdaifDriver ctl 10 lookups, not emulated): the side keys
+	// also step the variant's output gain (S60 still gets the keys)
+	if (aDown && (aScan == EStdKeyIncVolume || aScan == EStdKeyDecVolume))
+		TotoroSndVolumeStep(aScan == EStdKeyIncVolume ? 1 : -1);
 	}
 
 void DTotoroInput::PollPower()

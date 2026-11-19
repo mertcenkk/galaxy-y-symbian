@@ -1,0 +1,175 @@
+--- a/src/qemu-syborg/hw/arm/syborg_modem_core.c
++++ b/src/qemu-syborg/hw/arm/syborg_modem_core.c
+@@ -1085,6 +1085,33 @@
+     s->aud_on = on;
+ }
+ 
++/* PN_AUDIO_ROUTE 77 01 with a DTMF digit: the S60 5th dialler (5800, 2026-11-19 log) plays its key tones through
++ * the modem's DSP, one route request per pressed key whose block ends `11 01 0f 04 <digit> 00 ...` ('2' for key 2,
++ * '3' for key 3) [V: bytes; block layout I]. The fake modem plays the DTMF pair on the host: snd_beep with the
++ * second frequency in hz bits 31..16 (0 = a single tone). Length and level: audio.dtmf = "MS/GAIN" (default 120/64). */
++static void modem_audio_dtmf(SyborgModemState *s, const uint8_t *m, uint32_t len)
++{
++    static const char keys[] = "123A456B789C*0#D";
++    static const uint16_t row[4] = { 697, 770, 852, 941 }, col[4] = { 1209, 1336, 1477, 1633 };
++    for (uint32_t o = 12; o + 5 <= len; o++) {
++        if (m[o] != 0x11 || m[o + 2] != 0x0f || m[o + 3] != 0x04 || !m[o + 4]) {
++            continue;
++        }
++        const char *k = strchr(keys, m[o + 4]);
++        if (!k) {
++            return;
++        }
++        int i = k - keys;
++        char c[32];
++        unsigned v[2] = { 120, 64 };
++        if (modem_config(s, "audio.dtmf", c, sizeof(c)) > 0) {
++            modem_scan_uints(c, '/', v, 2);
++        }
++        s->host->snd_beep(s->host_ctx, row[i / 4] | (uint32_t)col[i % 4] << 16, v[0], v[1]);
++        return;
++    }
++}
++
+ static void modem_request(SyborgModemState *s, uint32_t ch, const uint8_t *m, uint32_t len)
+ {
+     uint8_t res = m[3], tid = m[8], id = m[9];
+@@ -1093,6 +1120,9 @@
+     if (res == 0x0b && id == 0x14) {
+         modem_audio_params(s, m, len);      /* side effect only: the reply comes from the table */
+     }
++    if (res == 0x77 && id == 0x01) {
++        modem_audio_dtmf(s, m, len);        /* side effect only: the reply comes from the table */
++    }
+ 
+     if (res == RES_MTC) {
+         switch (id) {
+--- a/src/qemu-syborg/hw/arm/syborg_modem_core.h
++++ b/src/qemu-syborg/hw/arm/syborg_modem_core.h
+@@ -101,7 +101,7 @@
+     bool (*snd_ring_written)(void *ctx, int slot, uint32_t pos, uint64_t *target);
+     uint32_t (*snd_pending)(void *ctx, int slot, uint64_t target);
+     uint32_t (*snd_ring_size)(void *ctx, int slot);
+-    void (*snd_beep)(void *ctx, uint32_t hz, uint32_t ms, uint32_t gain);
++    void (*snd_beep)(void *ctx, uint32_t hz, uint32_t ms, uint32_t gain);   /* hz bits 31..16: a second tone (DTMF) */
+ } SybModemHost;
+ 
+ typedef struct SyborgModemState {
+--- a/src/qemu-syborg/hw/arm/syborg_audio.c
++++ b/src/qemu-syborg/hw/arm/syborg_audio.c
+@@ -119,6 +119,7 @@
+     Slot slot[NSLOTS];
+     /* host tone (the BB5 modem's own key tones, started by the fake modem): frames left, phase, Hz, Q8 gain */
+     uint32_t tone_left, tone_len, tone_phase, tone_hz, tone_gain;
++    uint32_t tone_phase2, tone_hz2;   /* DTMF: the second tone (not migrated; 0 = none) */
+     /* mixed output the backend did not take yet (written first at the next callback) */
+     int16_t pend[CHUNK * 2];
+     uint32_t pend_bytes, pend_off;
+@@ -596,11 +597,17 @@
+         }
+     }
+     uint32_t inc = (uint32_t)(((uint64_t)s->tone_hz << 32) / OUT_RATE);
++    uint32_t inc2 = (uint32_t)(((uint64_t)s->tone_hz2 << 32) / OUT_RATE);
+     for (int i = 0; i < n && s->tone_left; i++, s->tone_left--) {
+-        /* sine with 4 ms linear fade in and out; phase in 2^-32 cycles */
++        /* sine (or a DTMF pair at half level each) with 4 ms linear fade in and out; phase in 2^-32 cycles */
+         uint32_t pos = s->tone_len - s->tone_left, fade = OUT_RATE / 250;
+         float env = MIN(1.0f, MIN((float)pos / fade, (float)s->tone_left / fade));
+-        int32_t v = (int32_t)(table[s->tone_phase >> 22] * env * 32767.0f * s->tone_gain / 256);
++        float w = table[s->tone_phase >> 22];
++        if (s->tone_hz2) {
++            w = (w + table[s->tone_phase2 >> 22]) * 0.5f;
++            s->tone_phase2 += inc2;
++        }
++        int32_t v = (int32_t)(w * env * 32767.0f * s->tone_gain / 256);
+         s->tone_phase += inc;
+         acc[2 * i] += v;
+         acc[2 * i + 1] += v;
+@@ -875,10 +882,14 @@
+ void syborg_snd_beep(uint32_t hz, uint32_t ms, uint32_t gain)
+ {
+     SyborgAudioState *s = snd_singleton;
+-    if (!s || !hz || hz >= OUT_RATE / 2 || !ms || ms > 10000) {
++    uint32_t hz2 = hz >> 16;
++    hz &= 0xffff;
++    if (!s || !hz || hz >= OUT_RATE / 2 || hz2 >= OUT_RATE / 2 || !ms || ms > 10000) {
+         return;
+     }
+     s->tone_hz = hz;
++    s->tone_hz2 = hz2;
++    s->tone_phase2 = 0;
+     s->tone_len = s->tone_left = OUT_RATE / 1000 * ms;
+     s->tone_phase = 0;
+     s->tone_gain = MIN(gain, 256u);
+--- a/tests/modem_unit_test.py
++++ b/tests/modem_unit_test.py
+@@ -173,5 +173,69 @@
+             sms_provision.istr('a\x00b')
+ 
+ 
++CORE = os.path.join(ROOT, 'src/qemu-syborg/hw/arm/syborg_modem_core.c')
++DTMF_HARNESS = r'''#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++typedef struct H { void (*snd_beep)(void *, uint32_t, uint32_t, uint32_t); } H;
++typedef struct SyborgModemState { const H *host; void *host_ctx; const char *cfg; } SyborgModemState;
++static int modem_config(SyborgModemState *s, const char *k, char *b, int m)
++{ (void)k; if (!s->cfg) return 0; snprintf(b, m, "%s", s->cfg); return (int)strlen(b); }
++static int modem_scan_uints(const char *p, char sep, unsigned *o, int n)
++{ int i = 0; while (i < n && *p) { o[i++] = (unsigned)strtoul(p, (char **)&p, 10); if (*p == sep) p++; } return i; }
++static void beep(void *c, uint32_t hz, uint32_t ms, uint32_t g) { (void)c; printf("%u %u %u %u\n", hz & 0xffff, hz >> 16, ms, g); }
++@BODY@
++int main(int argc, char **argv) {
++    uint8_t d[256]; int n = 0, c;
++    while (n < 256 && (c = getchar()) != EOF) d[n++] = c;
++    static const H h = { beep };
++    SyborgModemState s = { &h, 0, argc > 1 ? argv[1] : 0 };
++    modem_audio_dtmf(&s, d, n);
++    return 0;
++}
++'''
++
++
++class DialerDtmf(unittest.TestCase):
++    """5800 dialler key tones (2026-11-19): the dialler sends PN_AUDIO_ROUTE 77 01 with the pressed digit and no PCM;
++    modem_audio_dtmf must turn that into one DTMF pair (row | column << 16) and ignore the other route requests."""
++    @classmethod
++    def setUpClass(cls):
++        prog = DTMF_HARNESS.replace('@BODY@', extract(open(CORE).read(), 'modem_audio_dtmf'))
++        cls.tmp = tempfile.mkdtemp()
++        cfile, cls.exe = os.path.join(cls.tmp, 'dtmf.c'), os.path.join(cls.tmp, 'dtmf')
++        with open(cfile, 'w') as f:
++            f.write(prog)
++        subprocess.run(['gcc', '-O1', '-Wall', '-o', cls.exe, cfile], check=True)
++
++    def run_dtmf(self, hexmsg, cfg=None):
++        return subprocess.run([self.exe] + ([cfg] if cfg else []), input=bytes.fromhex(hexmsg),
++                              capture_output=True, check=True).stdout.decode().split()
++
++    # bytes as logged by ISCPEER on the 5800 (31.0.101) for dialler key 2; key 3 differs only in the digit
++    KEY2 = ('00 00 00 77 2e 00 00 00 00 01 00 02 00 00 00 14 00 00 00 00 00 ff 00 00 00 80 00 03 fe 00 00 00 01 00 00 '
++            '14 00 0c 01 00 11 01 0f 04 32 00 04 00 64 10 0b 00')
++    # the start-up route request (no digit block): must stay silent
++    BOOT = ('00 00 00 77 2a 00 00 00 00 01 00 02 00 00 00 14 00 00 00 00 00 01 00 00 ff ff ff ff fe 01 00 00 01 00 00 10 '
++            '00 06 01 00 11 0a 76 0a 0b 00 00 00')
++
++    def test_key2(self):
++        self.assertEqual(self.run_dtmf(self.KEY2), ['697', '1336', '120', '64'])
++
++    def test_key3_and_star_hash(self):
++        self.assertEqual(self.run_dtmf(self.KEY2.replace('0f 04 32', '0f 04 33'))[:2], ['697', '1477'])
++        self.assertEqual(self.run_dtmf(self.KEY2.replace('0f 04 32', '0f 04 2a'))[:2], ['941', '1209'])
++        self.assertEqual(self.run_dtmf(self.KEY2.replace('0f 04 32', '0f 04 23'))[:2], ['941', '1477'])
++
++    def test_config(self):
++        self.assertEqual(self.run_dtmf(self.KEY2, '200/100')[2:], ['200', '100'])
++
++    def test_no_digit_no_tone(self):
++        self.assertEqual(self.run_dtmf(self.BOOT), [])
++        self.assertEqual(self.run_dtmf(self.KEY2.replace('0f 04 32', '0f 04 78')), [])   # 'x' is not a DTMF key
++        self.assertEqual(self.run_dtmf(self.KEY2[:120]), [])                          # cut before the digit
++
++
+ if __name__ == '__main__':
+     unittest.main()

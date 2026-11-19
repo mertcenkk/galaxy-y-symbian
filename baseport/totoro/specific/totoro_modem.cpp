@@ -166,10 +166,17 @@ static void PowerDfcFn(TAny*)
 static bool HostNetPresent(void*) { return false; }
 static void HostNetSend(void*, const uint8_t*, size_t) {}
 static void HostNetFlush(void*) {}
-static bool HostSndRingWritten(void*, int, uint32_t, uint64_t*) { return false; }
-static uint32_t HostSndPending(void*, int, uint64_t) { return 0; }
-static uint32_t HostSndRingSize(void*, int) { return 0; }
-static void HostSndBeep(void*, uint32_t, uint32_t, uint32_t) {}
+static bool HostSndRingWritten(void*, int aSlot, uint32_t aPos, uint64_t* aTarget)
+	{
+	TUint64 t = 0;
+	TBool ok = TotoroSndRingWritten(aSlot, aPos, &t);
+	if (ok && aTarget)
+		*aTarget = t;
+	return ok != EFalse;
+	}
+static uint32_t HostSndPending(void*, int aSlot, uint64_t aTarget) { return TotoroSndPending(aSlot, aTarget); }
+static uint32_t HostSndRingSize(void*, int aSlot) { return TotoroSndRingSize(aSlot); }
+static void HostSndBeep(void*, uint32_t aHz, uint32_t aMs, uint32_t aGain) { TotoroSndBeep(aHz, aMs, aGain); }
 
 static const SybModemHost ModemHost =
 	{

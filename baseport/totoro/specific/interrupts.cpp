@@ -139,6 +139,7 @@ void SyborgInterrupt::MsTimerTick(TAny* aPtr)
 	SetReg32(gpt + KHoGptCsr(KGptTickChannel),
 			 Reg32(gpt + KHoGptCsr(KGptTickChannel)) | KGptCsrIntFlag);
 	VarCrumb(EVarCrumbTicks, ++TickCount);
+	TotoroAudioTick();
 	PerfSample();
 	if ((TickCount & 1023) == 0)
 		KickWatchdog();

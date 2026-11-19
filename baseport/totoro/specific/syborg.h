@@ -144,6 +144,11 @@ const TUint KHwBaseModem = 0xC6100000;
 extern "C" {
 IMPORT_C TUint32 TotoroModemRead(TUint32 aAddr);
 IMPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue);
+// native AUDVOC syborg-snd backend (totoro_audio.cpp), reached by aamdaifdriver via sybsnd.h
+IMPORT_C TUint32 TotoroSndRead(TUint32 aAddr);
+IMPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue);
+// output volume one step up (+1) or down (-1), from the side keys (EINPUT); returns the new level 0..10
+IMPORT_C TInt TotoroSndVolumeStep(TInt aDir);
 // virtual interrupt lines (EIntModem0.. EIntPointer): aMode 0 low, 1 high (level), 2 pulse
 IMPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode);
 }
