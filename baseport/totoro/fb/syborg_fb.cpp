@@ -97,6 +97,7 @@ static void FbProbeStart(TUint32* aAddr, TInt aWords)
 // d_display's VSYNC (FB_INT_CAUSE bit 0, EIntFb) is a 60 Hz timer while it asks for it.
 // ---------------------------------------------------------------------------
 static TInt ScreenW = 360, ScreenH = 640;
+static TBool SleepEnabled = ETrue;		// board config lcd.sleep (default 1)
 // 20..24: WSERV's dirty box (qembian d_display, tools/totoro/qembian-patches/d_display-dirty-totoro.patch):
 // 20 = 1 when set, 21..24 = x0, y0, x1, y1 (exclusive) in portrait screen coordinates
 enum { KFbRegDirty = 20, KFbRegDirtyX0, KFbRegDirtyY0, KFbRegDirtyX1, KFbRegDirtyY1, KFbRegUpdates };	// 25: WSERV update count
@@ -145,11 +146,13 @@ void DLcdPowerHandler::DisplayOn()
 void DLcdPowerHandler::DisplayOff()
 {
 #ifdef SYBORG_FB_N95
-  // N95 hybrid hack H-lcd-alwayson (docs/hacks.md): log and keep the panel on, so that a
-  // display-off request (screen saver, light/power policy) never freezes the picture.
-  Kern::Printf("SYBLCD: display off requested (ignored)");
-  iDisplayOn = EFalse;
-  return;
+  if (!SleepEnabled)
+	{
+	  Kern::Printf("SYBLCD: display off requested (ignored)");
+	  iDisplayOn = EFalse;
+	  return;
+	}
+  Kern::Printf("totoro LCD: display off");
 #endif
   PowerDownLcd();
   iDisplayOn = EFalse;
@@ -698,6 +701,24 @@ void DLcdPowerHandler::PowerUpLcd(TBool aSecure)
   DPlatChunkHw* rd = aSecure ? iSecureReadChunk : iReadChunk;
   iActiveRead = rd ? rd->LinearAddress() : 0;
   Kern::Printf("totoro LCD: power up, fb lin %08x phys %08x", iActiveLin, aSecure ? iSecurevRamPhys : ivRamPhys);
+#ifdef SYBORG_FB_N95
+  if (SleepEnabled)
+    {
+    if (iPushLock)
+      {
+      NKern::ThreadEnterCS();
+      Kern::MutexWait(*iPushLock);
+      }
+    SetReg32(KHwBaseSysCfg + KHoSysCfgLcdcAhbClk, 1);
+    LcdcCmd(iPortAddr, 0x29);	// DCS Display ON
+    if (iPushLock)
+      {
+      Kern::MutexSignal(*iPushLock);
+      NKern::ThreadLeaveCS();
+      }
+    TotoroBacklightDisplay(ETrue);
+    }
+#endif
   iForceSend = ETrue;
   if (!iRefreshOn)
     {
@@ -711,6 +732,26 @@ void DLcdPowerHandler::PowerDownLcd()
   iRefreshOn = EFalse;
   iRefreshTimer.Cancel();
   iRefreshDfc.Cancel();
+#ifdef SYBORG_FB_N95
+  if (SleepEnabled)
+    {
+    TotoroBacklightDisplay(EFalse);
+    if (iPushLock)
+      {
+      NKern::ThreadEnterCS();
+      Kern::MutexWait(*iPushLock);
+      }
+    while (DmaPending())
+      {}
+    SetReg32(KHwBaseSysCfg + KHoSysCfgLcdcAhbClk, 1);
+    LcdcCmd(iPortAddr, 0x28);	// DCS Display OFF
+    if (iPushLock)
+      {
+      Kern::MutexSignal(*iPushLock);
+      NKern::ThreadLeaveCS();
+      }
+    }
+#endif
 }
 
 DLcdPowerHandler::DLcdPowerHandler()
@@ -890,6 +931,7 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 				 iUseDma ? "on" : "off", iLliCount);
 	}
 	ReadCached = BoardConfigIntValue("lcd.cached", 1) != 0;
+	SleepEnabled = BoardConfigIntValue("lcd.sleep", 1) != 0;
 	BuildMaps(ScreenW, ScreenH, BoardConfigIntValue("lcd.stretch", 1) != 0);
 	TInt fps = BoardConfigIntValue("lcd.fps", KTotoroDefaultFps);
 	if (fps < 1 || fps > 60)

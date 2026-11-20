@@ -273,6 +273,9 @@ EXPORT_C void Syborg::Init3()
 	}
 	TotoroAudioInit();
 	TotoroAccelInit();
+	TotoroBacklightInit();
+	TotoroVibraInit();
+	TotoroBattInit();
 	CpuReport();
 	SyborgInterrupt::Init3();
 
@@ -395,6 +398,13 @@ EXPORT_C TInt Syborg::MsTickPeriod()
 
 EXPORT_C TInt Syborg::SystemTimeInSecondsFrom2000(TInt& aTime)
 {
+	TInt sec = 0;
+	if (TotoroRtcRead(sec) == KErrNone)
+	{
+		TotoroTimeOffset = sec;
+		aTime = sec;
+		return KErrNone;
+	}
 	aTime = TotoroTimeOffset;
 	return TotoroTimeOffset ? KErrNone : KErrNotSupported;
 }
@@ -402,5 +412,6 @@ EXPORT_C TInt Syborg::SystemTimeInSecondsFrom2000(TInt& aTime)
 EXPORT_C TInt Syborg::SetSystemTimeInSecondsFrom2000(TInt aTime)
 {
 	TotoroTimeOffset = aTime;
+	TotoroRtcWrite(aTime);
 	return KErrNone;
 }

@@ -204,11 +204,114 @@ EXPORT_C TUint32 TotoroModemRead(TUint32 aAddr)
 	return o.iValue;
 	}
 
+// Shadow first 16 bytes of each port's TX buffer to sniff PN_ACCESSORY 0x1C 0x67 (vibra)
+static TUint32 TxShadow[2][4];
+static TUint32 TxShadowLen[2];
+
+static void SniffVibra(TUint aPort)
+	{
+	if (aPort >= 2 || TxShadowLen[aPort] < 12)
+		return;
+	const TUint8* b = (const TUint8*)TxShadow[aPort];
+	if (b[3] != 0x1C || b[9] != 0x67)
+		return;
+	// 5800 SAServer vibra requests (verified in handset logs):
+	//   0x80: tactile touch feedback (67 80 0a 0b 00 00 0f) -> short 35 ms pulse
+	//   0x40: continuous/ringtone/lock (67 40 <intensity> <03=start|04=stop>; ringtone sends 67 40 00 03)
+	if (b[10] != 0x80)
+		Kern::Printf("totoro vibra: 1c 67 len %d: %02x %02x %02x %02x", TxShadowLen[aPort], b[10], b[11],
+					 TxShadowLen[aPort] >= 13 ? b[12] : 0, TxShadowLen[aPort] >= 14 ? b[13] : 0);
+	if (b[10] == 0x80)
+		TotoroVibraSet(ETrue, 35);
+	else if (b[10] == 0x40 && TxShadowLen[aPort] >= 13)
+		TotoroVibraSet(b[12] == 0x03 || (b[12] != 0x04 && b[11] > 0), 5000);
+	}
+
 EXPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue)
 	{
 	SOp o = { EOpWrite, 0, 0, aValue, NULL, NULL };
-	if (Decode(aAddr, o.iPort, o.iOff))
-		Run(o);
+	if (!Decode(aAddr, o.iPort, o.iOff))
+		return;
+	if (o.iPort < 2)
+		{
+		if (o.iOff >= 0x1000 && o.iOff < 0x1010)
+			TxShadow[o.iPort][(o.iOff - 0x1000) >> 2] = aValue;
+		else if (o.iOff == 0x08)
+			TxShadowLen[o.iPort] = aValue;
+		}
+	Run(o);
+	if (o.iPort < 2 && o.iOff == 0x0C && aValue == 1)
+		SniffVibra(o.iPort);
+	}
+
+// Update the canned PN_EM replies with live battery bars (1..7), battery state (1=OK, 2=low),
+// and charger state (1=not connected, 2=charging; verified in SAEmService.DLL 0x80977780/77b4/7912):
+//   17 0A -> 17 0B: sb 0x16 (bars), sb 0x15 (battery state: 1=OK, 2=low)
+//   17 08 -> 17 09: sb 0x13 (charger state: 1=not connected, 2=charging)
+// When aSendInd is true, push an unsolicited 0x17 0x21 (EM_IND) to every channel subscribed to it.
+void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd)
+	{
+	if (!Modem || !ModemReady || !Modem->replies)
+		return;
+	const TUint8 battState = (aBars > 1) ? 0x01 : 0x02;
+	TInt sent = 0;
+	const TInt irq = NKern::DisableAllInterrupts();
+	for (TUint i = 0; i < Modem->nreplies; ++i)
+		{
+		ModemReply& r = Modem->replies[i];
+		if (r.res == 0x17 && r.req == 0x0A && r.resp == 0x0B && r.len >= 10 &&
+			r.data[2] == 0x16 && r.data[6] == 0x15)
+			{
+			r.data[5] = aBars;
+			r.data[8] = battState;
+			}
+		else if (r.res == 0x17 && r.req == 0x08 && r.resp == 0x09 && r.len >= 6 &&
+				 r.data[2] == 0x13)
+			{
+			r.data[4] = aChg;
+			}
+		}
+	if (aSendInd)
+		{
+		for (TUint port = 0; port < MODEM_PORTS; ++port)
+			{
+			ModemPort& p = Modem->port[port];
+			for (TUint ch = 0; ch < MODEM_CHANNELS; ++ch)
+				{
+				TUint32 key = Modem->chan_key[port][ch];
+				if (!key || p.count >= MODEM_FIFO)
+					continue;
+				ModemChannel& c = Modem->ch[port * MODEM_HANDLES + (CH_HANDLE(key) % MODEM_HANDLES)];
+				TBool sub = EFalse;
+				for (TUint j = 0; j + 1 < c.subs_len; j += 2)
+					if (c.subs[j] == 0x17 && c.subs[j + 1] == 0x21)
+						{ sub = ETrue; break; }
+				if (!sub)
+					continue;
+				ModemFrame& f = p.fifo[(p.head + p.count) % MODEM_FIFO];
+				f.kind = 1;		// RX_DELIVER
+				f.channel = key & 0xFFFFu;
+				f.len = 28;
+				// SAEmService.DLL 0x809779de: Get16bit(10) bit 3 (0x08) = sb 0x16/0x15,
+				// bit 2 (0x04) = sb 0x13 (charger state); sub-blocks start at offset 16.
+				const TUint8 m[28] = {
+					0x00, 0x6C, 0x00, 0x17, 22, 0x00, (TUint8)ch, 0x00,
+					0x00, 0x21, 0x00, 0x0C, 0x00, 0x00, 0x00, 0x03,
+					0x16, 0x04, 0x07, aBars,
+					0x15, 0x04, battState, 0x00,
+					0x13, 0x04, aChg, 0x00
+				};
+				memcpy(f.data, m, 28);
+				++p.count;
+				if (p.int_enable)
+					SyborgInterrupt::SetVirtual(EIntModem0 + (TInt)port, ETrue);
+				++sent;
+				}
+			}
+		}
+	NKern::RestoreInterrupts(irq);
+	if (aSendInd && sent > 0)
+		Kern::Printf("totoro batt: sent EM_IND 17 21 (bars=%d st=%d chg=%d) to %d ch", aBars, battState, aChg, sent);
 	}
 
 // ---- self-test (board config modem.selftest=1): what iscpeer.inl does, from a

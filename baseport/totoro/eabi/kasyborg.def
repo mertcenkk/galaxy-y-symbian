@@ -52,4 +52,8 @@ EXPORTS
 	TotoroSndRead @ 50 NONAME
 	TotoroSndWrite @ 51 NONAME
 	TotoroSndVolumeStep @ 52 NONAME
+	TotoroBacklightSet @ 53 NONAME
+	TotoroBacklightDisplay @ 54 NONAME
+	TotoroI2c1Read @ 55 NONAME
+	TotoroI2c1Write @ 56 NONAME
 

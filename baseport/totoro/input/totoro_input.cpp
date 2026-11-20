@@ -227,33 +227,16 @@ static void I2c1EnsureInit()
 		}
 	}
 
-// read one PMU register: START, addr+W, reg, RESTART, addr+R, data (NACK), STOP. -1 on error.
+// read one PMU register via the variant's shared atomic I2C1 helper. -1 on error.
 static TInt PmuRead(TUint8 aReg)
 	{
-	const TUint8 idle = KCsSda | KCsScl | KCsEn;
-	I2c1EnsureInit();
-	if ((Reg8(KI2c1 + KI2cCs) & idle) != idle)
-		return -1;
-	TInt v = -1;
-	if (I2cCmd(idle | KCsStart, ETrue) >= 0 && I2cOut(KPmuAddr << 1) && I2cOut(aReg) &&
-		I2cCmd(idle | KCsStart | KCsAck, ETrue) >= 0 && I2cOut((KPmuAddr << 1) | 1) &&
-		I2cCmd(idle | KCsRead | KCsAck, ETrue) >= 0)
-		v = Reg8(KI2c1 + KI2cDat);
-	I2cCmd(idle | KCsStop, ETrue);
-	return v;
+	return TotoroI2c1Read(KPmuAddr, aReg);
 	}
 
 // write one PMU register (used only for ALDO9 touch_vcc on cold boot when read-check shows it OFF)
 static TBool PmuWrite(TUint8 aReg, TUint8 aVal)
 	{
-	const TUint8 idle = KCsSda | KCsScl | KCsEn;
-	I2c1EnsureInit();
-	if ((Reg8(KI2c1 + KI2cCs) & idle) != idle)
-		return EFalse;
-	TBool ok = I2cCmd(idle | KCsStart, ETrue) >= 0 && I2cOut(KPmuAddr << 1) &&
-		I2cOut(aReg) && I2cOut(aVal);
-	I2cCmd(idle | KCsStop, ETrue);
-	return ok;
+	return TotoroI2c1Write(KPmuAddr, aReg, aVal);
 	}
 
 static void TouchPowerEnsureOn()

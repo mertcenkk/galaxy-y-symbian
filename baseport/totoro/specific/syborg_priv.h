@@ -34,6 +34,13 @@ const TInt KNumSyborgInts = KFirstVirtualInt + KNumVirtualInts;
 
 TInt TotoroModemInit();
 void TotoroAccelInit();		// totoro_accel.cpp: BMA222 test log (accel.trace)
+void TotoroBacklightInit();	// totoro_backlight.cpp: AAT1401 GPIO 17 backlight (bl.enable)
+TInt TotoroRtcRead(TInt& aSecFrom2000);	// totoro_pmu.cpp: MAX8986 RTC (I2C1 0x68)
+TInt TotoroRtcWrite(TInt aSecFrom2000);
+void TotoroVibraInit();		// totoro_pmu.cpp: MAX8986 AUXLDO1 vibrator (vibra.enable)
+void TotoroVibraSet(TBool aOn, TInt aMaxMs);
+void TotoroBattInit();		// totoro_pmu.cpp: BCM AUXADC ch3 + MAX8986 ENV1 (batt.enable)
+void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd);
 void TotoroAudioInit();		// totoro_audio.cpp: native AUDVOC syborg-snd backend + audio.test=1
 void TotoroAudioTick();		// totoro_audio.cpp: 1 ms GPT1 ISR feeder for AUDVOC PR FIFO
 TBool TotoroSndRingWritten(TInt aSlot, TUint32 aPos, TUint64* aTarget);

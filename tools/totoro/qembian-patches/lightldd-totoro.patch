@@ -1,0 +1,43 @@
+--- a/src/standins/lightldd/lightldd.cpp
++++ b/src/standins/lightldd/lightldd.cpp
+@@ -4,5 +4,31 @@
+ // driver pair SALightsService leaves -5, HWRM's light plugin is never created and SysAp shows
+ // "Feature not supported".
+ #include "nokiastub.h"
++#ifdef __TOTORO__
++#include "syborg.h"
++// symbian-s5360: 5800 LightLdd.Ldd request ABI (verified from LightLdd.Ldd disassembly):
++//   req 0x8 (on/set): aArgs[0] = target (0x0d = primary display), aArgs[1] -> { uint8 intensity(0..100), ... }
++//   req 0x9 (fade/off): aArgs[0] = target, aArgs[1] -> { uint32 dur, uint8 intensity(0..100), uint16 step }
++static TInt TotoroLightReq(DThread* aClient, TInt aReq, const TUint32* aArgs, TInt /*aMajor*/)
++	{
++	if ((aReq == 0x8 || aReq == 0x9) && aArgs[1])
++		{
++		TUint8 buf[12] = {0};
++		const TInt len = (aReq == 0x8) ? 12 : 8;
++		if (Kern::ThreadRawRead(aClient, (const TAny*)aArgs[1], buf, len) == KErrNone)
++			{
++			const TInt intensity = (aReq == 0x8) ? buf[0] : buf[4];
++			Kern::Printf("totoro LightDrv: req 0x%x target 0x%x intensity %d", aReq, aArgs[0], intensity);
++			if (aArgs[0] == 0x0d && intensity <= 100)
++				TotoroBacklightSet(intensity);
++			}
++		}
++	return KErrNone;
++	}
++#endif
+ NO_CONTROLS
++#ifdef __TOTORO__
++NOKIA_STUB_LDD_HOOK("LightDrv", KCtl, TotoroLightReq)
++#else
+ NOKIA_STUB_LDD2("LightDrv", KCtl, 1, ETrue)
++#endif
+--- a/src/standins/lightldd/lightldd.mmp
++++ b/src/standins/lightldd/lightldd.mmp
+@@ -9,4 +9,6 @@
+ noexportlibrary
+ vendorid		0x70000001
+ capability		all
++userinclude		../../specific
++library			PlatformLib
+ userinclude		../_shared	// src/standins/_shared: nokiastub.h, iscpeer.inl, isireplies.h, stubcert.h

@@ -149,6 +149,12 @@ IMPORT_C TUint32 TotoroSndRead(TUint32 aAddr);
 IMPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue);
 // output volume one step up (+1) or down (-1), from the side keys (EINPUT); returns the new level 0..10
 IMPORT_C TInt TotoroSndVolumeStep(TInt aDir);
+// AAT1401 LCD backlight (totoro_backlight.cpp): LightDrv intensity 0..100% and LCD display power gate
+IMPORT_C void TotoroBacklightSet(TInt aPercent);
+IMPORT_C void TotoroBacklightDisplay(TBool aOn);
+// Shared atomic I2C1 single-byte access (totoro_pmu.cpp: MAX8986 PMU 0x08, audio 0x4D, RTC 0x68)
+IMPORT_C TInt TotoroI2c1Read(TUint8 aAddr, TUint8 aReg);
+IMPORT_C TBool TotoroI2c1Write(TUint8 aAddr, TUint8 aReg, TUint8 aVal);
 // virtual interrupt lines (EIntModem0.. EIntPointer): aMode 0 low, 1 high (level), 2 pulse
 IMPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode);
 }
