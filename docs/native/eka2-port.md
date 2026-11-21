@@ -875,9 +875,9 @@ hang ever holds one, the chord does not restart (battery pull, log lost).
    - `mkdualboot.py --bare-metal` is also ready whenever we want to test a ~20 KB zero-Linux `boot.img` on `mtd6`.
 
 
-## Daily-driver hardware polish (2026-11-19 -> 2026-11-20): backlight/sleep, RTC, vibra, battery/charging
+## Daily-driver hardware polish (2026-11-19 -> 2026-11-21): backlight/sleep, RTC, vibra, battery/charging, stereo headset
 
-All four verified live on the Galaxy Y handset (owner testing):
+All five verified live on the Galaxy Y handset (owner testing):
 
 1. **Backlight & display sleep (`totoro_backlight.cpp`, `syborg_fb.cpp`, `lightldd-totoro.patch`).**
    - AAT1401 single-wire (S2C) backlight on **GPIO 17** (`board-totoro.c` + `aat1401_bl.c`): 0% drives GPIO 17 low for >= 3 ms (off); 1..100% maps to `tune_level` 2..26 (`pulse = 33 - tune_level` = 7..31 pulses, 80 us low reset, 2 us/2 us pulses with IRQs masked, 500 us latch), serialized on `DfcQue0` (`TotoroBacklightSet` / `TotoroBacklightDisplay`, ordinals 53–54; `bl.enable=0` disables).
@@ -896,3 +896,8 @@ All four verified live on the Galaxy Y handset (owner testing):
    - Battery voltage read from **BCM21553 AUXADC ch 3** (`0x08830020`, same mapped page as GPT `0x08830100`, `CLKPWR + 0x140` bit 4 cleared, 10 ms conversion wait because `ready` bit 15 stays set from the prior conversion; `0x2BF` = 3400 mV .. `0x364` = 4200 mV, 20 mV hysteresis across 7 Nokia bars).
    - Charger presence read from **MAX8986 `ENV1` (`0x4C`)** bit 1 (`CGPD`, matching `max8986-power.c`: `0x8a` plugged in vs `0x08` unplugged).
    - Updates `PN_EM` canned replies (`17 0A -> 17 0B` sb `0x16` bars / sb `0x15` battery state; `17 08 -> 17 09` sb `0x13` charger state) and pushes live unsolicited **`0x17 0x21` (`EM_IND`)** indications (16-bit flags `0x000C` at `[10..11]`, 3 sub-blocks at offset 16, verified from `SAEmService.DLL 0x809779de`) every 5 s on change (`batt.enable=0` disables). Verified live: real bars and live charging animation on USB plug/unplug.
+
+5. **3.5 mm stereo headset detection & automatic live routing (`totoro_audio.cpp`).**
+   - Delegated MAX8986 audio amp (`0x4D`) I2C1 access to shared atomic `TotoroI2c1Read`/`TotoroI2c1Write`.
+   - Polls `HEADSET_DET_GPIO` (**GPIO 33**, active-low in `GPIPS1` = `KHwBaseGpio + 0x1C` bit 1) every ~256 ms with 2-sample debounce in `TotoroAudioTick`, triggering a live route switch on `DfcQue0` (`audio.headset=0` disables).
+   - **Headset path** (verified against `csl_aud_drv_hw.c`, `chal_audiomixer.c`, `chal_audiospeaker.c`, `max8986-audio.c`, `board-totoro.c`): routes AUDVOC Mixer **DAC3 (L) <- PL** (`0x8004`) and **DAC4 (R) <- PR** (`0xC008`) via two-step `SetMixerInput()` (`PATHSEL` then `PATHSEL | INPUT_TO_MIX`), powers up **`SYSCFG_ANACR10`** (`+0xA8` = `0x00000000`, clearing all 6 `SPKRB` power-down bits) while keeping **`SYSCFG_ANACR0.PWRDND2C`** (bit 0) = `0` (`0x240020FE`, shared D2C), and enables MAX8986 `0x4D` stereo headphones (`0x01=0x48` `HPL<-INB1 / HPR<-INB2`, `0x00=0x92`, `0x03=0xC0|0x16`, `0x04=0x16`, `0x08=0x86`). Unplugging switches cleanly back to DAC1 + `ANACR0` + loudspeaker (`0x08=0x90`, `ANACR10=0x3F`). Verified live during gameplay (Bounce): seamless stereo headset audio and live hot-plug switching.

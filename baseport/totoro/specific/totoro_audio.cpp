@@ -56,80 +56,39 @@ static inline void SetA16(TUint aOff, TUint16 aV) { *(volatile TUint16*)(Aud + a
 
 // SYSCFG / CLKPWR
 const TUint KHoAnacr0 = 0x80;
+const TUint KHoAnacr10 = 0xA8;					// SPKRB / headset stereo DACs (DAC3=L, DAC4=R)
 const TUint KHoClkAnalogPhases = 0x140;			// invert-enable: bits 0, 5 clear = DAC/ADC clocks on
-const TUint32 KAnacr0PwrdnD2c = 1 << 0, KAnacr0PwrdnDacl = 1 << 1, KAnacr0PwrdnDrvl = 1 << 3,
-	KAnacr0PwrdnRef = 1 << 5;
+const TUint32 KAnacr0PwrdnD2c = 1 << 0, KAnacr0PwrdnDacl = 1 << 1, KAnacr0PwrdnDacr = 1 << 2,
+	KAnacr0PwrdnDrvl = 1 << 3, KAnacr0PwrdnDrvr = 1 << 4, KAnacr0PwrdnRef = 1 << 5;
+const TUint32 KAnacr0SpkOn = 0x240020FFu & ~(KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl);
+// csl_aud_drv_hw.c auddrv_pwrdn_d2c(FALSE): ANACR0.PWRDND2C (bit 0) must stay 0 even in headset mode!
+const TUint32 KAnacr0HsOn = 0x240020FFu & ~KAnacr0PwrdnD2c;
+const TUint32 KAnacr0AllOff = KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDacr | KAnacr0PwrdnDrvl | KAnacr0PwrdnDrvr;
+// ANACR10 bits 5:0 = PWRDNREF, PWRDNDRVR, PWRDNDRVL, PWRDNDACR, PWRDNDACL, PWRDND2C (reset = 0x3F)
+const TUint32 KAnacr10HsOn = 0x00000000u;
+const TUint32 KAnacr10AllOff = 0x0000003Fu;
 
-// ---- I2C1 (polled; runs only on Kern::DfcQue0() with EINPUT)
-const TUint32 KI2c1 = KHwBaseWdt2 - 0x10 + 0x20;
-enum { KI2cCs = 0x00, KI2cDat = 0x08, KI2cIsr = 0x28, KI2cClkEn = 0x2C };
-const TUint8 KCsEn = 0x01, KCsStart = 0x02, KCsStop = 0x04, KCsRead = 0x06, KCsAck = 0x08,
-	KCsScl = 0x40, KCsSda = 0x80, KCsCmdMask = 0x06;
-const TUint8 KIsrBusy = 0x80, KIsrDone = 0x08, KIsrErr = 0x04, KIsrNoAck = 0x01;
-const TInt KI2cSpin = 100000;
-const TUint8 KAmpAddr = 0x4D;					// MAX8986 audio amplifier slave
+// Headset detect: board-totoro.c HEADSET_DET_GPIO = 33 (active low in GPIPS1 bit 1, GPIO + 0x1C)
+const TUint KHoGpioGpips1 = 0x1C;
+const TUint32 KHeadsetDetBit = 1u << (33 - 32);
 
-static TBool I2cIdle()
-	{
-	for (TInt i = 0; i < KI2cSpin; i++)
-		if (!(Reg8(KI2c1 + KI2cIsr) & KIsrBusy))
-			return ETrue;
-	return EFalse;
-	}
-
-static TBool I2cCmd(TUint8 aCs)
-	{
-	if (!I2cIdle())
-		return EFalse;
-	SetReg8(KI2c1 + KI2cCs, aCs);
-	TUint8 isr = 0;
-	for (TInt i = 0; i < KI2cSpin && !(isr = Reg8(KI2c1 + KI2cIsr) & 0x0F); i++)
-		{}
-	SetReg8(KI2c1 + KI2cIsr, isr);
-	SetReg8(KI2c1 + KI2cCs, Reg8(KI2c1 + KI2cCs) & ~KCsCmdMask);
-	return (isr & KIsrDone) && !(isr & KIsrErr);
-	}
-
-static TBool I2cOut(TUint8 aByte)
-	{
-	if (!I2cIdle())
-		return EFalse;
-	SetReg8(KI2c1 + KI2cCs, KCsSda | KCsScl | KCsEn);
-	SetReg8(KI2c1 + KI2cDat, aByte);
-	TUint8 isr = 0;
-	for (TInt i = 0; i < KI2cSpin && !(isr = Reg8(KI2c1 + KI2cIsr) & 0x0F); i++)
-		{}
-	SetReg8(KI2c1 + KI2cIsr, isr);
-	return (isr & KIsrDone) && !(isr & (KIsrErr | KIsrNoAck)) && !(Reg8(KI2c1 + KI2cCs) & KCsAck);
-	}
-
-static void I2cPrepare()
-	{
-	if (!(Reg32(KHwBaseClkPwr + 0x1B8) & 1))
-		SetReg32(KHwBaseClkPwr + 0x1B8, 1);
-	if (Reg8(KI2c1 + KI2cClkEn) & 0x80)
-		SetReg8(KI2c1 + KI2cClkEn, Reg8(KI2c1 + KI2cClkEn) & ~0x80);
-	}
+// ---- MAX8986 audio amplifier (I2C1 slave 0x4D, via shared atomic TotoroI2c1Read/Write)
+const TUint8 KAmpAddr = 0x4D;
+const TUint8 KHpVol = 0x16;						// HP_VOLUME_NEG_2DB (comfortable stereo level)
 
 static TInt AmpRead(TUint8 aReg)
 	{
-	const TUint8 idle = KCsSda | KCsScl | KCsEn;
-	I2cPrepare();
-	TInt v = -1;
-	if (I2cCmd(idle | KCsStart) && I2cOut(KAmpAddr << 1) && I2cOut(aReg) &&
-		I2cCmd(idle | KCsStart | KCsAck) && I2cOut((KAmpAddr << 1) | 1) && I2cCmd(idle | KCsRead | KCsAck))
-		v = Reg8(KI2c1 + KI2cDat);
-	I2cCmd(idle | KCsStop);
-	return v;
+	return TotoroI2c1Read(KAmpAddr, aReg);
 	}
 
 static TBool AmpWrite(TUint8 aReg, TUint8 aValue)
 	{
-	const TUint8 idle = KCsSda | KCsScl | KCsEn;
-	I2cPrepare();
-	TBool ok = I2cCmd(idle | KCsStart) && I2cOut(KAmpAddr << 1) && I2cOut(aReg) && I2cOut(aValue);
-	I2cCmd(idle | KCsStop);
-	return ok;
+	return TotoroI2c1Write(KAmpAddr, aReg, aValue);
+	}
+
+static inline TBool ReadHeadsetPin()
+	{
+	return (Reg32(KHwBaseGpio + KHoGpioGpips1) & KHeadsetDetBit) == 0;
 	}
 
 // ---- AUDVOC hardware bring-up / shutdown (runs only on Kern::DfcQue0())
@@ -214,6 +173,11 @@ static volatile TUint32 TonePhase2, ToneInc2;	// DTMF: the second tone (0 = none
 // Hardware power state
 static volatile TBool HwActive;				// true when AUDVOC + DAC + amp are on and ISR may feed FIFO
 static volatile TBool WantHw;				// true when slots or tone want hardware powered on
+static volatile TBool HeadsetIn;			// debounced GPIO 33 state (true = 3.5 mm headphones plugged in)
+static TBool HwHeadset;						// route currently applied to AUDVOC/ANACR0/MAX8986
+static TBool HeadsetEnabled = ETrue;		// board config audio.headset (default 1)
+static TUint32 HeadsetPollDiv;
+static TBool HeadsetLastRaw;
 static volatile TUint32 IdleTicks;
 static volatile TUint32 UnderflowPolls;
 static TDfc* HwDfc;
@@ -350,10 +314,61 @@ static void ScheduleHwDfc()
 	HwDfcWanted = ETrue;
 	}
 
+static inline void SetMixerInput(TUint aMixer, TUint16 aInputs)
+	{
+	// Match chal_audiomixer_AddInput: write PATHSEL (bits 15:14) first, then INPUT_TO_MIX (bits 4:0)
+	TUint16 sel = (TUint16)(aMixer << 14);
+	SetA16(KMixerInputSel, sel);
+	SetA16(KMixerInputSel, (TUint16)(sel | aInputs));
+	}
+
+static TBool ApplyOutputRoute(TBool aHeadset)
+	{
+	// Configure AUDVOC mixer routing (DAC1 for loudspeaker, DAC3/DAC4 for stereo headphones),
+	// SYSCFG ANACR0 (SPKRA + shared D2C) vs ANACR10 (SPKRB), and MAX8986 audio amp.
+	if (aHeadset)
+		{
+		SetMixerInput(0, 0x00);						// DAC1 <- none
+		SetMixerInput(1, 0x00);						// DAC2 <- none
+		SetMixerInput(2, 0x04);						// DAC3 (HS L) <- PL
+		SetMixerInput(3, 0x08);						// DAC4 (HS R) <- PR
+		SetReg32(KHwBaseSysCfg + KHoAnacr0, KAnacr0HsOn);
+		SetReg32(KHwBaseSysCfg + KHoAnacr10, KAnacr10HsOn);
+		SetA16(KAprr, 0x0080);
+		return AmpWrite(0x09, 0x01) &&				// charge pump on
+			AmpWrite(0x01, 0x48) &&					// HP_MIXER: HPL <- INB1, HPR <- INB2
+			AmpWrite(0x02, 0x02) &&					// SP_MIXER: SPK <- INA2
+			AmpWrite(0x00, 0x92) &&					// INPUT_GAIN: INA diff 0dB, INB SE 0dB
+			AmpWrite(0x03, (TUint8)(0xC0 | KHpVol)) &&	// HP_LEFT unmuted
+			AmpWrite(0x04, KHpVol) &&				// HP_RIGHT unmuted
+			AmpWrite(0x08, 0x86);					// PM: SHDN | HPLEN | HPREN (SPKEN off)
+		}
+	else
+		{
+		SetMixerInput(0, 0x0C);						// DAC1 (IHF) <- PL|PR (mono speaker)
+		SetMixerInput(1, 0x00);						// DAC2 <- none
+		SetMixerInput(2, 0x00);						// DAC3 <- none
+		SetMixerInput(3, 0x00);						// DAC4 <- none
+		SetReg32(KHwBaseSysCfg + KHoAnacr10, KAnacr10AllOff);
+		SetReg32(KHwBaseSysCfg + KHoAnacr0, KAnacr0SpkOn);
+		SetA16(KAprr, 0x0080);
+		return AmpWrite(0x09, 0x01) &&
+			AmpWrite(0x01, 0x48) &&
+			AmpWrite(0x02, 0x02) &&
+			AmpWrite(0x00, 0x90) &&
+			AmpWrite(0x03, 0xE0) &&					// HP_LEFT muted (slew/zcd off)
+			AmpWrite(0x04, 0x20) &&					// HP_RIGHT muted
+			AmpWrite(0x05, 0x21) &&					// SPEAKER vol
+			AmpWrite(0x08, 0x90);					// PM: SHDN | SPKEN (HP off)
+		}
+	}
+
 static void HwPowerOn()
 	{
 	if (HwActive || !EnsureHwMapped())
 		return;
+	const TBool hs = HeadsetEnabled && ReadHeadsetPin();
+	HeadsetIn = hs;
 	// ARM access to DSP-side peripherals (Linux chal_audiospeaker.c)
 	*(volatile TUint32*)(Tl3r + 0x2C) = 0xACCE5504;
 
@@ -361,7 +376,10 @@ static void HwPowerOn()
 	SetA16(KSdmDther, A16(KSdmDther) & ~0x5);
 	SetA16(KAir, A16(KAir) | 0x0004);		// CCR_TONE=1 (Fs/2 suppression + shuffler)
 	SetA16(KPlrCh, 0x000A);					// L=L, R=R
-	SetA16(KMixerInputSel, 0x000C);			// mixer DAC1 <- PL|PR
+	SetMixerInput(0, hs ? 0x00 : 0x0C);
+	SetMixerInput(1, 0x00);
+	SetMixerInput(2, hs ? 0x04 : 0x00);
+	SetMixerInput(3, hs ? 0x08 : 0x00);
 	SetA16(KPlSlopGain, 0xA000);			// muted while configuring
 	SetA16(KPrSlopGain, 0xA000);
 	SetA16(0xF74, 0x0400);
@@ -394,26 +412,24 @@ static void HwPowerOn()
 		SetA16(KMpmDataL, 0);
 		}
 
-	// 3. Loudspeaker DAC (Linux auddrv_powerOnSpkr)
+	// 3. Analog DACs + MAX8986 amplifier (loudspeaker ANACR0 or stereo headphones ANACR10)
 	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) & ~0x21u);
 	SetReg32(KHwBaseSysCfg + 0x84, 0xC0000180);
 	SetReg32(KHwBaseSysCfg + 0x8C, 0x00012400);
 	SetReg32(KHwBaseSysCfg + KHoAnacr0, 0x240020FF);
-	SetReg32(KHwBaseSysCfg + KHoAnacr0,
-			 0x240020FF & ~(KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl));
+	SetReg32(KHwBaseSysCfg + KHoAnacr10, KAnacr10AllOff);
+	if (hs)
+		{
+		SetReg32(KHwBaseSysCfg + KHoAnacr0, KAnacr0HsOn);
+		SetReg32(KHwBaseSysCfg + KHoAnacr10, KAnacr10HsOn);
+		}
+	else
+		SetReg32(KHwBaseSysCfg + KHoAnacr0, KAnacr0SpkOn);
 	SetA16(KAprr, 0x0080);					// ramp up
 	NKern::Sleep(NKern::TimerTicks(50));
 
-	// 4. MAX8986 audio amplifier (I2C1 slave 0x4D, totoro pdata)
-	TInt r3 = AmpRead(0x03);
-	TBool ok = r3 >= 0 &&
-		AmpWrite(0x03, (TUint8)(r3 | 0xC0)) &&
-		AmpWrite(0x09, 0x01) &&
-		AmpWrite(0x01, 0x48) &&
-		AmpWrite(0x02, 0x02) &&
-		AmpWrite(0x00, 0x90) &&
-		AmpWrite(0x05, 0x21) &&
-		AmpWrite(0x08, 0x90);
+	TBool ok = ApplyOutputRoute(hs);
+	HwHeadset = hs;
 
 	// 5. Prime FIFO with silence, unmute slope gains, and hand FIFO feeding to the 1 ms GPT1 ISR
 	for (TInt i = 0; i < 64; i++)
@@ -425,8 +441,8 @@ static void HwPowerOn()
 	UnderflowPolls = 0;
 	HwActive = ETrue;
 	NKern::RestoreInterrupts(irq);
-	Kern::Printf("totoro audio: hw on (amp %s, BQADDR %04x BQCFG %04x)",
-				 ok ? "ok" : "I2C ERR", A16(KMpmBiquadAddr), A16(KBiquadCfg));
+	Kern::Printf("totoro audio: hw on (%s, amp %s, BQADDR %04x BQCFG %04x)",
+				 hs ? "headset" : "speaker", ok ? "ok" : "I2C ERR", A16(KMpmBiquadAddr), A16(KBiquadCfg));
 	}
 
 static void HwPowerOff()
@@ -445,11 +461,11 @@ static void HwPowerOff()
 	SetA16(KPrSlopGain, 0xA000);
 	TInt r8 = AmpRead(0x08);
 	if (r8 >= 0)
-		AmpWrite(0x08, (TUint8)(r8 & ~0x90));
+		AmpWrite(0x08, (TUint8)(r8 & ~0x96));
 	SetA16(KPolyAudMod, 0);
 	SetA16(KAprr, 0x0000);
-	SetReg32(KHwBaseSysCfg + KHoAnacr0, Reg32(KHwBaseSysCfg + KHoAnacr0) |
-			 KAnacr0PwrdnD2c | KAnacr0PwrdnRef | KAnacr0PwrdnDacl | KAnacr0PwrdnDrvl);
+	SetReg32(KHwBaseSysCfg + KHoAnacr0, Reg32(KHwBaseSysCfg + KHoAnacr0) | KAnacr0AllOff);
+	SetReg32(KHwBaseSysCfg + KHoAnacr10, Reg32(KHwBaseSysCfg + KHoAnacr10) | KAnacr10AllOff);
 	SetReg32(KHwBaseClkPwr + KHoClkAnalogPhases, Reg32(KHwBaseClkPwr + KHoClkAnalogPhases) | 0x21u);
 	Kern::Printf("totoro audio: hw off (underflows %d)", udf);
 	}
@@ -471,12 +487,30 @@ static void HwDfcFn(TAny*)
 		HwPowerOn();
 	else if (!WantHw && HwActive)
 		HwPowerOff();
+	else if (HwActive && HeadsetIn != HwHeadset)
+		{
+		const TBool hs = HeadsetIn;
+		TBool ok = ApplyOutputRoute(hs);
+		HwHeadset = hs;
+		Kern::Printf("totoro audio: switched to %s (amp %s)", hs ? "headset" : "speaker", ok ? "ok" : "I2C ERR");
+		}
 	}
 
 // ---- 1 ms GPT1 ISR feeder (called from SyborgInterrupt::MsTimerTick)
 
 void TotoroAudioTick()
 	{
+	if (HeadsetEnabled && (++HeadsetPollDiv & 255) == 0)
+		{
+		TBool raw = ReadHeadsetPin();
+		if (raw == HeadsetLastRaw && raw != HeadsetIn)
+			{
+			HeadsetIn = raw;
+			if (HwActive)
+				HwDfcWanted = ETrue;
+			}
+		HeadsetLastRaw = raw;
+		}
 	if (HwDfcWanted && HwDfc)
 		{
 		HwDfcWanted = EFalse;
@@ -917,6 +951,9 @@ void TotoroAudioInit()
 		Slots[k].iChannels = 2;
 		Slots[k].iRate = KOutRate;
 		}
+	HeadsetEnabled = BoardConfigIntValue("audio.headset", 1) != 0;
+	HeadsetIn = HeadsetEnabled && ReadHeadsetPin();
+	HeadsetLastRaw = HeadsetIn;
 	HwDfc = new TDfc(&HwDfcFn, NULL, Kern::DfcQue0(), 1);	// serialised with EINPUT on I2C1
 	if (BoardConfigIntValue("audio.test", 0) == 1)
 		{
