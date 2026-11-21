@@ -11,7 +11,7 @@
  * /sys/block/mmcblk0/device/cid) of cards the user has dedicated to Symbian.
  * Any other card, including the user's data card, gets
  * KMediaAttWriteProtected and every write is refused before a command is sent.
- * CMD24 (single-block write) is used only for allowlisted cards; format is never
+ * CMD24/CMD25 (single/multi-block write) are used only for allowlisted cards; format is never
  * supported (cards come formatted from the PC).
  *
  * Reports the first MBR partition, so F32 mounts it as a FAT drive.
@@ -75,6 +75,7 @@ public:
 	TInt ReadBlock(TUint32 aLba, TUint32* aBuf);
 	TInt ReadBlocks(TUint32 aLba, TInt aCount, TUint32* aBuf);
 	TInt WriteBlock(TUint32 aLba, const TUint32* aBuf);
+	TInt WriteBlocks(TUint32 aLba, TInt aCount, const TUint32* aBuf, TBool aPreErase);
 	TBool CidAllowed() const;
 private:
 	TInt Fail(TInt aStep, TUint32 aStatus);
@@ -384,6 +385,48 @@ TInt TSdCard::WriteBlock(TUint32 aLba, const TUint32* aBuf)
 	return Fail(0x33, 0);
 	}
 
+// aCount (2..) blocks in one CMD25, the controller sending CMD12 at the end (auto CMD12). With aPreErase,
+// ACMD23 (SET_WR_BLK_ERASE_COUNT, mandatory for SD cards) first tells the card how many blocks follow, so it
+// can erase them in one go. On an error the card may still be in receive-data state: CMD12 by hand, then
+// wait for programming to end, keeping the first error in iErr.
+TInt TSdCard::WriteBlocks(TUint32 aLba, TInt aCount, const TUint32* aBuf, TBool aPreErase)
+	{
+	if (aCount == 1)
+		return WriteBlock(aLba, aBuf);
+	TInt r = KErrNone;
+	if (aPreErase && (r = ACmd(23, (TUint32)aCount, KR1, 0x34)) != KErrNone)
+		return r;
+	SetSd16(ESdhcBlockSize, 512);
+	SetSd16(ESdhcBlockCount, (TUint16)aCount);
+	SetSd16(ESdhcTransferMode, (1 << 5) | (1 << 2) | (1 << 1));	// multi, write, auto CMD12, count
+	if ((r = Cmd(25, iHighCapacity ? aLba : aLba * 512, KR1 | KCmdData, 0x35)) == KErrNone)
+		{
+		for (TInt b = 0; b < aCount && r == KErrNone; b++)
+			{
+			if ((r = WaitInt(KIntBufWriteReady, 0x36)) != KErrNone)
+				break;
+			for (TInt i = 0; i < 128; i++)
+				SetSd32(ESdhcBuffer, *aBuf++);
+			}
+		if (r == KErrNone)
+			r = WaitInt(KIntXferComplete, 0x37);
+		}
+	if (r != KErrNone)
+		{
+		const TUint32 err = iErr;
+		Cmd(12, 0, KR1B, 0x38);					// best effort: stop the transmission
+		for (TInt i = 0; i < KSdSpinMax && !(Sd32(ESdhcPresentState) & KStateDat0); i++)
+			{}
+		SetSd32(ESdhcIntStatus, 0xFFFFFFFFu);
+		iErr = err;
+		return r;
+		}
+	for (TInt i = 0; i < KSdSpinMax; i++)			// programming: DAT0 low = busy
+		if (Sd32(ESdhcPresentState) & KStateDat0)
+			return KErrNone;
+	return Fail(0x39, 0);
+	}
+
 static TInt HexNibble(char c)
 	{
 	if (c >= '0' && c <= '9') return c - '0';
@@ -457,8 +500,10 @@ static inline TUint32 Le32(const TUint8* p) { return p[0] | (p[1] << 8) | (p[2] 
 // read statistics, printed every 10 s: requests, blocks, multi-block commands, time in card I/O
 static TUint32 StReq, StBlocks, StMulti, StIoUs, StLastUs;
 static TUint32 StHits, StMisses;					// ROFS cache
-static TUint32 StWReq, StWBlocks, StWUs;			// writes (C: and FAT), programming wait included
+static TUint32 StWReq, StWBlocks, StWMulti, StWUs;	// writes (C: and FAT), programming wait included
 static TBool MultiBlock = ETrue;					// board config sd.multi=0: one CMD17 per block
+static TBool MultiWrite = ETrue;					// board config sd.mwrite=0: one CMD24 per block
+static TBool PreErase = ETrue;						// board config sd.preerase=0: no ACMD23 before CMD25
 const TInt KMultiMax = 32;							// blocks per CMD18 (16 KB)
 static TUint32 BigBuf[128 * KMultiMax];
 
@@ -469,12 +514,12 @@ static void SdStats()
 		return;
 	if (StReq || StWReq)
 		Kern::Printf("totoro SD: in %d ms: %d reads, %d blocks (%d multi-block commands), %d ms, %d us/block; "
-					 "%d writes, %d blocks, %d ms, %d us/block; ROFS cache %d hits %d misses; %d sleeps, %d timer wakes; bus %d MHz%s",
+					 "%d writes, %d blocks (%d multi-block), %d ms, %d us/block; ROFS cache %d hits %d misses; %d sleeps, %d timer wakes; bus %d MHz%s",
 					 (now - StLastUs) / 1000, StReq, StBlocks, StMulti, StIoUs / 1000, StBlocks ? StIoUs / StBlocks : 0,
-					 StWReq, StWBlocks, StWUs / 1000, StWBlocks ? StWUs / StWBlocks : 0, StHits, StMisses, StSleeps, StTimeouts, TheCard.iBusHz / 1000000,
+					 StWReq, StWBlocks, StWMulti, StWUs / 1000, StWBlocks ? StWUs / StWBlocks : 0, StHits, StMisses, StSleeps, StTimeouts, TheCard.iBusHz / 1000000,
 					 TheCard.iHighSpeed ? " (high speed)" : "");
 	StReq = StBlocks = StMulti = StIoUs = 0;
-	StWReq = StWBlocks = StWUs = 0;
+	StWReq = StWBlocks = StWMulti = StWUs = 0;
 	StHits = StMisses = 0;
 	StSleeps = StTimeouts = 0;
 	StLastUs = now;
@@ -687,6 +732,28 @@ static TInt WriteFromClient(TLocDrvRequest& m, Int64 pos, Int64 len, TUint32 aFi
 		{
 		TUint32 lba = (TUint32)(pos >> 9);
 		TInt off = (TInt)(pos & 511);
+		if (MultiWrite && !off && len >= 1024)
+			{
+			// whole blocks: up to KMultiMax in one CMD25 (still inside [aFirst, aFirst + aCount), checked above)
+			TInt nb = (TInt)Min(len >> 9, (Int64)KMultiMax);
+			TPtr8 des((TUint8*)BigBuf, nb * 512, nb * 512);
+			TInt r = m.ReadRemote(&des, done);
+			if (r != KErrNone)
+				return r;
+			if (TheCard.WriteBlocks(lba, nb, BigBuf, PreErase) != KErrNone)
+				{
+				Kern::Printf("totoro SD: write LBA %d x%d failed %08x", lba, nb, TheCard.iErr);
+				return KErrCorrupt;
+				}
+			StWBlocks += nb;
+			++StWMulti;
+			done += nb * 512;
+			pos += nb * 512;
+			len -= nb * 512;
+			Writes += nb;
+			VarCrumb(50, Writes);	// breadcrumb word 50: SD block writes
+			continue;
+			}
 		TInt n = 512 - off;
 		if (n > len) n = (TInt)len;
 		++StWBlocks;
@@ -947,8 +1014,11 @@ static void ProbeCard()
 		}
 	CardWritable = TheCard.CidAllowed();
 	MultiBlock = BoardConfigIntValue("sd.multi", 1) != 0;
-	Kern::Printf("totoro SD: base clock %d Hz, bus %d Hz%s (switch status %08x), multi-block reads %s", TheCard.iBaseHz,
-				 TheCard.iBusHz, TheCard.iHighSpeed ? " high speed" : "", TheCard.iSwitchStatus, MultiBlock ? "on" : "off");
+	MultiWrite = BoardConfigIntValue("sd.mwrite", 1) != 0;
+	PreErase = BoardConfigIntValue("sd.preerase", 1) != 0;
+	Kern::Printf("totoro SD: base clock %d Hz, bus %d Hz%s (switch status %08x), multi-block reads %s, writes %s%s",
+				 TheCard.iBaseHz, TheCard.iBusHz, TheCard.iHighSpeed ? " high speed" : "", TheCard.iSwitchStatus,
+				 MultiBlock ? "on" : "off", MultiWrite ? "on" : "off", MultiWrite && PreErase ? " (pre-erase)" : "");
 	Kern::Printf("totoro SD: CID %08x%08x%08x%08x, %d sectors (%s), %s", TheCard.iCid[3], TheCard.iCid[2],
 		TheCard.iCid[1], TheCard.iCid[0], TheCard.iSectors, TheCard.iHighCapacity ? "SDHC" : "SDSC",
 		CardWritable ? "WRITABLE (allowlisted card)" : "READ-ONLY");

@@ -1,0 +1,121 @@
+--- log: 332085 chars written ---
+ 00 00 01 00 02 00 01 12 04 02 bc 
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 a0 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+SYBSTUB: accelerometerldd ctl 6 -> 0
+SYBSTUB: accelerometerldd request 0
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a2 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a2 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a4 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a4 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a6 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a6 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a8 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a8 29 00 e9 ff 00 00 00 
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f09040 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro SD: in 30006 ms: 836 reads, 127073 blocks (3964 multi-block commands), 7976 ms, 62 us/block; 796 writes, 126250 blocks (3922 multi-block), 19922 ms, 157 us/block; ROFS cache 60 hits 17 misses; 68973 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+totoro touch down 154,242
+totoro touch up 157,226
+SYBSTUB: exyin press 5 events 107 ms, 0 overflows, at 451,124
+SYBLCD: fb probe hash ed91fc6b diff 83538 px(0,1)=ff000000 px(120,160)=ff000000 px(10,300)=ff000000
+totoro prof: 46.4% ekern.exe::Null
+totoro prof: 37.8% ekern.exe::SD-721983f7
+totoro prof: 5.2% EwSrv.exe::Wserv
+totoro perf: idle 43.7%, LCD push 1.6% (92 frames, 5550 us each), log 314 chars/s, clock mode f
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 aa 06 03 00 
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 aa 07 00 00 
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 30
+totoro BL: level 9 (24 pulses)
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 ac 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 ac 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+totoro batt: 4141 mV (adc 856), 7/7 bars, chg 2 (ENV1 0x8a)
+totoro accel: 162 samples in 30 s, now x 0 y 546 z 765 mg
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f09040 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+SYBCODE: Z:\sys\bin\3GPExtParser.dll code=70498000+1bc8 data=00000000+0 bss=00000000+0 ep=70498000
+SYBCODE: Z:\sys\bin\DrmRightsInfo.dll code=703a8000+258 data=00000000+0 bss=00000000+0 ep=703a8000
+SYBCODE: Z:\sys\bin\DrmRightsInfoImpl.dll code=70440000+748 data=00000000+0 bss=00000000+0 ep=70440000
+SYBCODE: Z:\sys\bin\MetaDataUtility.dll code=70430000+c188 data=00000000+0 bss=00000000+0 ep=70430000
+SYBCODE: Z:\sys\bin\CLFMetaDataManager.dll code=70000000+2070 data=00000000+0 bss=00000000+0 ep=70000000
+*PlatSec* ERROR - Capability check failed - A Message (function number=0x00000031) from Thread ContentListingServer.exe[101f8857]0001::CLF DB work thread1, sent to Server !FileServer, was checked by Thread efile.exe[100039e3]0001::Main and was found to be missing the capabilities: AllFiles .  Additional diagnostic message: Dir Open
+SYBCODE: Z:\sys\bin\3GPExtParser.dll code=70498000+1bc8 data=00000000+0 bss=00000000+0 ep=70498000
+SYBCODE: Z:\sys\bin\DrmRightsInfo.dll code=703a8000+258 data=00000000+0 bss=00000000+0 ep=703a8000
+SYBCODE: Z:\sys\bin\DrmRightsInfoImpl.dll code=70440000+748 data=00000000+0 bss=00000000+0 ep=70440000
+SYBCODE: Z:\sys\bin\MetaDataUtility.dll code=70430000+c188 data=00000000+0 bss=00000000+0 ep=70430000
+SYBCODE: Z:\sys\bin\CLFMetaDataManager.dll code=70000000+2070 data=00000000+0 bss=00000000+0 ep=70000000
+totoro touch down 209,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 ad 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 ad 68 00 00 
+totoro touch up 212,317
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,41
+totoro touch down 214,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 ae 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 ae 68 00 00 
+totoro touch up 214,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,38
+totoro touch down 212,314
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 af 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 af 68 00 00 
+totoro touch up 212,314
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 627,41
+totoro touch down 212,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 b0 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 b0 68 00 00 
+totoro touch up 213,317
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,40
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f09040 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+totoro key VolUp up (scan 0xa2)
+totoro key VolDown up (scan 0xa3)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 574 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A1 Local-c813b4e8 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A1 Local-c813b5a8 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A2 Local-c813c208 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A2 Local-c813c2c8 st3
+HD W CFServer.exe::Local-c81ace70 Local-c81adb18 st3
+HD W CFServer.exe::Local-c81d65f0 Local-c8176170 st3
+HD W CFServer.exe::Local-c81d6a50 Local-c8176278 st3
+HD W CFServer.exe::Local-c81d6fc0 Local-c81d86b0 st3
+HD W CFServer.exe::Local-c81d7420 Local-c81d8798 st3
+HD W CFServer.exe::Local-c81d7990 Local-c81d88a0 st3
+HD W CFServer.exe::Local-c81d7df0 Local-c81d89a8 st3
+HD W: 11 shown, 11 waiting
+HD Q: 0 shown, 574 outstanding
+HD S: 0 shown, 574 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

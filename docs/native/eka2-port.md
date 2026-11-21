@@ -617,7 +617,20 @@ cache hits/misses, bus clock). Changes, each switchable in the board config:
   and sleeps on a fast semaphore; the ISR masks the signal and an IDFC wakes the thread; a 100 ms timer is
   the safety net, 1 s the timeout. First run: 1300 sleeps, 0 timer wakes, 96-102 us per block (was 152).
 
-Still open: C: writes are one CMD24 each at ~1.2-1.7 ms per block (multi-block writes next).
+C: writes were one CMD24 each at ~1.2-1.7 ms per block.
+
+- **Multi-block writes** (2026-11-21, `sd.mwrite`, default 1): runs of whole blocks go out as one CMD25 of
+  up to 32 blocks (16 KB, auto CMD12, through the same 16 KB buffer as the reads); partial edges stay
+  read-modify-write CMD24. `sd.preerase` (default 1) sends ACMD23 with the block count first so the card
+  can pre-erase. On an error mid-transfer the driver sends CMD12 by hand and waits for DAT0 before failing
+  the request. The allowlist and the per-medium bounds check are unchanged. The 30 s statistics line now
+  counts multi-block write commands. `sd.mwrite=0` falls back to CMD24 if a card misbehaves.
+- **Handset result (urel, SanDisk SD64G, 26 MHz high speed).** The owner copied the six `SYMBIAN.*` files
+  (~168 MB) into a folder on E: with the file manager. One 30 s window: 126250 blocks written in 3922
+  multi-block commands, **157 us/block** (was ~1.2-1.7 ms: 8-10x, ~3.2 MB/s), reads 62 us/block; the SD
+  thread was 38 % of the CPU. All six copies matched their originals' md5 in CWM. C: after a normal session
+  (settings, a 229 KB SQLite database rewritten): a read-only FAT16 walk found no cross-links, no
+  size/chain mismatches and no lost clusters. Log: `docs/boot/logs/sd-mwrite-run2.log`.
 
 ## Synchronous screen updates: no more black flashes (2026-11-17)
 
