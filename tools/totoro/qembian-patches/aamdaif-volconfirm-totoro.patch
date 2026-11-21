@@ -1,0 +1,13 @@
+--- a/src/standins/aamdaifdriver/aamdaifdriver.cpp
++++ b/src/standins/aamdaifdriver/aamdaifdriver.cpp
+@@ -216,6 +216,10 @@
+ 	case 10:	// a1 = a value (0 or 1 on 011.012, Anna and Belle [V: boot and game logs]), not an out
+ 		{		// word: writing through it faulted in the audio server and returned -38. Accepted;
+ 				// the old "TInt out: 0" reading (ord 5 then skips ctl 12) is kept for a real pointer.
++#ifdef __TOTORO__
++		TotoroSndVolumeConfirm();	// symbian-s5360: the audio server queries the play position after each
++									// volume step the app accepts; the variant's output gain follows those steps
++#endif
+ 		if ((TUint32)a1 < 0x10000)
+ 			return KErrNone;
+ 		TInt v = 0;

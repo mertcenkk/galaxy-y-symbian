@@ -1,0 +1,801 @@
+Volume investigation on the Galaxy Y handset, 2026-11-21 (docs/native/eka2-port.md, "Volume follows the app's bar").
+Each section is the tail of the 8 KB kernel log ring read in CWM with kexec_stub log.
+
+===== vol-run1.log : Music player, Vol- / Vol+ steps: one MdaifDriver ctl 10 per accepted step, no ISI; then a stream start (F3 0x51 unanswered) =====
+--- log: 287399 chars written ---
+fDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro LCD: 267 synchronous pushes (total in 374 out 374)
+totoro LCD: 267 WSERV updates, 281 checks, 197 sent, 53 skipped busy in 30025 ms; per check: discard 129 us, read 3227 us; per frame: start 251 us, DMA done within 24307 us, DMA exact 7474 us (6 timed)
+totoro SD: in 30376 ms: 3042 reads, 32095 blocks (1810 multi-block commands), 3630 ms, 113 us/block; 261 writes, 362 blocks (12 multi-block), 414 ms, 1144 us/block; ROFS cache 1307 hits 732 misses; 3698 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolUp up (scan 0xa2)
+totoro prof: 20.6% EwSrv.exe::Wserv
+totoro prof: 15.9% ekern.exe::Null
+totoro prof: 5.4% ekern.exe::DfcThread0
+totoro perf: idle 14.5%, LCD push 3.5% (210 frames, 5269 us each), log 892 chars/s, clock mode f
+SYBLCD: fb probe hash 4f18f700 diff 86088 px(0,1)=ff000000 px(120,160)=ff000000 px(10,300)=ff000000
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro batt: 4132 mV (adc 854), 7/7 bars, chg 2 (ENV1 0x8a)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro accel: 719 samples in 30 s, now x -31 y 765 z 671 mg
+totoro key VolUp up (scan 0xa2)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+totoro key VolDown up (scan 0xa3)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 8/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 7/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro touch down 131,286
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2a 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2a 68 00 00 
+totoro touch up 131,286
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 571,163
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 no reply for resource f3 msg 51
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16E61654800000D0E exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16E61660800000D0E exited (type 0 reason 0); not faulting
+totoro touch down 191,316
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2b 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2b 68 00 00 
+totoro touch up 191,316
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 631,73
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8271578 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8270390 exited (type 0 reason 0); not faulting
+totoro touch down 188,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2c 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2c 68 00 00 
+totoro touch up 188,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,77
+totoro touch down 192,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2d 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2d 68 00 00 
+totoro touch up 194,317
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,68
+totoro audio: hw off (underflows 0)
+totoro touch down 197,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2e 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2e 68 00 00 
+totoro touch up 194,317
+SYBSTUB: exyin press 3 events 64 ms, 0 overflows, at 633,68
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 8/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 7/10
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 576 outstanding
+HD W MmfAudioServer.exe::EAP thread 7AA189B8000002A4 Local-c813b510 st3
+HD W MmfAudioServer.exe::EAP thread 7AA18A78000002A4 Local-c813b5d0 st3
+HD W MmfAudioServer.exe::EAP thread 7AA263D0000002A4 Local-c813c230 st3
+HD W MmfAudioServer.exe::EAP thread 7AA26490000002A5 Local-c813c2f0 st3
+HD W CFServer.exe::Local-c814af50 Local-c814ab10 st3
+HD W CFServer.exe::Local-c8206998 Local-c8208728 st3
+HD W CFServer.exe::Local-c8206df8 Local-c8208830 st3
+HD W CFServer.exe::Local-c8207368 Local-c8208938 st3
+HD W CFServer.exe::Local-c82077c8 Local-c8208a40 st3
+HD W CFServer.exe::Local-c8207d38 Local-c8208b48 st3
+HD W CFServer.exe::Local-c8208198 Local-c8208c50 st3
+HD W MmfAudioServer.exe::EAP thread 7A9EC0E000000D0F Local-c811cf98 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 576 outstanding
+HD S: 0 shown, 576 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
+
+===== vol-run2.log : temporary DSP-window diff at each ctl 10 (VOLDIAG): only the PCM ring changes =====
+--- log: 292296 chars written ---
+1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro batt: 4132 mV (adc 854), 7/7 bars, chg 2 (ENV1 0x8a)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 7/10
+totoro key VolDown up (scan 0xa3)
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 8/10
+totoro key VolUp up (scan 0xa2)
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 9/10
+totoro key VolUp up (scan 0xa2)
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolUp up (scan 0xa2)
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro touch down 127,282
+totoro touch up 127,282
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 563,169
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 36 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 36 68 00 00 
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 no reply for resource f3 msg 51
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+VOLDIAG: 0 sparse shown, 30 dense blocks
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16C61654800000DE0 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16C61660800000DE0 exited (type 0 reason 0); not faulting
+totoro touch down 204,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 37 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 37 68 00 00 
+totoro touch up 204,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,53
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c81fcd40 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826fb50 exited (type 0 reason 0); not faulting
+totoro audio: hw off (underflows 0)
+totoro touch down 202,316
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 38 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 38 68 00 00 
+totoro touch up 202,316
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 631,56
+totoro touch down 196,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 39 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 39 68 00 00 
+totoro touch up 196,317
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 633,65
+totoro touch down 206,313
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 3a 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 3a 68 00 00 
+totoro touch up 206,313
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 625,50
+totoro touch down 212,313
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 3b 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 3b 68 00 00 
+totoro touch up 212,313
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 625,41
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0b8d8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0b8d8 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0b830 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 575 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A4 Local-c813b510 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A4 Local-c813b5d0 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A4 Local-c813c230 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A4 Local-c813c2f0 st3
+HD W CFServer.exe::Local-c818cf58 Local-c818f970 st3
+HD W CFServer.exe::Local-c8208bb0 Local-c82092c8 st3
+HD W CFServer.exe::Local-c8209640 Local-c8209370 st3
+HD W CFServer.exe::Local-c8209a88 Local-c81d5320 st3
+HD W CFServer.exe::Local-c8209ed0 Local-c8208510 st3
+HD W CFServer.exe::Local-c820a318 Local-c820ac50 st3
+HD W CFServer.exe::Local-c820a760 Local-c820ad38 st3
+HD W MmfAudioServer.exe::EAP thread 789EC0E000000DE1 Local-c8117848 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 575 outstanding
+HD S: 0 shown, 575 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
+
+===== vol-run3.log : audio.volkeys=0 + audio.peak=1: key steps off, peak meter (owner: loudness did not change with the bar) =====
+--- log: 300836 chars written ---
+0
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp up (scan 0xa2)
+totoro audio: peak 32768 (gain level 10/10)
+totoro audio: peak 32768 (gain level 10/10)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume key ignored (audio.volkeys=0), level 10/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp up (scan 0xa2)
+totoro audio: peak 32768 (gain level 10/10)
+totoro audio: peak 32768 (gain level 10/10)
+totoro touch down 127,281
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2a 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2a 68 00 00 
+totoro touch up 127,281
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 561,169
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 no reply for resource f3 msg 51
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A61062000001BAC exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A6106E000001BAC exited (type 0 reason 0); not faulting
+totoro touch down 201,311
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2b 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2b 68 00 00 
+totoro touch up 201,311
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 621,58
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826ba80 exited (type 0 reason 0); not faulting
+totoro touch down 206,311
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2c 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2c 68 00 00 
+totoro touch up 206,311
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 621,50
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826cd98 exited (type 0 reason 0); not faulting
+totoro touch down 207,310
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2d 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2d 68 00 00 
+totoro touch up 207,310
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 620,49
+totoro touch down 206,310
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2e 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2e 68 00 00 
+totoro touch up 206,310
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 620,50
+totoro touch down 206,309
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2f 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2f 68 00 00 
+totoro touch up 206,309
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 617,50
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0b0d8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0b0d8 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f0af80 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro touch down 206,309
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 30 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 30 68 00 00 
+totoro audio: peak 32768 (gain level 10/10)
+totoro touch up 206,309
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 617,50
+totoro touch down 206,302
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 31 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 31 68 00 00 
+totoro touch up 206,302
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 603,50
+totoro audio: hw off (underflows 0)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume key ignored (audio.volkeys=0), level 10/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume key ignored (audio.volkeys=0), level 10/10
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 563 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A6 Local-c813b538 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A6 Local-c813b5f8 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A6 Local-c813c258 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A6 Local-c813c318 st3
+HD W CFServer.exe::Local-c814b0c8 Local-c818f6b0 st3
+HD W CFServer.exe::Local-c81d63d8 Local-c8176178 st3
+HD W CFServer.exe::Local-c81d6838 Local-c8176280 st3
+HD W CFServer.exe::Local-c81d6da8 Local-c81d8498 st3
+HD W CFServer.exe::Local-c81d7208 Local-c81d8580 st3
+HD W CFServer.exe::Local-c81d7778 Local-c81d8688 st3
+HD W CFServer.exe::Local-c81d7bd8 Local-c81d8790 st3
+HD W MmfAudioServer.exe::EAP thread 789EC0E000001578 Local-c811ce40 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 563 outstanding
+HD S: 0 shown, 563 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
+
+===== vol-run4.log : reply F3 51 52 added: 0x51 completed, still no message on volume steps =====
+--- log: 287650 chars written ---
+3)
+totoro audio: volume 9/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro accel: 725 samples in 30 s, now x 0 y 718 z 671 mg
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 8/10
+totoro key VolDown up (scan 0xa3)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 7/10
+totoro key VolDown up (scan 0xa3)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 6/10
+totoro key VolDown up (scan 0xa3)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 7/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp up (scan 0xa2)
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 8/10
+totoro key VolUp up (scan 0xa2)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 9/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolUp up (scan 0xa2)
+totoro touch down 124,280
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 28 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 28 68 00 00 
+totoro touch up 123,280
+SYBSTUB: exyin press 3 events 107 ms, 0 overflows, at 560,175
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 01 52 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A6105F800000E70 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A6106B800000E70 exited (type 0 reason 0); not faulting
+totoro touch down 187,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 29 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 29 68 00 00 
+totoro touch up 187,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,79
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826c250 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826d3f0 exited (type 0 reason 0); not faulting
+totoro touch down 203,310
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2a 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2a 68 00 00 
+totoro touch up 203,310
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 620,55
+totoro touch down 210,310
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2b 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2b 68 00 00 
+totoro touch up 210,310
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 620,44
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f7f058 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f7f058 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f7efb0 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro audio: hw off (underflows 0)
+totoro touch down 203,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2c 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2c 68 00 00 
+totoro touch up 203,317
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 633,55
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 10/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 575 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A4 Local-c813b670 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A4 Local-c813b730 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A4 Local-c813c390 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A4 Local-c813c450 st3
+HD W CFServer.exe::Local-c8175e40 Local-c814fff0 st3
+HD W CFServer.exe::Local-c81cb908 Local-c81ab5b8 st3
+HD W CFServer.exe::Local-c81d83c0 Local-c81cb310 st3
+HD W CFServer.exe::Local-c81aa498 Local-c81d8040 st3
+HD W CFServer.exe::Local-c81aa8e0 Local-c81d8148 st3
+HD W CFServer.exe::Local-c81aad28 Local-c81d8250 st3
+HD W CFServer.exe::Local-c81ab170 Local-c81d8358 st3
+HD W MmfAudioServer.exe::EAP thread 789EC0E000000E71 Local-c8117868 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 575 outstanding
+HD S: 0 shown, 575 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
+
+===== vol-run5.log : stream start with the bar at its lowest: byte-identical to the runs near the top =====
+--- log: 296277 chars written ---
+up (scan 0xa2)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 9/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 8/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 7/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 6/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 5/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 4/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 3/10
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dbc0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro key VolDown up (scan 0xa3)
+totoro touch down 132,291
+totoro touch up 132,291
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 581,161
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2a 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2a 68 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 01 52 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A6105F80000102D exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 16A6106B80000102D exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826c610 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c826d7e0 exited (type 0 reason 0); not faulting
+totoro touch down 175,313
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2b 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2b 68 00 00 
+totoro touch up 175,313
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 625,97
+totoro touch down 209,311
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2c 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2c 68 00 00 
+totoro touch up 209,311
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 621,46
+totoro touch down 195,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2d 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2d 68 00 00 
+totoro touch up 195,317
+SYBSTUB: exyin press 2 events 85 ms, 0 overflows, at 633,67
+totoro audio: hw off (underflows 0)
+totoro touch down 185,315
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 2e 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 2e 68 00 00 
+totoro touch up 185,315
+SYBSTUB: exyin press 2 events 21 ms, 0 overflows, at 630,82
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08820 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f080a8 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro audio: volume 4/10
+totoro key VolDown down (scan 0xa3)
+totoro audio: volume 3/10
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 564 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A5 Local-c813b688 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A5 Local-c813b748 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A6 Local-c813c3a8 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A6 Local-c813c468 st3
+HD W CFServer.exe::Local-c81a9b50 Local-c8100308 st3
+HD W CFServer.exe::Local-c81d65d0 Local-c8176188 st3
+HD W CFServer.exe::Local-c81d6a30 Local-c8176290 st3
+HD W CFServer.exe::Local-c81d6fa0 Local-c81d8690 st3
+HD W CFServer.exe::Local-c81d7400 Local-c81d8778 st3
+HD W CFServer.exe::Local-c81d7970 Local-c81d8880 st3
+HD W CFServer.exe::Local-c81d7dd0 Local-c81d8988 st3
+HD W MmfAudioServer.exe::EAP thread 789EC0E00000102D Local-c8117888 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 564 outstanding
+HD S: 0 shown, 564 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
+
+===== vol-run6.log : audio.volkeys=2 (confirmed steps): stream stop ctl 10 calls and the reboot chord cause no step (owner: stays in sync) =====
+--- log: 331487 chars written ---
+r (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+totoro LCD: 188 synchronous pushes (total in 681 out 681)
+totoro LCD: 189 WSERV updates, 194 checks, 143 sent, 43 skipped busy in 30029 ms; per check: discard 126 us, read 3108 us; per frame: start 286 us, DMA done within 26967 us, DMA exact 7490 us (5 timed)
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro touch down 129,288
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 40 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 40 68 00 00 
+totoro touch up 129,288
+SYBSTUB: exyin press 2 events 64 ms, 0 overflows, at 575,166
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dd00 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+totoro touch down 191,317
+totoro touch up 191,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,73
+ISCPEER: ch 36 subscribe (res,msgid pairs) (2): 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 f3 12 00 00 00 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 01 52 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 9 a1=00000002 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+ISCPEER: ch 36 send (12): 00 00 00 0b 06 00 00 00 00 04 01 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 05 00 00 
+ISCPEER: ch 36 ctl 15 a1=00000000 ignored
+ISCPEER: channel 36 closed
+SYBSTUB: MdaifDriver u-1 ctl 8 a1=00411d5c a2=00000000 [00000000 00411d9c 00411da0 00411d98] hook 0
+ISCPEER: ch 36 send (22): 00 00 00 f3 10 00 00 00 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+ISCPEER: ch 36 deliver (16): 00 6c 00 f3 0a 00 24 00 00 33 00 00 00 02 02 00 
+ISCPEER: ch 36 send (138): 00 00 00 f3 84 00 00 00 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 f3 06 00 24 00 00 40 00 00 
+ISCPEER: ch 36 send (12): 00 00 00 f3 06 00 00 00 00 3d 00 04 
+ISCPEER: ch 36 deliver (14): 00 6c 00 f3 08 00 24 00 00 3e 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 08 00 00 00 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 00 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 06 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 05 05 00 00 00 
+ISCPEER: ch 36 send (16): 00 00 00 0b 0a 00 00 00 00 19 01 04 0c 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+ISCPEER: ch 36 send (24): 00 00 00 0b 12 00 00 00 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+SYBSTUB: MdaifDriver u-1 ctl 10 a1=0040dcd0 a2=00000000 [00000000 00908c38 00000002 8092e599] hook 0
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 1a 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+ISCPEER: ch 36 deliver (12): 00 6c 00 0b 06 00 24 00 00 15 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 17961658800001D0D exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::EAP thread 17961664800001D0D exited (type 0 reason 0); not faulting
+totoro SD: in 31982 ms: 349 reads, 4626 blocks (235 multi-block commands), 641 ms, 138 us/block; 497 writes, 532 blocks (0 multi-block), 913 ms, 1717 us/block; ROFS cache 106 hits 73 misses; 1610 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 41 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 41 68 00 00 
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8269868 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8244e60 exited (type 0 reason 0); not faulting
+totoro touch down 200,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 42 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 42 68 00 00 
+totoro touch up 200,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,59
+totoro prof: 47.0% ekern.exe::Null
+totoro prof: 20.1% EwSrv.exe::Wserv
+totoro prof: 6.7% ekern.exe::DfcThread0
+totoro perf: idle 38.3%, LCD push 2.6% (164 frames, 4950 us each), log 905 chars/s, clock mode f
+SYBLCD: fb probe hash 212e457e diff 78918 px(0,1)=ff000000 px(120,160)=ff000000 px(10,300)=ff000000
+totoro touch down 197,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 43 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 43 68 00 00 
+totoro touch up 197,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,64
+totoro batt: 4136 mV (adc 855), 7/7 bars, chg 2 (ENV1 0x8a)
+totoro audio: hw off (underflows 0)
+totoro accel: 701 samples in 30 s, now x 78 y 796 z 562 mg
+totoro touch down 206,314
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 44 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 44 68 00 00 
+totoro touch up 206,314
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 627,50
+totoro touch down 189,317
+ISCPEER: ch 35 send (16): 00 00 00 1c 0a 00 00 00 45 67 80 0a 0b 00 00 0f 
+ISCPEER: ch 35 deliver (12): 00 6c 00 1c 06 00 23 00 45 68 00 00 
+totoro touch up 189,317
+SYBSTUB: exyin press 2 events 42 ms, 0 overflows, at 633,76
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08098 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f08098 a2=00000000 [00000001 00000000 00000001 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 11 a1=00f07ff0 a2=00000000 [00000001 00000000 00000000 00000000] hook 0
+SYBSTUB: DisplayDriver u-1 ctl 31 a1=00415bc8 a2=00000000 [00000000 00415bf8 00000000 0000000b] hook 0
+totoro key VolUp down (scan 0xa2)
+totoro key VolDown down (scan 0xa3)
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+totoro key Home down (scan 0xb4)
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+HD A sysstart.exe::StarterServer>SAServer f1
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+HD A akncapserver::akncapserver>!Windowserver f65545
+HD A akncapserver::akncapserver>!Windowserver f65541
+HD A akncapserver::akncapserver>!CentralRepository f23
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A akncapserver::akncapserver>!CentralRepository f20
+HD A: 8 shown, 563 outstanding
+HD W MmfAudioServer.exe::EAP thread 78A189B8000002A6 Local-c813b5a0 st3
+HD W MmfAudioServer.exe::EAP thread 78A18A78000002A6 Local-c813b660 st3
+HD W MmfAudioServer.exe::EAP thread 78A263D0000002A6 Local-c813c2c0 st3
+HD W MmfAudioServer.exe::EAP thread 78A26490000002A6 Local-c813c380 st3
+HD W CFServer.exe::Local-c8172c28 Local-c818ed18 st3
+HD W CFServer.exe::Local-c8205758 Local-c81ef360 st3
+HD W CFServer.exe::Local-c8205ba0 Local-c8207328 st3
+HD W CFServer.exe::Local-c8205fe8 Local-c8207410 st3
+HD W CFServer.exe::Local-c8206430 Local-c8207518 st3
+HD W CFServer.exe::Local-c8206988 Local-c8207620 st3
+HD W CFServer.exe::Local-c8206dd0 Local-c8207728 st3
+HD W MmfAudioServer.exe::EAP thread 789EC0E000000B01 Local-c811d018 st3
+HD W: 12 shown, 12 waiting
+HD Q: 0 shown, 563 outstanding
+HD S: 0 shown, 563 outstanding
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

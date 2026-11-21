@@ -164,6 +164,31 @@ static TUint32 SndMaster = 256, SndRoute, SndIntStatus, SndIntEnable;
 // from silence to the old lowest, -27 dB, was too big)
 static const TUint16 KVolGain[11] = { 0, 6, 8, 11, 16, 23, 32, 45, 64, 91, 128 };
 static volatile TInt VolLevel = 10;
+// How the side keys move the gain (board config audio.volkeys):
+//  0 = never; 1 = one step per key press (until 2026-11-21: drifted from the app's own volume bar);
+//  2 = follow the app (default): a key press only arms a step, which the audio server confirms. The 5800 keeps
+//      its volume to itself (no DSP or audio-manager message carries it on this port), but after every step the
+//      app accepts, the audio server asks the DSP for its play position (AAMdaifApi ord 5, id 2 -> MdaifDriver
+//      ctl 10; aamdaifdriver calls TotoroSndVolumeConfirm there). Presses the app ignores (home screen, bar at an
+//      end) produce no confirmation and no step; while a key is held, every confirmation steps (auto-repeat).
+static TInt VolKeys = 2;
+static TInt VolDir;									// armed direction (+1 / -1), 0 = none
+static TInt VolArmed;								// presses waiting for a confirmation
+static TBool VolHeld;								// the key is down: every confirmation steps
+static TInt VolHeldSteps;							// confirmations while held
+static TUint32 VolDeadline;						// tick count after which armed presses expire
+const TInt KVolConfirmMs = 1500;					// a confirmation came 0.1-0.5 s after the release (handset logs)
+
+// peak meter (board config audio.peak=1): the loudest mixed PCM sample before the gain, printed every ~2 s
+// while a stream plays (the tick ISR records it, a DFC prints it)
+static TBool PeakLog;
+static volatile TInt32 PeakAcc, PeakLast;
+static TUint64 PeakNext;
+static TDfc* PeakDfc;
+static void PeakDfcFn(TAny*)
+	{
+	Kern::Printf("totoro audio: peak %d (gain level %d/10)", PeakLast, VolLevel);
+	}
 static TUint64 SndClock;
 
 // Tone generator (key tones from ISI 0x0B 0x14 / audio.test=1)
@@ -592,6 +617,13 @@ void TotoroAudioTick()
 					}
 				}
 			}
+		if (PeakLog)
+			{
+			const TInt32 al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
+			const TInt32 m = al > ar ? al : ar;
+			if (m > PeakAcc)
+				PeakAcc = m;
+			}
 
 		// Mix keytone / beep synthesizer (4 ms linear fade-in/out)
 		if (ToneLeft > 0)
@@ -625,6 +657,16 @@ void TotoroAudioTick()
 		}
 
 	SndClock += (TUint64)n;
+	if (PeakLog && PeakDfc && SndClock >= PeakNext)
+		{
+		if (PeakAcc)
+			{
+			PeakLast = PeakAcc;
+			PeakAcc = 0;
+			PeakDfc->Add();
+			}
+		PeakNext = SndClock + 2 * KOutRate;
+		}
 	if (anyAudio)
 		IdleTicks = 0;
 	else if (++IdleTicks >= KIdleOffTicks && WantHw)
@@ -922,12 +964,68 @@ void TotoroSndBeep(TUint32 aHz, TUint32 aMs, TUint32 aGain)
 		ScheduleHwDfc();
 	}
 
-EXPORT_C TInt TotoroSndVolumeStep(TInt aDir)
+static TInt VolApply(TInt aDir)
 	{
 	TInt v = VolLevel + (aDir > 0 ? 1 : aDir < 0 ? -1 : 0);
 	VolLevel = v < 0 ? 0 : v > 10 ? 10 : v;
-	Kern::Printf("totoro audio: volume %d/10", VolLevel);
 	return VolLevel;
+	}
+
+// Side key (EINPUT): aDir +1 / -1 on key down, 0 on key up
+EXPORT_C TInt TotoroSndVolumeStep(TInt aDir)
+	{
+	if (VolKeys == 1)
+		{
+		if (aDir)
+			Kern::Printf("totoro audio: volume %d/10", VolApply(aDir));
+		return VolLevel;
+		}
+	if (VolKeys != 2)
+		return VolLevel;
+	const TUint32 now = NKern::TickCount();
+	TInt irq = NKern::DisableAllInterrupts();
+	if (aDir)
+		{
+		if (aDir != VolDir || (TInt)(now - VolDeadline) > 0)
+			VolArmed = 0;					// other direction, or the last presses expired
+		VolDir = aDir;
+		if (VolArmed < 5)
+			VolArmed++;
+		VolHeld = ETrue;
+		VolHeldSteps = 0;
+		VolDeadline = now + NKern::TimerTicks(KVolConfirmMs);
+		}
+	else if (VolHeld)
+		{
+		VolHeld = EFalse;
+		if (VolHeldSteps > 1)				// auto-repeat already stepped for this press
+			VolArmed = 0;
+		VolDeadline = now + NKern::TimerTicks(KVolConfirmMs);
+		}
+	NKern::RestoreInterrupts(irq);
+	return VolLevel;
+	}
+
+// aamdaifdriver ctl 10 (the audio server's position query after a volume step): one armed step, if any
+EXPORT_C void TotoroSndVolumeConfirm()
+	{
+	if (VolKeys != 2)
+		return;
+	const TUint32 now = NKern::TickCount();
+	TInt step = 0, level = 0;
+	TInt irq = NKern::DisableAllInterrupts();
+	if (VolDir && (VolHeld || (VolArmed > 0 && (TInt)(now - VolDeadline) <= 0)))
+		{
+		step = VolDir;
+		if (VolHeld)
+			VolHeldSteps++;
+		if (VolArmed > 0)
+			VolArmed--;
+		level = VolApply(step);
+		}
+	NKern::RestoreInterrupts(irq);
+	if (step)
+		Kern::Printf("totoro audio: volume %d/10 (confirmed)", level);
 	}
 
 // ---- optional boot self-test (board config audio.test=1)
@@ -955,6 +1053,10 @@ void TotoroAudioInit()
 	HeadsetIn = HeadsetEnabled && ReadHeadsetPin();
 	HeadsetLastRaw = HeadsetIn;
 	HwDfc = new TDfc(&HwDfcFn, NULL, Kern::DfcQue0(), 1);	// serialised with EINPUT on I2C1
+	VolKeys = BoardConfigIntValue("audio.volkeys", 2);
+	PeakLog = BoardConfigIntValue("audio.peak", 0) != 0;
+	if (PeakLog)
+		PeakDfc = new TDfc(&PeakDfcFn, NULL, Kern::DfcQue0(), 2);
 	if (BoardConfigIntValue("audio.test", 0) == 1)
 		{
 		AudioTestStep = 0;

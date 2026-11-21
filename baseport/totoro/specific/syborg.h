@@ -147,8 +147,11 @@ IMPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue);
 // native AUDVOC syborg-snd backend (totoro_audio.cpp), reached by aamdaifdriver via sybsnd.h
 IMPORT_C TUint32 TotoroSndRead(TUint32 aAddr);
 IMPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue);
-// output volume one step up (+1) or down (-1), from the side keys (EINPUT); returns the new level 0..10
+// side volume key from EINPUT: +1 / -1 on key down, 0 on key up; returns the output level 0..10
+// (audio.volkeys=1 steps at once; the default 2 arms a step that TotoroSndVolumeConfirm applies)
 IMPORT_C TInt TotoroSndVolumeStep(TInt aDir);
+// aamdaifdriver ctl 10 (the audio server's position query after each volume step the app accepts)
+IMPORT_C void TotoroSndVolumeConfirm();
 // AAT1401 LCD backlight (totoro_backlight.cpp): LightDrv intensity 0..100% and LCD display power gate
 IMPORT_C void TotoroBacklightSet(TInt aPercent);
 IMPORT_C void TotoroBacklightDisplay(TBool aOn);

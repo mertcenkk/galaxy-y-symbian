@@ -805,11 +805,11 @@ Ringtones too (below). Not yet: the on-screen volume bar, the vibra motor.
   modem call, which runs on its private stack with interrupts off; the next tick IRQ faulted in
   `IrqDispatch` with the IRQ-mode sp at 0xc9105f90 (normally 0xc003xxxx) and r4-r11 overwritten. Now every
   caller only raises a flag and the tick ISR queues the DFC. No fault since (3 runs with tones and Bounce).
-- **Volume**: the 5800 does not scale samples: each volume key makes the audio server do an MdaifDriver
-  ctl 10 lookup in the DSP parameter table (`AAMdaifApi` ord 3/5), which the stand-in leaves empty. So the
-  side keys also step the engine's own gain (`TotoroSndVolumeStep`, ordinal 52, called by EINPUT): 11
-  levels about 3 dB apart, top -6 dB (unity was loud and distorted through the amplifier), lowest -33 dB.
-  No volume bar (S60 never learns the level). Bounce stops its stream at its own lowest volume.
+- **Volume**: the 5800 does not scale samples, so the side keys also step the engine's own gain
+  (`TotoroSndVolumeStep`, ordinal 52, called by EINPUT): 11 levels about 3 dB apart, top -6 dB (unity was
+  loud and distorted through the amplifier), lowest -33 dB. Bounce stops its stream at its own lowest volume.
+  The ctl 10 reading here was wrong, and the gain drifted from the app's volume bar: see "Volume follows the
+  app's bar" below.
 - **Ringtones** (fixed, owner heard them 2026-11-19): AAC is decoded on the ARM (`MmfAacDec.dll` /
   `MmfAacCodec.dll`, ECom "AAC -> PCM16") and plays through the same ring. The preview hung because,
   with "Vibrating alert" on, it first asks the modem to start the vibra (SAServer, ch 35, PN_ACCESSORY
@@ -914,3 +914,43 @@ All five verified live on the Galaxy Y handset (owner testing):
    - Delegated MAX8986 audio amp (`0x4D`) I2C1 access to shared atomic `TotoroI2c1Read`/`TotoroI2c1Write`.
    - Polls `HEADSET_DET_GPIO` (**GPIO 33**, active-low in `GPIPS1` = `KHwBaseGpio + 0x1C` bit 1) every ~256 ms with 2-sample debounce in `TotoroAudioTick`, triggering a live route switch on `DfcQue0` (`audio.headset=0` disables).
    - **Headset path** (verified against `csl_aud_drv_hw.c`, `chal_audiomixer.c`, `chal_audiospeaker.c`, `max8986-audio.c`, `board-totoro.c`): routes AUDVOC Mixer **DAC3 (L) <- PL** (`0x8004`) and **DAC4 (R) <- PR** (`0xC008`) via two-step `SetMixerInput()` (`PATHSEL` then `PATHSEL | INPUT_TO_MIX`), powers up **`SYSCFG_ANACR10`** (`+0xA8` = `0x00000000`, clearing all 6 `SPKRB` power-down bits) while keeping **`SYSCFG_ANACR0.PWRDND2C`** (bit 0) = `0` (`0x240020FE`, shared D2C), and enables MAX8986 `0x4D` stereo headphones (`0x01=0x48` `HPL<-INB1 / HPR<-INB2`, `0x00=0x92`, `0x03=0xC0|0x16`, `0x04=0x16`, `0x08=0x86`). Unplugging switches cleanly back to DAC1 + `ANACR0` + loudspeaker (`0x08=0x90`, `ANACR10=0x3F`). Verified live during gameplay (Bounce): seamless stereo headset audio and live hot-plug switching.
+
+
+## Volume follows the app's bar (2026-11-21)
+
+Owner: the Music player's volume bar appears, but the loudness drifted from it and fast presses did not
+show. Cause: two levels moved on the same keys. The app keeps its own (the bar); the variant stepped its
+gain on every key press, including presses the app ignores (home screen, bar at an end) and not at all
+for the app's auto-repeat.
+
+Where the 5800's volume goes, found on the handset (logs `docs/boot/logs/volume-runs.log`):
+- **Not in the samples** (owner listening, with the variant's key steps off: `audio.volkeys=0`, peak meter
+  `audio.peak=1`).
+- **Not in any message on this port.** During playback a volume step sends no ISI at all (no F3 to the DSP,
+  no 0x0B to the audio manager); the 0x0B 0x14 "set parameters" at stream start are byte-identical with
+  the bar at its lowest and near the top. A diff of the 1 MB DSP window at each step showed only the PCM
+  ring changing.
+- **ctl 10 is a play-position query, not volume.** `AAMdaifApi` ord 5 (0x8092e546) looks up a DSP
+  parameter address by id in the ctl 2 table ({u16 count @4, 8-byte entries: id @+10, address @+12}); for
+  id 2 it first calls ord 3 = ctl 10. `eapdsp` caches the address per stream type (id 2 for type 0, 3 for
+  types 1/2; its ord 2 returns it), and `saaudioserver` subtracts eapdsp's bytes-written counter from it:
+  a position. The audio server asks once after each step the app accepts (the app redraws).
+- The audio-manager messages all come from `Lac.DLL` through `Aamm` ord 5 (0x0B 0x14 set, parameter blocks
+  added with ord 4/6) and ord 3 (0x0B 0x19 get). Lac's parameter 0x0C on device 4/5 is picked from a
+  per-stream-type table (`0x80927724`): an acoustic mode, not the level. Aamm takes values only from
+  0x0B 0x16 / 0x67 indications (0x1A is just "done"), which the fake modem never sends: the likely reason
+  the level never leaves the server. Open; tracing it needs QEMU with sydb's agent (S60 3rd FP1 SDK).
+
+Fix (owner: "stays in sync"): **`audio.volkeys=2`** (new default). A key press only arms a step (EINPUT
+calls `TotoroSndVolumeStep(+1/-1)` on down, `(0)` on up); `aamdaifdriver`'s ctl 10 calls
+`TotoroSndVolumeConfirm` (ordinal 57, `qembian-patches/aamdaif-volconfirm-totoro.patch`), which applies
+one armed step. Armed presses expire 1.5 s after the release; while a key is held every confirmation
+steps (the app's auto-repeat). Presses the app ignores get no confirmation and no step; the ctl 10 calls at
+stream start and stop find nothing armed. `audio.volkeys=1` is the old one-step-per-press, `0` leaves the
+gain alone. A constant offset between the two levels can remain from boot (the gain starts at 10/10) and
+goes away at either end of the bar.
+
+Also found: the 5800 sends F3 0x51 (Aamm: parameter blocks {u32 @10, u16 count @14, blocks {u16 id,
+u16 len, data}}; at each stream start one block, id 0x72 = 1), which nothing answered, so the request
+stayed pending. Aamm's 0x52 handler (0x807fe02c) completes it by [8] when u16 @10 == 0:
+`reply F3 51 52 00 00` for the 5800 (`qembian-patches/rapido-param-reply-5800.patch`). Music plays as before.

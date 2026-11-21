@@ -1,0 +1,13 @@
+--- a/platform/isi/replies-bb5.txt
++++ b/platform/isi/replies-bb5.txt
+@@ -77,6 +77,10 @@
+ reply F3 3D 3E 00 00 00 00   # on: 5730 n79 5800 n8
+ reply F3 3F 40 00 00   # on: 5730 n79 5800 n8
+ reply F3 41 42 00 00   # on: 5730 n79 5800 n8
++# 5800: F3 51 (Aamm: parameter blocks {u32 @10, u16 count @14, blocks {u16 id, u16 len, data}}, e.g. id 0x72)
++# -> 52; Aamm 0x807fe02c finds the pending request by [8] and completes it OK when u16 @10 == 0.
++# Unanswered, the request stayed pending from the first stream on (symbian-s5360 2026-11-21).
++reply F3 51 52 00 00   # on: 5800
+ # 5730 TSY: PN_SIM 0x62 {4D 01 01} after ETel request 40018 (ConnMon, then DosServer's SAE thread wait on
+ # it); unanswered, the SIM state was never published and startup.exe never entered its UI phase.
+ # No SIM: "service, 0x24 = not available" as the N95/N73 TSYs accept for SIM reads [inferred]

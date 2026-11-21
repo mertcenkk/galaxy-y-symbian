@@ -700,10 +700,11 @@ void DTotoroInput::KeyPress(TInt aScan, TBool aDown, const char* aName)
 	Event(e);
 	VarCrumbInc(ECrumbKeyEvents);
 	Kern::Printf("totoro key %s %s (scan 0x%x)", aName, aDown ? "down" : "up", aScan);
-	// the 5800 hands volume to its RAPIDO DSP (MdaifDriver ctl 10 lookups, not emulated): the side keys
-	// also step the variant's output gain (S60 still gets the keys)
-	if (aDown && (aScan == EStdKeyIncVolume || aScan == EStdKeyDecVolume))
-		TotoroSndVolumeStep(aScan == EStdKeyIncVolume ? 1 : -1);
+	// the 5800 keeps its volume to itself (no message carries it on this port): the side keys also drive the
+	// variant's output gain, which follows the steps the app accepts (totoro_audio.cpp, audio.volkeys);
+	// S60 still gets the keys. Down arms a step (+1 / -1), up (0) ends a hold.
+	if (aScan == EStdKeyIncVolume || aScan == EStdKeyDecVolume)
+		TotoroSndVolumeStep(!aDown ? 0 : aScan == EStdKeyIncVolume ? 1 : -1);
 	}
 
 void DTotoroInput::PollPower()
