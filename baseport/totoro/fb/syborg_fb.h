@@ -101,6 +101,7 @@ public:
   DMutex* iPushLock;		// one push at a time: the timer's and WSERV's (synchronous, via the variant)
   TUint32 iLastSyncUs;		// last synchronous update from WSERV
   TBool ComposeFrame(TInt aX0, TInt aY0, TInt aX1, TInt aY1);
+  TBool ComposeFiltered(TInt aX0, TInt aY0, TInt aX1, TInt aY1);	// lcd.filter: 360x640, 3x2 -> 2 blend
   TUint32 iLastFullScanUs;
   TInt iPrevX0, iPrevY0, iPrevX1, iPrevY1;	// the last dirty box, read once more at the next check
   TBool iPrevDirty;	// a full compare once a second catches drawing WSERV did not report

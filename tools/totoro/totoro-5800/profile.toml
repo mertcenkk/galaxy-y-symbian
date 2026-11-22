@@ -16,6 +16,9 @@ variant = "urel"                    # optimised kernel side (2026-11-17: udeb is
 [rom]
 files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]
 
+# Screen: the 5800's 360x640, stretched over the 240x320 panel by LCD.DLL (lcd.stretch). For the native
+# 240x320 build: tools/totoro/hybrid.py --native (native-240x320.toml).
+
 # totoro-only: extra board config keys after qembian's (tools/totoro/hybrid.py writes the whole string
 # to rom/out/totoro-5800-hybrid.cfg, with lcd.width/lcd.height from [board.display])
 [totoro]

@@ -1,0 +1,84 @@
+# Opt-in overlay: tools/totoro/hybrid.py --native merges it over profile.toml.
+# The 5800 user side at the panel's own 240x320 (docs/native/eka2-port.md "Native 240x320"). Not the
+# default: apps that hardcode 360x640 (games drawing straight to the screen, e.g. Bounce) show only
+# their top-left quarter, and S60 gives no general way to tell those apps apart (owner, 2026-11-21).
+
+# line_pitch: LCD.DLL's frame buffer lines are max(width, height) pixels (H-lcd-native-landscape).
+[board.display]
+width = 240
+height = 320
+line_pitch = 1280
+panel_rows = 240
+
+# the array replaces the 5800 profile's: its H-startuptone-none entry is repeated here
+[[rom.rofs_patches]]
+image = 2
+path = "private/10202be9/101F8763.txt"
+old = 'z:\\data\\Startup_tone.aac'
+new = 'z:\\data\\Startup_none.aac'
+hack = "H-startuptone-none"
+
+# H-wsini-240x320: Wsini.ini's screen modes at 240x320 (portrait) / 320x240 (landscape), twips of the
+# S5360's 3.0" panel; the touch compatibility mode 3 (QVGACOMPA, 240x320) moves to the left edge
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_WIDTH1 360"
+new = "SCR_WIDTH1 240"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_HEIGHT1 640"
+new = "SCR_HEIGHT1 320"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_TWIP_WIDTH1 2235"
+new = "SCR_TWIP_WIDTH1 1490"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_TWIP_HEIGHT1 3973"
+new = "SCR_TWIP_HEIGHT1 1987"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_WIDTH2 640"
+new = "SCR_WIDTH2 320"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_HEIGHT2 360"
+new = "SCR_HEIGHT2 240"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_TWIP_WIDTH2 3973"
+new = "SCR_TWIP_WIDTH2 1987"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_TWIP_HEIGHT2 2235"
+new = "SCR_TWIP_HEIGHT2 1490"
+hack = "H-wsini-240x320"
+
+[[rom.rofs_patches]]
+image = 1
+path = "System/Data/Wsini.ini"
+old = "SCR_LEFT3 60"
+new = "SCR_LEFT3 00"
+hack = "H-wsini-240x320"

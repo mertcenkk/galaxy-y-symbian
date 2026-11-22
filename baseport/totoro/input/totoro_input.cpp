@@ -866,9 +866,10 @@ TInt DTotoroInput::Create()
 	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
 	// EINPUT then keeps the keys only.
 	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
-	iPicW = BoardConfigIntValue("lcd.width", 2 * KLcdWidth) / 2;
-	if (iPicW < 1 || iPicW > KLcdWidth || BoardConfigIntValue("lcd.stretch", 1) != 0)
-		iPicW = KLcdWidth;		// lcd.stretch (default): LCD.DLL fills the panel's width
+	const TInt screenW = BoardConfigIntValue("lcd.width", 2 * KLcdWidth);
+	iPicW = screenW / 2;
+	if (screenW <= KLcdWidth || iPicW > KLcdWidth || BoardConfigIntValue("lcd.stretch", 1) != 0)
+		iPicW = KLcdWidth;		// a 240x320 screen (1:1) or lcd.stretch (default): the panel's whole width
 	iPicX = (KLcdWidth - iPicW) / 2;
 	TInt r = iExyin ? KErrNone : Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
 	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s)", KPollTicks, r,

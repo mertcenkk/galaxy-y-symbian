@@ -3,12 +3,16 @@
 tools/totoro/totoro-5800/profile.toml, its stand-ins built against the totoro baseport, composed by
 qembian's own pipeline (scripts/build-standins.sh container side, tools/device.py build -> romcompose).
 
+Default: the 5800's 360x640, stretched over the panel. --native: the 5800 at 240x320
+(totoro-5800/native-240x320.toml), and the composed image gets tools/totoro/qvgafill.py's blob and
+patches (the Qvga layout pack completed for a whole screen).
+
 Inputs: the 5800 firmware as qembian extracted it (build/roms/nokia-5800-rm356/<fw>/), the totoro
 variant built by tools/totoro/build.sh (it also writes epoc32/rom/totoro/totoro_tshell_ARMV5_<var>_rom.oby).
 Output: $QEMBIAN/build/roms/totoro-5800/hybrid.img (+ hybrid.img.rofs: the ROFS images, already on the
 card's SYBROFS partition; the script says whether they still match rom/out/hybrid-5800.rofs).
 
-Usage: tools/totoro/hybrid.py [--no-standins]"""
+Usage: tools/totoro/hybrid.py [--no-standins] [--native]"""
 import argparse, hashlib, os, subprocess, sys, tomllib
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -45,11 +49,11 @@ def apply_qembian_patches():
             run(['patch', '-p1', '-N', '-i', path])
 
 
-def profile():
+def profile(native=False):
     prof = device.load(BASE)
-    with open(os.path.join(PROFILE_DIR, 'profile.toml'), 'rb') as f:
-        over = tomllib.load(f)
-    prof = device._merge(prof, over)
+    for name in ['profile.toml'] + (['native-240x320.toml'] if native else []):
+        with open(os.path.join(PROFILE_DIR, name), 'rb') as f:
+            prof = device._merge(prof, tomllib.load(f))
     prof['_id'] = ID
     prof['_dirs'] = [PROFILE_DIR] + prof['_dirs']
     return prof
@@ -101,6 +105,11 @@ def compose(prof):
     device.build_dir = lambda p: OUT if p.get('_id') == ID else orig(p)
     img = device.build(prof, standins=False, out=os.path.join(OUT, 'hybrid.img'))
     print(open(os.path.join(Q, 'build', 'logs', 'device-compose.txt')).read().strip().splitlines()[-1])
+    disp = device.get(prof, 'board.display', {})
+    if (disp.get('width'), disp.get('height')) == (240, 320):
+        # the 5800's Qvga layout pack completed for a whole 240x320 screen (tools/totoro/qvgafill.py)
+        run(['python3', '-I', os.path.join(REPO, 'tools', 'totoro', 'qvgafill.py'), '--apply', img,
+             os.path.join(OUT, 'core-flat.img')])
     return img
 
 
@@ -129,9 +138,11 @@ def sha(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--no-standins', action='store_true', help='compose with the kernel side already built')
+    ap.add_argument('--native', action='store_true',
+                    help='the 5800 at the panel\'s own 240x320 (native-240x320.toml + qvgafill.py) instead of stretched 360x640')
     a = ap.parse_args()
     apply_qembian_patches()
-    prof = profile()
+    prof = profile(a.native)
     src = device.build_dir(device.load(BASE))
     link_firmware(src)
     gen_inputs(prof, src)

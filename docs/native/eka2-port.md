@@ -954,3 +954,100 @@ Also found: the 5800 sends F3 0x51 (Aamm: parameter blocks {u32 @10, u16 count @
 u16 len, data}}; at each stream start one block, id 0x72 = 1), which nothing answered, so the request
 stayed pending. Aamm's 0x52 handler (0x807fe02c) completes it by [8] when u16 @10 == 0:
 `reply F3 51 52 00 00` for the 5800 (`qembian-patches/rapido-param-reply-5800.patch`). Music plays as before.
+
+## Filtered downscale (2026-11-21): `lcd.filter=1`, off by default
+
+Owner: performance first, so the default stays nearest-pixel; the filter is opt-in (`;lcd.filter=1` in
+SYMBIAN.CFG). It reads every screen row (about 3x nearest's reads; frame buffer reads are bandwidth-bound,
+~14 ms for a whole 360x640 frame), which matters in full-screen motion (kinetic scrolling, games). Not yet
+measured on the handset. Cheaper variants if wanted later: columns-only (even rows, about half the data),
+rows-only (two of three columns), UHADD8 for the averages, or filtering only while the screen is still.
+
+The stretched 360x640 screen reached the panel by nearest pixel: rows 0,2,4.. and columns 0 and 2 of every
+3. One-pixel strokes of small text on a dropped row or column vanished (the bar of the "e" in the menu's
+"Calendar", the stem of an "l"), and thin lines flickered while scrolling. LCD.DLL now composes the panel
+from 3x2 screen blocks (`baseport/totoro/fb/lcd_filter.h`): columns blended 5/8 + 3/8 (three chained SWAR
+averages, no multiplies; within a level of the area-correct 2/3 + 1/3), then the two rows averaged; every
+average rounds down per byte, as ARMv6 UHADD8 would. `ComposeFiltered` (syborg_fb.cpp) grows WSERV's dirty
+box to whole blocks and walks it with one base address and two strides per rotation (a screen step is a
+constant frame buffer step), along the picture's memory rows. It reads every screen row (nearest read half).
+
+Comparison (QEMU screens, the same integer arithmetic on the host): `rom/out/lcd-filter/*-compare.png`
+(nearest | 2/3+1/3 | 5/8+3/8) and `*-zoom.png` (4x). Small text keeps every stroke; bold text is slightly
+softer; the two blends look the same. Tests: `tests/test_lcd_filter.py` (the header on the host, all four
+rotations against a Python reference, thin lines on dropped rows/columns).
+
+Measuring the cost: the 30 s `totoro LCD:` line's "read" time per check, filter on/off while scrolling a
+list. Only for the stretched 360x640 screen (`lcd.stretch=1`); the boot log names the mode in use.
+
+## Native 240x320 (2026-11-21): works, but opt-in (`hybrid.py --native`); the default stays stretched
+
+Goal (owner): keep the aspect ratio without the black side bars. A 9:16 picture cannot fill the 3:4 panel
+without stretching, bars or cropping, so the 5800 user side can draw a 240x320 (portrait) / 320x240
+(landscape) screen itself, which LCD.DLL shows 1:1.
+
+**Outcome.** On the handset the menu and icons were right; the dialler needed the overrides below. But apps
+that hardcode 360x640 cannot follow: Bounce Touch draws straight into display memory (HAL frame buffer
+address, its own scdv draw device) with its camera, HUD and touch logic fixed at 640x360, and showed only its
+top-left quarter. Per-app screen modes (S60's compatibility-mode mechanism, in reverse) would need a list of
+such apps, and nothing tells them apart in general. Owner: no app-specific solutions, keep the screen
+stretched. So the default build is the 360x640 stretch again (`profile.toml`), and everything here is kept
+behind `tools/totoro/hybrid.py --native` (`totoro-5800/native-240x320.toml` + `qvgafill.py`). LCD.DLL and
+EINPUT handle both (the 1:1 maps only for a 240x320 screen).
+
+**Dialler** (traced in QEMU with gdb on AknLayout2scalable.dll's decoder: API id at 0x810b7172, finished
+window/text lines at 0x810b7154 / 0x810b762a). It uses the Qvga pack's own lines, never borrowed ones, and
+those were sized for something else at the dialler's varieties: Apps 2935 (key cell) 76x14 px with a 224-px
+number pane (2980), so the keypad rows sat on top of each other; Apps 4249 (key digit) 3 px with a 3-px font,
+a dot. `qvgafill.py` OVERRIDE takes Apps 2927..2986 and 4245..4249 from Qhd_touch, scaled (key 116x70 ->
+77x35). Borrowed lines scale by the screen ratio per axis (an earlier 0.79-for-small-values curve made sizes
+outgrow their positions), fonts by 0.79 but never taller than the scaled line. In QEMU: 3x4 keypad with
+digits and letters, keys type. Still off: the Time query's label overlaps its field (Qvga's own lines).
+
+**Why 240x320 failed before.** [V QEMU, gdb on `User::Leave`] `akncapserver` loads the four layout packs
+(10281fc6 Qvga, 10283389 Qhd_touch, 10285D7B/C UiAccel) and dies `Killed -20`: CdlEngine
+(`cdlengine.dll` 0x815d6fda) leaves `KErrCorrupt` when a customisation instance is incomplete and has no lower
+layer. The Qvga pack, there for the old-apps compatibility window, was built against older interfaces:
+
+| CDL interface | Qvga pack | Qhd_touch / what the firmware needs |
+|---|---|---|
+| 1020384E AknLayoutScalable_Apps | 5219 APIs | 5317 (the leave's r3 = 0x14C5) |
+| 1020384F AknLayoutScalable_Avkon | 5360 | 5527 |
+
+The missing ones are the newest, touch-era layout lines. Second problem once it boots: the Qvga LayoutPack
+instances layer the adaptation DLL's (101fe2aa) Layout_Meta_Data (10204FC6) **instance 12**, Qhd_touch
+**instance 10**. With 12 the UI is a non-touch one (MSK-style "Select • Cancel" control pane) and every tap
+is ignored. The LayoutPack's screen-style hash (996f7aa6 vs 35bdcd06) is not what decides (tried).
+
+**Fix: `tools/totoro/qvgafill.py`** (run by `hybrid.py --native` after the compose):
+- A ROM blob at 0x80100000, in the gap the firmware's own kernel side left (0x80002af0..0x80286dd0), with a
+  full API table for each of the 24 Apps/Avkon instances: the Qvga entries, then the same instance's
+  Qhd_touch entries. 44 patches (original bytes checked): 24 table pointers, the 2 API counts, and the
+  18 LayoutPack contents refs 12 -> 10.
+- Pack API functions are thumb thunks that pass the pack's data base (`{u16 index[api], u8 data[]}`, indexed by
+  CdlEngine's last API id) to a decoder in `AknLayout2scalable.dll`. Values are byte tokens: 0x00..0xFA pixels,
+  0xFF 16-bit, 0xFD/0xFC parent-relative (0x4000+n), 0xFE empty (0xC004), 0xFB a 32-bit font id (height in px in
+  bits 21..27). Window lines are C l t r b W H, text lines C l t r b W H J Font, from +12 of the 32-byte result.
+- Borrowed window and text lines (1836 entries, 96 thunks) go through an ARM thunk that calls the Qhd function
+  and scales the result (`tools/totoro/qvgascale.c`); limits and variety counts (1344) point at Qhd as they are.
+  Unscaled nHD lines were worse than missing ones: the touch find pane covered the region list and took every tap.
+- Measured on ~25000 values both packs have: Qvga = **0.79 x** Qhd up to ~128 px (padding, icons, text) and
+  for font heights; 256-400 px ~0.66; 400-700 px ~0.5. The scaler uses the screen ratio per axis (portrait
+  2/3 across, 1/2 down; landscape swapped; orientation from the LayoutPack's size API) and 0.79 for fonts,
+  capped at the scaled line height. Tests: `tests/test_qvgafill.py` (the scaler built for the host).
+
+**Screen modes** (`H-wsini-240x320`, same-length UTF-16 edits of ROFS1's `Wsini.ini` in
+`tools/totoro/totoro-5800/native-240x320.toml`): mode 1 240x320, mode 2 320x240, twips 1490x1987 (the S5360's
+3.0"), compatibility mode 3 (QVGACOMPA 240x320) moved from x 60 to 0. `[board.display]` 240x320,
+`line_pitch` 1280, `panel_rows` 240 (board config `lcd.width=240;lcd.height=320;d_display.pitch=1280;
+d_display.rows=240`). LCD.DLL maps the screen 1:1 (`BuildMaps`); EINPUT maps touch over the whole width.
+
+**QEMU runs** (`nokia-5800-exp240x320e` in `~/qembian/models`: the 5800 with these wsini edits; image =
+`device.py build` + `qvgafill.py --apply`): no deaths beyond the stock 5800's, first-boot region/time queries
+answered by taps, home screen (UI phase 104 at 60 s), main menu (3x4 grid), Settings, Calendar. Visible
+rough edges, all in borrowed (scaled) lines: the Time query's "Time:" label overlaps its editor, Calendar's
+week numbers sit beside the grid rows, the touch toolbar is large. Landscape was not tried in QEMU.
+
+Switching builds on the card: the native build changes ROFS1 (Wsini.ini), so p2 must match the image
+(`hybrid.img.rofs` of the same build, written at the start of p2, below the C: region at +128 MiB). The
+stretched build's ROFS is byte-identical to `rom/out/hybrid-5800.rofs` (MD5 `429a5861…`).

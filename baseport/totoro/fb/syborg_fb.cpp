@@ -19,6 +19,7 @@
 
 #include <syborg_priv.h>
 #include "syborg_fb.h"
+#include "lcd_filter.h"
 #include <kernel/cache.h>
 
 
@@ -92,8 +93,8 @@ static void FbProbeStart(TUint32* aAddr, TInt aWords)
 // with 2560-byte lines and qembian's d_display tells the "display controller" how
 // to turn the picture through the ORIENTATION register of its fb page (KHwBaseClcd,
 // a scratch page on totoro), as QEMU's syborg-fb does (syborg_fb.c: quarter turns
-// clockwise from memory to screen). We draw the turned screen at 1/2 scale on the
-// 240x320 panel: 180x320 in the middle, 30-pixel black bars left and right.
+// clockwise from memory to screen). We draw the turned screen on the 240x320 panel: 1:1
+// when the screen is 240x320 (tools/totoro/qvgafill.py), else scaled (BuildMaps).
 // d_display's VSYNC (FB_INT_CAUSE bit 0, EIntFb) is a 60 Hz timer while it asks for it.
 // ---------------------------------------------------------------------------
 static TInt ScreenW = 360, ScreenH = 640;
@@ -255,10 +256,12 @@ static TUint32 StDmaExactUs, StDmaExactN;
 static TUint32 StSync;							// synchronous pushes (WSERV's updates)
 static TUint32 SyncIn, SyncOut;					// running totals: entered / left (in > out: stuck inside)
 static TBool ReadCached = ETrue;		// board config lcd.cached=0: read the uncached mapping
-// screen column -> panel column and screen row -> panel row, -1 where not drawn: rows at 1/2 scale;
-// columns at 1/2 scale centred between black bars, or with lcd.stretch (default) at 2/3 scale over the
-// whole width (2 of every 3 columns; the 9:16 screen on the 3:4 panel, everything 1/3 wider)
+// screen column -> panel column and screen row -> panel row, -1 where not drawn. A 240x320 screen
+// (the 5800 user side with tools/totoro/qvgafill.py, the default since 2026-11-21) is the panel 1:1.
+// A 360x640 one: rows at 1/2 scale; columns at 1/2 scale centred between black bars, or with
+// lcd.stretch (default) at 2/3 scale over the whole width (2 of every 3 columns, everything 1/3 wider).
 static TInt16 MapX[1024], MapY[1024];
+static TBool Filter;					// board config lcd.filter (default 0): ComposeFiltered for 360x640
 
 static void BuildMaps(TInt aScreenW, TInt aScreenH, TBool aStretch)
 	{
@@ -266,14 +269,17 @@ static void BuildMaps(TInt aScreenW, TInt aScreenH, TBool aStretch)
 	for (TInt sx = 0; sx < aScreenW && sx < 1024; sx++)
 		{
 		TInt x;
-		if (aStretch)
+		if (aStretch || aScreenW == w)
 			x = (sx * w) % aScreenW < w ? (sx * w) / aScreenW : -1;	// one screen column per panel column
 		else
 			x = (sx & 1) ? -1 : sx / 2 + (w - aScreenW / 2) / 2;
 		MapX[sx] = (TInt16)(x >= 0 && x < w ? x : -1);
 		}
 	for (TInt sy = 0; sy < aScreenH && sy < 1024; sy++)
-		MapY[sy] = (TInt16)((sy & 1) || sy / 2 >= h ? -1 : sy / 2);
+		{
+		const TInt y = (sy * h) % aScreenH < h ? (sy * h) / aScreenH : -1;	// one screen row per panel row
+		MapY[sy] = (TInt16)(y >= 0 && y < h ? y : -1);
+		}
 	}
 
 static void PushStats(TBool aDma)
@@ -315,8 +321,81 @@ const TUint32 KDmaTimeoutUs = 200000;
 // for even sx, sy. The frame buffer is read in memory order through a cached view (its lines dropped
 // first: Wserv draws through the uncached mapping), 8 used picture rows at a time, so that both the
 // reads and the shadow writes stay in the cache. True if the shadow changed.
+// lcd.filter: the 360x640 screen in 3x2 blocks, each to 2 panel pixels (lcd_filter.h). The dirty box grows to
+// whole blocks. A screen step is a constant frame buffer step in every rotation (dx: next screen column,
+// dy: next screen row), so a block is one base address and two strides. Blocks go along the picture's
+// memory rows (outer loop over the block coordinate that moves across rows), so reads stay in the cache.
+TBool DLcdPowerHandler::ComposeFiltered(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
+	{
+	const TUint32* p = (const TUint32*)(ReadCached ? iActiveRead : iActiveLin);
+	const TInt w = KTotoroLcdWidth;
+	const TUint32 t0 = TotoroPerfUs();
+	TUint32 syncUs = 0;
+	const TInt pitch = iVideoInfo.iOffsetBetweenLines >> 2;
+	const TUint rot = FbReg(KFbRegOrientation) & 3;
+	const TInt pw = (rot & 1) ? ScreenH : ScreenW, ph = (rot & 1) ? ScreenW : ScreenH;
+	// blocks: columns [bx0, bx1) of 3 screen columns, rows [by0, by1) of 2 screen rows
+	const TInt bx0 = aX0 / 3, bx1 = Min((aX1 + 2) / 3, ScreenW / 3);
+	const TInt by0 = aY0 / 2, by1 = Min((aY1 + 1) / 2, ScreenH / 2);
+	if (bx0 >= bx1 || by0 >= by1)
+		return EFalse;
+	// screen (sx, sy) -> picture (qx, qy) as syborg_fb.c turns it; dx, dy in words
+	TInt dx, dy;
+	switch (rot)
+		{
+	case 0:  dx = 1;      dy = pitch;  break;
+	case 1:  dx = -pitch; dy = 1;      break;
+	case 2:  dx = -1;     dy = -pitch; break;
+	default: dx = pitch;  dy = -1;     break;
+		}
+	#define PIC(sx, sy) (rot == 0 ? p + (sy) * pitch + (sx) : \
+						 rot == 1 ? p + (ph - 1 - (sx)) * pitch + (sy) : \
+						 rot == 2 ? p + (ph - 1 - (sy)) * pitch + (pw - 1 - (sx)) : \
+									p + (sx) * pitch + (pw - 1 - (sy)))
+	if (ReadCached)
+		{
+		// drop the cached lines of the picture box first (Wserv draws through the uncached mapping)
+		const TInt sx0 = 3 * bx0, sx1 = 3 * bx1 - 1, sy0 = 2 * by0, sy1 = 2 * by1 - 1;
+		const TUint32* c0 = PIC(sx0, sy0);
+		const TUint32* c1 = PIC(sx1, sy1);
+		const TUint32* lo = Min(c0, c1);
+		const TUint32* hi = Max(c0, c1);
+		const TInt qx0 = (lo - p) % pitch, qx1 = (hi - p) % pitch;
+		const TInt x0 = Min(qx0, qx1), x1 = Max(qx0, qx1);
+		const TUint32 ts = TotoroPerfUs();
+		for (const TUint32* row = p + ((lo - p) / pitch) * pitch; row <= p + ((hi - p) / pitch) * pitch; row += pitch)
+			Cache::SyncMemoryBeforeDmaRead((TLinAddr)(row + x0), (x1 - x0 + 1) * 4);	// invalidates
+		syncUs = TotoroPerfUs() - ts;
+		}
+	TBool changed = EFalse;
+	unsigned int out[2];
+	// portrait UI (rotations 1/3): a picture row is a screen column; landscape (0/2): a screen row
+	const TBool colsOuter = rot & 1;
+	const TInt nOuter = colsOuter ? bx1 - bx0 : by1 - by0, nInner = colsOuter ? by1 - by0 : bx1 - bx0;
+	for (TInt i = 0; i < nOuter; i++)
+		for (TInt j = 0; j < nInner; j++)
+			{
+			const TInt bx = colsOuter ? bx0 + i : bx0 + j, by = colsOuter ? by0 + j : by0 + i;
+			LcdFilterBlock((const unsigned int*)PIC(3 * bx, 2 * by), dx, dy, out);
+			TUint32* d = iShadow + by * w + 2 * bx;
+			if (d[0] != out[0] || d[1] != out[1])
+				{
+				d[0] = out[0];
+				d[1] = out[1];
+				changed = ETrue;
+				}
+			}
+	#undef PIC
+	++StChecks;
+	StSyncUs += syncUs;
+	StReadUs += TotoroPerfUs() - t0 - syncUs;
+	return changed;
+	}
+
 TBool DLcdPowerHandler::ComposeFrame(TInt aX0, TInt aY0, TInt aX1, TInt aY1)
 	{
+	if (Filter)
+		return ComposeFiltered(aX0, aY0, aX1, aY1);
 	const TUint32* p = (const TUint32*)(ReadCached ? iActiveRead : iActiveLin);
 	const TInt w = KTotoroLcdWidth, h = KTotoroLcdHeight;
 	const TUint32 t0 = TotoroPerfUs();
@@ -858,14 +937,16 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 #ifdef SYBORG_FB_N95
 	ScreenW = BoardConfigIntValue("lcd.width", 360);
 	ScreenH = BoardConfigIntValue("lcd.height", 640);
-	if (ScreenW < 2 * KTotoroLcdWidth / 3 || ScreenW > 2 * KTotoroLcdWidth || ScreenH != 2 * KTotoroLcdHeight)
+	const TBool native = ScreenW == KTotoroLcdWidth && ScreenH == KTotoroLcdHeight;	// 240x320: 1:1
+	if (!native && (ScreenW < 2 * KTotoroLcdWidth / 3 || ScreenW > 2 * KTotoroLcdWidth || ScreenH != 2 * KTotoroLcdHeight))
 		{
-		Kern::Printf("totoro LCD: screen %dx%d not drawable at 1/2 scale, using 360x640", ScreenW, ScreenH);
+		Kern::Printf("totoro LCD: screen %dx%d neither the panel's nor drawable at 1/2 scale, using 360x640", ScreenW, ScreenH);
 		ScreenW = 360; ScreenH = 640;
 		}
 	width = ScreenW;
 	height = ScreenH;
-	twipsW = KConfigLcdWidthInTwips * (ScreenW / 2) / KTotoroLcdWidth;	// the 180 drawn columns
+	if (!native)
+		twipsW = KConfigLcdWidthInTwips * (ScreenW / 2) / KTotoroLcdWidth;	// the 180 drawn columns
 #endif
 	
 	TInt vSize = 4*width*height; //*4 as 32bits per pixel
@@ -933,6 +1014,9 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	ReadCached = BoardConfigIntValue("lcd.cached", 1) != 0;
 	SleepEnabled = BoardConfigIntValue("lcd.sleep", 1) != 0;
 	BuildMaps(ScreenW, ScreenH, BoardConfigIntValue("lcd.stretch", 1) != 0);
+	Filter = BoardConfigIntValue("lcd.filter", 0) != 0 && BoardConfigIntValue("lcd.stretch", 1) != 0 &&
+			 2 * ScreenW == 3 * KTotoroLcdWidth && ScreenH == 2 * KTotoroLcdHeight;
+	Kern::Printf("totoro LCD: %s downscale", Filter ? "filtered (lcd.filter=1)" : "nearest-pixel (lcd.filter=0)");
 	TInt fps = BoardConfigIntValue("lcd.fps", KTotoroDefaultFps);
 	if (fps < 1 || fps > 60)
 		fps = KTotoroDefaultFps;
@@ -1009,9 +1093,10 @@ TInt DLcdPowerHandler::AllocateFrameBuffer()
 	iSecureVideoInfo.iVideoAddress = (TInt)pV2;
 #ifdef SYBORG_FB_N95
 	Kern::Printf("SYBLCD: video lin %08x phys %08x, secure lin %08x phys %08x", pV, ivRamPhys, pV2, iSecurevRamPhys);
-	Kern::Printf("totoro LCD: screen %dx%d (HAL %dx%d, %d-byte lines) at 1/2 scale on the %dx%d panel",
+	Kern::Printf("totoro LCD: screen %dx%d (HAL %dx%d, %d-byte lines) %s on the %dx%d panel",
 				 ScreenW, ScreenH, iVideoInfo.iSizeInPixels.iWidth, iVideoInfo.iSizeInPixels.iHeight,
-				 iVideoInfo.iOffsetBetweenLines, KTotoroLcdWidth, KTotoroLcdHeight);
+				 iVideoInfo.iOffsetBetweenLines, ScreenW == KTotoroLcdWidth ? "1:1" : "scaled", KTotoroLcdWidth,
+				 KTotoroLcdHeight);
 	FbProbeStart((TUint32*)pV, n95Line * n95Line);
 #endif
 	
