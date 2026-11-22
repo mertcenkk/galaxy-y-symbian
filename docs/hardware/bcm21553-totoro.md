@@ -90,7 +90,7 @@ the OPP table.
 | Port | Phys | IRQ | Role on totoro |
 |---|---|---|---|
 | UART-A | `0x08820000` | 2 | Primary debug console |
-| UART-B | `0x08821000` | 3 | Often modem/factory |
+| UART-B | `0x08821000` | 3 | BCM4330 Bluetooth HCI (H4); clocks CLKPWR `+0x5C/60/64`, AHB SYSCFG `+0x11C`, IOCR3 bit 12 = off |
 | UART-C | `0x08822000` | 72 | Extra |
 
 8250-compatible programming as in Linux `serial_8250` on this SoC.
@@ -147,7 +147,7 @@ Headset button GPIO 42. Power is the PMU, not the keypad matrix.
 
 | Block | Base | IRQ | Board flags |
 |---|---|---|---|
-| SDIO1 | `0x08110000` | 27 | SDIO Wi-Fi, 50 MHz, GPIO24 `WLAN_BT_REG_ON` |
+| SDIO1 | `0x08110000` | 27 | SDIO Wi-Fi (BCM4330), 50 MHz, GPIO24 `WL_REG_ON`, host wake GPIO18, clk req GPIO37 |
 | SDIO2 | `0x08120000` | 26 | eMMC **or** OneNAND; they cannot coexist |
 | SDIO3 | `0x08400000` | 57 | microSD, card-detect GPIO/IRQ **16** |
 | OneNAND | `0x00000000` | NAND ECC 8 | 128 KiB window |

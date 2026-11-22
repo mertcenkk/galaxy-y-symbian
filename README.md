@@ -19,7 +19,9 @@ S60 3rd Edition FP2 QVGA.
 | [hosted](hosted) | EKA2 hosted on the phone's Linux kernel |
 | [assp-bcm21553](assp-bcm21553) | Native SoC support (INTC, GPT, UART, LCDC, MMU) |
 | [variant-totoro](variant-totoro) | GT-S5360 board variant |
-| [drivers](drivers) | Audio, BCM4330 Wi-Fi, modem evaluation |
+| [baseport/totoro](baseport/totoro) | The EKA2 baseport running the 5800 user side natively: variant (incl. BCM4330 Bluetooth/Wi-Fi bring-up in `specific/`), media, input, display, and the `bt/` (`BC02.LDD`) and `wlan/` (`wlanldd.ldd`) stand-ins |
+| [docs/drivers](docs/drivers) | Driver status and the BCM4330 specs (Bluetooth works; Wi-Fi firmware runs, S60 side in progress) |
+| [drivers](drivers) | Early policy stubs (audio, Wi-Fi, modem) |
 | [s5360](s5360) | Host-side Python models and tests |
 | [linux-ref](linux-ref) | Pointers to the Linux 2.6.35 kernel used as a datasheet |
 

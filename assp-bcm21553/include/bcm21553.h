@@ -56,7 +56,9 @@
 #define SCREEN_H 320
 
 #define GPIO_TSP_INT          30
-#define GPIO_WLAN_BT_REG_ON   24
+#define GPIO_WL_REG_ON        24  /* WLAN only: BT has its own lines */
+#define GPIO_BT_N_RESET       20
+#define GPIO_BT_VREG          21
 #define GPIO_SD_CD            16
 
 /*
@@ -89,6 +91,34 @@
 #define BCM_CHAIN_CONFIG_MAX   0x400u
 /* Board config window for qembian stand-ins (BoardConfig(): KHwSVPPlatformDevice + 0x400) */
 #define BCM_BOARD_CONFIG_ADDR  0x28006000u
+
+/*
+ * Bluetooth staging (sd boot): optional BCM4330.HCD (Broadcom patchram) and BTADDR.TXT
+ * ("00:11:22:AA:BB:CC" form) from the card's root, for the variant's totoro_bt.cpp. Lives in the
+ * vector section below the vector page (0x817F0000), which neither the stub nor EKA2 uses.
+ * Header (words): magic, hcd bytes, hcd sum32, addr bytes, then addr text at +0x10 (32 max),
+ * hcd data at +0x40. Rewritten on every sd boot, so a stale area is never trusted by magic alone.
+ */
+#define BCM_BT_PATCH_ADDR      0x81700000u
+#define BCM_BT_PATCH_MAGIC     0x31505442u   /* "BTP1" */
+#define BCM_BT_PATCH_ADDR_OFF  0x10u
+#define BCM_BT_PATCH_ADDR_MAX  0x20u
+#define BCM_BT_PATCH_DATA_OFF  0x40u
+#define BCM_BT_PATCH_DATA_MAX  (0x00080000u - BCM_BT_PATCH_DATA_OFF)
+
+/*
+ * Wi-Fi staging (sd boot): optional BCM4330.BIN (firmware) and NVRAM.TXT from the card's root, for the
+ * variant's totoro_wifi.cpp. 0x81780000..0x817EFFFF, after the Bluetooth area, below the vector page
+ * (tests/test_wifi.py checks the fit).
+ * Header (words): magic, fw bytes, fw sum32, nvram bytes, nvram sum32; fw at +0x40, nvram at +0x6C000
+ * (16 KB, ending exactly at the vector page 0x817F0000).
+ */
+#define BCM_WIFI_STAGE_ADDR    0x81780000u
+#define BCM_WIFI_STAGE_MAGIC   0x31504657u   /* "WFP1" */
+#define BCM_WIFI_FW_OFF        0x40u
+#define BCM_WIFI_FW_MAX        (0x0006C000u - BCM_WIFI_FW_OFF)
+#define BCM_WIFI_NV_OFF        0x0006C000u
+#define BCM_WIFI_NV_MAX        0x00004000u
 
 /*
  * Log ring in scratch RAM, shared with the totoro bootstrap (DoWriteC) and

@@ -158,6 +158,56 @@ IMPORT_C void TotoroBacklightDisplay(TBool aOn);
 // Shared atomic I2C1 single-byte access (totoro_pmu.cpp: MAX8986 PMU 0x08, audio 0x4D, RTC 0x68)
 IMPORT_C TInt TotoroI2c1Read(TUint8 aAddr, TUint8 aReg);
 IMPORT_C TBool TotoroI2c1Write(TUint8 aAddr, TUint8 aReg, TUint8 aVal);
+// BCM4330 Bluetooth probe result again ("BT R ..." lines), for the reboot chord (totoro_bt.cpp)
+IMPORT_C void TotoroBtReport();
+// BCM4330 HCI transport over UART-B (totoro_bt.cpp), used by the BC02.LDD stand-in (bt/bc02ldd.cpp).
+// Open brings the chip up if needed (powers it, patchram, BD_ADDR: up to ~10 s, thread context only) and
+// switches UART-B to interrupts; aNotify is then called from the ISR whenever bytes arrived or the TX ring
+// drained, and the LDD reads/writes the rings from its own thread. Plain H4 both ways.
+typedef void (*TTotoroBtNotifyFn)(TAny* aPtr);
+IMPORT_C TInt TotoroBtOpen(TTotoroBtNotifyFn aNotify, TAny* aPtr);
+IMPORT_C void TotoroBtClose();
+IMPORT_C TInt TotoroBtRead(TUint8* aBuf, TInt aMax);		// bytes taken from the RX ring
+IMPORT_C TInt TotoroBtWrite(const TUint8* aBuf, TInt aLen);	// bytes queued (may be fewer: ring full)
+IMPORT_C TInt TotoroBtTxPending();							// bytes not yet in the UART FIFO
+// Counters both sides keep, printed by TotoroBtReport. History: the last KBtHistory HCI items, newest last:
+// 0x01oooo host command opcode, 0x02oooo vendor command answered by the LDD, 0x04eexxxx event ee where xxxx is
+// the opcode for Command Complete/Status, else (status << 8) | detail (Disconnection Complete: reason,
+// Encryption Change: on/off, Link Key Notification: key type, Connection Request: link type),
+// 0x06000000 H4+ negotiation, 0x07000000 H4+ alive. ACL/SCO data is only counted.
+const TInt KBtHistory = 64;
+struct STotoroBtStats
+	{
+	TUint32 iIrqs, iRxBytes, iTxBytes, iRxOverflow, iLsrErrors;
+	TUint32 iOpens, iToClient, iFromClient, iVendor, iNegotiations, iAlive, iAcl, iBadType;
+	TUint32 iHistory[KBtHistory];
+	TUint32 iHistoryPos;
+	};
+IMPORT_C STotoroBtStats* TotoroBtStats();
+// BCM4330 Wi-Fi SDIO1 probe result ("WF R ..." lines), for the reboot chord (totoro_wifi.cpp)
+IMPORT_C void TotoroWifiReport();
+// BCM4330 Wi-Fi transport (totoro_wifi.cpp), used by the wlanldd.ldd stand-in (wlan/wlanldd.cpp).
+// Open brings the chip up if needed (thread context, ~1 s) and starts a 20 ms poller; event (channel 1) and
+// data (channel 2) frames go to aRx from the poller's or an ioctl caller's thread, with the BDC header first.
+// aRx must only copy and queue (no ioctl from inside it). Ioctl: synchronous CDC ioctl; returns the reply
+// length, a negative firmware (BCME) status or a Symbian error.
+typedef void (*TTotoroWifiRxFn)(TAny* aPtr, TInt aChannel, const TUint8* aData, TInt aLen);
+IMPORT_C TInt TotoroWifiOpen(TTotoroWifiRxFn aRx, TAny* aPtr);
+IMPORT_C void TotoroWifiClose();
+IMPORT_C TInt TotoroWifiIoctl(TUint32 aCmd, TBool aSet, const TUint8* aIn, TInt aInLen, TUint8* aOut, TInt aOutMax);
+IMPORT_C TInt TotoroWifiMac(TUint8* aMac);
+// Counters wlanldd.ldd keeps, printed by TotoroWifiReport (the LDD's own log lines leave the 8 KB ring)
+const TInt KWlanOidLog = 16;
+struct STotoroWlanStats
+	{
+	TUint32 iOpens, iCommands, iIndications, iScans, iScanResults, iScanDup, iScanDropped, iScanBadEvents;
+	TInt32 iInitErr, iSetupErr, iScanStartErr;
+	TUint32 iScanStatus, iEvents, iBssVersion, iEventVersion, iRxDelivered;
+	TUint32 iOidLog[KWlanOidLog];			// OID low byte << 24 | (result & 0xFFFFFF), newest last
+	TUint32 iOidPos;
+	TUint32 iLddLoads, iPddLoads, iChannels;	// factory installs (User::LoadLogicalDevice/PhysicalDevice), opens
+	};
+IMPORT_C STotoroWlanStats* TotoroWlanStats();
 // virtual interrupt lines (EIntModem0.. EIntPointer): aMode 0 low, 1 high (level), 2 pulse
 IMPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode);
 }

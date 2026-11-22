@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from .hw import GPIO_WLAN_BT_REG_ON, Irq, PHYS
+from .hw import GPIO_BT_N_RESET, GPIO_BT_VREG, GPIO_WL_REG_ON, Irq, PHYS
 
 
 @dataclass
@@ -17,9 +17,19 @@ class AudioPath:
 class WifiPath:
     sdio = PHYS["sdio1"]
     irq = int(Irq.SDIO1)
-    reset_gpio = GPIO_WLAN_BT_REG_ON
+    reset_gpio = GPIO_WL_REG_ON
     chip = "BCM4330"
     strategy = "optional-sdio-or-hosted-dhd"
+
+
+@dataclass
+class BluetoothPath:
+    uart = PHYS["uart_b"]
+    irq = int(Irq.UARTB)
+    vreg_gpio = GPIO_BT_VREG
+    reset_gpio = GPIO_BT_N_RESET
+    chip = "BCM4330"
+    strategy = "h4-uart-b; bc02-ldd-standin-for-5800-hci"
 
 
 @dataclass
@@ -31,10 +41,11 @@ class ModemPath:
 
 
 def inventory() -> dict:
-    a, w, m = AudioPath(), WifiPath(), ModemPath()
+    a, b, w, m = AudioPath(), BluetoothPath(), WifiPath(), ModemPath()
     return {
         "audio": a.__dict__,
+        "bluetooth": b.__dict__,
         "wifi": w.__dict__,
         "modem": m.__dict__,
-        "order": ["audio", "wifi", "modem"],
+        "order": ["audio", "bluetooth", "wifi", "modem"],
     }

@@ -112,7 +112,12 @@ GPIO_TSP_INT = 30
 GPIO_TSP_SDA = 27
 GPIO_TSP_SCL = 26
 GPIO_PMU_IRQ = 34
-GPIO_WLAN_BT_REG_ON = 24
+# BCM4330 (board-totoro.c): WLAN and BT have separate power/reset lines
+GPIO_WL_REG_ON = 24  # WLAN only ("BT reset and WLAN reset are not shared")
+GPIO_WLAN_HOST_WAKE = 18
+GPIO_WLAN_CLK_REQ = 37
+GPIO_BT_N_RESET = 20  # BCMBLT_N_RESET_GPIO, low = reset
+GPIO_BT_VREG = 21  # BCMBLT_VREG_GPIO, high = on
 GPIO_HEADSET_BUTTON = 42
 GPIO_SD_CD = 16
 SD_CD_IRQ = GPIO_IRQ_BASE + GPIO_SD_CD  # 112

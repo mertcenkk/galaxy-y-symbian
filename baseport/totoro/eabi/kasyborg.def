@@ -57,4 +57,17 @@ EXPORTS
 	TotoroI2c1Read @ 55 NONAME
 	TotoroI2c1Write @ 56 NONAME
 	TotoroSndVolumeConfirm @ 57 NONAME
+	TotoroBtReport @ 58 NONAME
+	TotoroBtOpen @ 59 NONAME
+	TotoroBtClose @ 60 NONAME
+	TotoroBtRead @ 61 NONAME
+	TotoroBtWrite @ 62 NONAME
+	TotoroBtTxPending @ 63 NONAME
+	TotoroBtStats @ 64 NONAME
+	TotoroWifiReport @ 65 NONAME
+	TotoroWifiOpen @ 66 NONAME
+	TotoroWifiClose @ 67 NONAME
+	TotoroWifiIoctl @ 68 NONAME
+	TotoroWifiMac @ 69 NONAME
+	TotoroWlanStats @ 70 NONAME
 

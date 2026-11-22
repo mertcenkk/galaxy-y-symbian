@@ -669,6 +669,8 @@ void DTotoroInput::PollKeys()
 		if (++iChordPolls == KRebootChordPolls)
 			{
 			HangDump();
+			TotoroBtReport();		// after the dump: the last lines before the restart
+			TotoroWifiReport();
 			Kern::Printf("totoro: reboot chord (VolUp+VolDown+Home) -> recovery");
 			Kern::Restart(0);
 			}

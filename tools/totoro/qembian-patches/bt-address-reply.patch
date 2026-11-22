@@ -1,0 +1,14 @@
+--- a/platform/isi/replies-bb5.txt
++++ b/platform/isi/replies-bb5.txt
+@@ -51,6 +51,11 @@
+ # 0x01, value 0 = off). Unanswered, it kept DosServer blocked in ETel (custom request 1000019), so
+ # DosServer never read the SIM channel and start-up stayed at system state 202.
+ reply 1B 02 03 00 01 47 08 00 01 01 00 00 00   # on: n73
++# Hci.dll (5800, BT on): PN_INFO BT address read 17 on ch 31 (Hci.dll 0x804e5742); the parser 0x804e58d4 wants
++# msg 18, [10] status 0, [11] nsb != 0, sub-block 01 len 0C, address at [16..21], 24 bytes in all (its buffer).
++# Unanswered, Hci.dll gave up and S60 said "Unable to perform operation" (symbian-s5360 2026-11-21). Address
++# zero: Hci.dll only re-sends it as vendor 0xFC01, which symbian-s5360's BC02.LDD answers itself.
++reply 1B 17 18 00 01 01 0C 00 00 00 00 00 00 00 00 00 00   # on: 5800 (totoro)
+ # N73 NOKIATSY SIM requests after the product profile [inferred]: no SIM, so "service, 0x24 = data not
+ # available" as the N95 accepts for READ_IMSI 0x1D / language 0x1F (response id = request id + 1)
+ # 09 29 -> 2A is handled dynamically in iscpeer.inl: echo the requested service,

@@ -1,6 +1,6 @@
 /*
  * Wi-Fi stub: Broadcom BCM4330 on SDIO1.
- * Facts: SDIO1 0x08110000, IRQ 27, reset GPIO 24 (WLAN_BT_REG_ON), 50 MHz.
+ * Facts: SDIO1 0x08110000, IRQ 27, reset GPIO 24 (WL_REG_ON; BT is GPIO 21 VREG / 20 RST_N), 50 MHz.
  */
 
 #ifndef DRIVER_WIFI_H

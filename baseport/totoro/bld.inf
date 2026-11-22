@@ -46,6 +46,10 @@ estart/estart					// ESTART without hostfs (E3)
 fb/fb							// LCD.DLL: framebuffer + LCDC PIO refresh (E4)
 input/input						// EINPUT.DLL: keypad + F760 touch
 medsd/medsd						// MEDSD.PDD: SD card media driver, read-only (E5)
+bt/bc02ldd						// BC02.LDD: the 5800 Hci.dll's channel over the BCM4330 (UART-B)
+bt/bc02pdd						// BC02_UART1.PDD: placeholder Hci.dll loads
+wlan/wlanldd					// wlanldd.ldd: the 5800 WLAN engine's channels over the BCM4330 (SDIO1)
+wlan/wlanpdd					// wlanpdd.pdd: placeholder the WLAN engine loads ("wlan.phys")
 
 PRJ_EXTENSIONS
 start		extension		base/config

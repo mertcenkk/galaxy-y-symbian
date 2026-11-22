@@ -64,6 +64,13 @@ def convert(lines, var):
             dropped.append(line.strip())
             continue
         out.append(line)
+        if low.startswith("device[") and "ecomm.ldd" in low:
+            # BCM4330 Bluetooth for the 5800's Hci.dll (baseport/totoro/bt): loaded on demand by name
+            out.append(line.replace("ecomm.ldd", "_totoro_bc02.ldd").replace("ECOMM.LDD", "BC02.LDD"))
+            out.append(line.replace("ecomm.ldd", "_totoro_bc02_uart1.pdd").replace("ECOMM.LDD", "BC02_UART1.PDD"))
+            # BCM4330 Wi-Fi for the 5800's WLAN engine (baseport/totoro/wlan)
+            out.append(line.replace("ecomm.ldd", "_totoro_wlanldd.ldd").replace("ECOMM.LDD", "wlanldd.ldd"))
+            out.append(line.replace("ecomm.ldd", "_totoro_wlanpdd.pdd").replace("ECOMM.LDD", "wlanpdd.pdd"))
     return out, dropped
 
 

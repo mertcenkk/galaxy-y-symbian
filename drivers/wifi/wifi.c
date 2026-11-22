@@ -4,7 +4,7 @@
 
 void wifi_init(void)
 {
-    /* TODO: keep GPIO24 (WLAN_BT_REG_ON) de-asserted until SDIO1 is ready.
+    /* TODO: keep GPIO24 (WL_REG_ON) de-asserted until SDIO1 is ready.
      * The full SDIO/WLAN PDD is a large port; see docs/drivers. */
 }
 

@@ -1,0 +1,14 @@
+// totoro (Samsung GT-S5360): wlanpdd.pdd placeholder (the WLAN engine loads it; the LDD needs no PDD).
+// Original code (MIT), part of symbian-s5360.
+#include <variant.mmh>
+#include "kernel/kern_ext.mmh"
+
+TARGET			VariantTarget(wlanpdd,pdd)
+TARGETTYPE		pdd
+SYSTEMINCLUDE	AsspNKernIncludePath
+SOURCEPATH		.
+SOURCE			wlanpdd.cpp
+LIBRARY			PlatformLib
+UID			    0x100039d0 0x10203a5f
+VENDORID        0x70000001
+CAPABILITY		all

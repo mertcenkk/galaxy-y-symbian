@@ -276,6 +276,8 @@ EXPORT_C void Syborg::Init3()
 	TotoroBacklightInit();
 	TotoroVibraInit();
 	TotoroBattInit();
+	TotoroBtInit();
+	TotoroWifiInit();
 	CpuReport();
 	SyborgInterrupt::Init3();
 

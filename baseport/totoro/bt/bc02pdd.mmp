@@ -1,0 +1,12 @@
+// totoro (Samsung GT-S5360): BC02_UART1.PDD placeholder (Hci.dll loads it; the LDD needs no PDD).
+// Original code (MIT), part of symbian-s5360.
+#include <variant.mmh>
+#include "kernel/kern_ext.mmh"
+
+TARGET			VariantTarget(bc02_uart1,pdd)
+TARGETTYPE		pdd
+SOURCEPATH		.
+SOURCE			bc02pdd.cpp
+UID			    0x100039d0 0x10203a5d
+VENDORID        0x70000001
+CAPABILITY		all

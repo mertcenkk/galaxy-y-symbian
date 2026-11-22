@@ -40,6 +40,9 @@ TInt TotoroRtcWrite(TInt aSecFrom2000);
 void TotoroVibraInit();		// totoro_pmu.cpp: MAX8986 AUXLDO1 vibrator (vibra.enable)
 void TotoroVibraSet(TBool aOn, TInt aMaxMs);
 void TotoroBattInit();		// totoro_pmu.cpp: BCM AUXADC ch3 + MAX8986 ENV1 (batt.enable)
+void TotoroBtInit();		// totoro_bt.cpp: BCM4330 Bluetooth bring-up + UART-B HCI transport (bt.enable)
+void TotoroWifiInit();		// totoro_wifi.cpp: BCM4330 Wi-Fi phase 1 SDIO1 probe (wifi.enable)
+void TotoroModemReportRequests();	// totoro_modem.cpp: "MD R" lines, the last requests to the fake modem
 void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd);
 void TotoroAudioInit();		// totoro_audio.cpp: native AUDVOC syborg-snd backend + audio.test=1
 void TotoroAudioTick();		// totoro_audio.cpp: 1 ms GPT1 ISR feeder for AUDVOC PR FIFO

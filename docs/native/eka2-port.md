@@ -866,6 +866,7 @@ into the log ring, then restarts into CWM. Read it with `kexec_stub log` (lines 
 | `HD O server thread mM nN` | that stuck server's thread (`n2` = waiting on its request semaphore) and below it every request its process has outstanding (`Q`/`A`, 8 per session) |
 | `HD P pc=… lr=… sp=…` / `HD P sp+OFF rom ADDR` | its saved user registers and the code addresses on its user stack; XIP ROM addresses are raw: name them with qembian `tools/syb_sym.py addr ADDR` and disassemble with `ARM_OBJDUMP=/usr/bin/arm-none-eabi-objdump tools/xipdis.py core-flat.img core.json MODULE.DLL` |
 | `HD S client>server fN` | synchronous call accepted, not completed: the client is blocked on it |
+| `BT R …` | after the dump: the Bluetooth probe's result again (`totoro_bt.cpp`, `bt.enable=1`): outcome and stage, HCI/LMP versions, BD_ADDR, the chip's name |
 
 It found this hang in three runs without a debugger. Caveat: it waits on the kernel's container mutexes; if a
 hang ever holds one, the chord does not restart (battery pull, log lost).

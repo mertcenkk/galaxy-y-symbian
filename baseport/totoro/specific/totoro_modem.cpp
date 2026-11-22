@@ -208,8 +208,40 @@ EXPORT_C TUint32 TotoroModemRead(TUint32 aAddr)
 static TUint32 TxShadow[2][4];
 static TUint32 TxShadowLen[2];
 
+// The last requests the phone sent to the fake modem (resource << 8 | message id, newest last), printed on the
+// reboot chord: an unanswered request (e.g. wlanhwinit's MAC / calibration read) shows up here even after its
+// "no reply" log line has left the 8 KB ring.
+const TInt KModemReqLog = 32;
+static TUint16 ModemReqLog[KModemReqLog];
+static TUint32 ModemReqPos;
+
+static void LogRequest(TUint aPort)
+	{
+	if (aPort >= 2 || TxShadowLen[aPort] < 10)
+		return;
+	const TUint8* b = (const TUint8*)TxShadow[aPort];
+	const TUint16 v = (TUint16)((b[3] << 8) | b[9]);
+	if (ModemReqPos && ModemReqLog[(ModemReqPos - 1) % KModemReqLog] == v)
+		return;								// repeats collapse (indications, polling)
+	ModemReqLog[ModemReqPos++ % KModemReqLog] = v;
+	}
+
+void TotoroModemReportRequests()
+	{
+	const TUint32 n = ModemReqPos < (TUint32)KModemReqLog ? ModemReqPos : (TUint32)KModemReqLog;
+	for (TUint32 i = 0; i < n; i += 8)
+		{
+		TUint32 v[8];
+		for (TUint32 j = 0; j < 8; j++)
+			v[j] = i + j < n ? ModemReqLog[(ModemReqPos - n + i + j) % KModemReqLog] : 0;
+		Kern::Printf("MD R: requests (res<<8|msg): %04x %04x %04x %04x %04x %04x %04x %04x",
+					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+		}
+	}
+
 static void SniffVibra(TUint aPort)
 	{
+	LogRequest(aPort);
 	if (aPort >= 2 || TxShadowLen[aPort] < 12)
 		return;
 	const TUint8* b = (const TUint8*)TxShadow[aPort];

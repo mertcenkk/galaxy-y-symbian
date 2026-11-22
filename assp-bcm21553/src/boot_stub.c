@@ -233,6 +233,99 @@ static void sd_probe(void)
 #endif
 
 /*
+ * Optional Bluetooth files for totoro_bt.cpp: BCM4330.HCD and BTADDR.TXT, staged at
+ * BCM_BT_PATCH_ADDR (layout in bcm21553.h). Absent or unreadable files stage length 0.
+ */
+static void stage_bt_files(uint32_t lba, const struct fat_info *fat)
+{
+    static const uint8_t hcd_name[11] = {
+        'B', 'C', 'M', '4', '3', '3', '0', ' ', 'H', 'C', 'D'
+    };
+    static const uint8_t addr_name[11] = {
+        'B', 'T', 'A', 'D', 'D', 'R', ' ', ' ', 'T', 'X', 'T'
+    };
+    volatile uint32_t *hdr = (volatile uint32_t *)BCM_BT_PATCH_ADDR;
+    uint8_t *data = (uint8_t *)(BCM_BT_PATCH_ADDR + BCM_BT_PATCH_DATA_OFF);
+    uint8_t *addr = (uint8_t *)(BCM_BT_PATCH_ADDR + BCM_BT_PATCH_ADDR_OFF);
+    uint32_t cl = 0u, size = 0u, sum = 0u, hcd_len = 0u, addr_len = 0u, i;
+
+    hdr[0] = 0u;    /* invalid until both lengths are final */
+    if (bcm_fat_find_root_file(lba, fat, hcd_name, &cl, &size) == 0 &&
+        size > 0u && size <= BCM_BT_PATCH_DATA_MAX &&
+        bcm_fat_read_file(lba, fat, cl, size, data, BCM_BT_PATCH_DATA_MAX,
+                          (void (*)(uint32_t, uint32_t))0) == 0) {
+        hcd_len = size;
+        for (i = 0u; i < size; i++) {
+            sum += data[i];
+        }
+    }
+    if (bcm_fat_find_root_file(lba, fat, addr_name, &cl, &size) == 0 &&
+        size > 0u && size <= BCM_BT_PATCH_ADDR_MAX &&
+        bcm_fat_read_file(lba, fat, cl, size, addr, BCM_BT_PATCH_ADDR_MAX,
+                          (void (*)(uint32_t, uint32_t))0) == 0) {
+        addr_len = size;
+    }
+    hdr[1] = hcd_len;
+    hdr[2] = sum;
+    hdr[3] = addr_len;
+    hdr[0] = BCM_BT_PATCH_MAGIC;
+    bcm_uart_puts("sd boot: BCM4330.HCD ");
+    bcm_uart_puthex(hcd_len);
+    bcm_uart_puts(", BTADDR.TXT ");
+    bcm_uart_puthex(addr_len);
+    bcm_uart_puts("\n");
+}
+
+/*
+ * Optional Wi-Fi files for totoro_wifi.cpp: BCM4330.BIN (firmware) and NVRAM.TXT, staged at
+ * BCM_WIFI_STAGE_ADDR (layout in bcm21553.h). Absent or unreadable files stage length 0.
+ */
+static uint32_t stage_one(uint32_t lba, const struct fat_info *fat, const uint8_t name[11],
+                          uint8_t *dst, uint32_t max, uint32_t *sum)
+{
+    uint32_t cl = 0u, size = 0u, i, s = 0u;
+
+    if (bcm_fat_find_root_file(lba, fat, name, &cl, &size) != 0 || size == 0u || size > max ||
+        bcm_fat_read_file(lba, fat, cl, size, dst, max, (void (*)(uint32_t, uint32_t))0) != 0) {
+        *sum = 0u;
+        return 0u;
+    }
+    for (i = 0u; i < size; i++) {
+        s += dst[i];
+    }
+    *sum = s;
+    return size;
+}
+
+static void stage_wifi_files(uint32_t lba, const struct fat_info *fat)
+{
+    static const uint8_t fw_name[11] = {
+        'B', 'C', 'M', '4', '3', '3', '0', ' ', 'B', 'I', 'N'
+    };
+    static const uint8_t nv_name[11] = {
+        'N', 'V', 'R', 'A', 'M', ' ', ' ', ' ', 'T', 'X', 'T'
+    };
+    volatile uint32_t *hdr = (volatile uint32_t *)BCM_WIFI_STAGE_ADDR;
+    uint32_t fw_sum = 0u, nv_sum = 0u, fw_len, nv_len;
+
+    hdr[0] = 0u;    /* invalid until the lengths are final */
+    fw_len = stage_one(lba, fat, fw_name, (uint8_t *)(BCM_WIFI_STAGE_ADDR + BCM_WIFI_FW_OFF),
+                       BCM_WIFI_FW_MAX, &fw_sum);
+    nv_len = stage_one(lba, fat, nv_name, (uint8_t *)(BCM_WIFI_STAGE_ADDR + BCM_WIFI_NV_OFF),
+                       BCM_WIFI_NV_MAX, &nv_sum);
+    hdr[1] = fw_len;
+    hdr[2] = fw_sum;
+    hdr[3] = nv_len;
+    hdr[4] = nv_sum;
+    hdr[0] = BCM_WIFI_STAGE_MAGIC;
+    bcm_uart_puts("sd boot: BCM4330.BIN ");
+    bcm_uart_puthex(fw_len);
+    bcm_uart_puts(", NVRAM.TXT ");
+    bcm_uart_puthex(nv_len);
+    bcm_uart_puts("\n");
+}
+
+/*
  * Cold-boot / self-load path: look for SYMBIAN.IMG (and optional SYMBIAN.CFG)
  * in the FAT32 root directory of partition 1, stream the ROM to 0x81800000
  * with multi-block CMD18, stage the board config at 0x28006000, and jump into
@@ -333,6 +426,9 @@ static void sd_boot_if_present(void)
         write_board_config(cfg_buf, 0u);
         bcm_uart_puts("sd boot: no SYMBIAN.CFG\n");
     }
+
+    stage_bt_files(lba, &fat);
+    stage_wifi_files(lba, &fat);
 
     bcm_uart_puts("sd boot: loading SYMBIAN.IMG ");
     bcm_uart_puthex(img_size);
