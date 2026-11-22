@@ -215,12 +215,29 @@ const TInt KModemReqLog = 32;
 static TUint16 ModemReqLog[KModemReqLog];
 static TUint32 ModemReqPos;
 
+// The first distinct requests since boot, never overwritten ("MD F"): the start-up queries (feature info,
+// product profile, wlanhwinit) are long gone from the ring above by the time the reboot chord runs.
+const TInt KModemFirstLog = 48;
+static TUint16 ModemFirstLog[KModemFirstLog];
+static TInt ModemFirstCount;
+
+extern "C" uint32_t sybmodem_pp_reads, sybmodem_pp_entries[8];	// modem core (qembian-patches/modem-pp-wlan.patch)
+extern "C" uint8_t sybmodem_pp_raw[4][24];						// first 4 PP read requests: len, bytes [8..30]
+
 static void LogRequest(TUint aPort)
 	{
 	if (aPort >= 2 || TxShadowLen[aPort] < 10)
 		return;
 	const TUint8* b = (const TUint8*)TxShadow[aPort];
 	const TUint16 v = (TUint16)((b[3] << 8) | b[9]);
+	if (ModemFirstCount < KModemFirstLog)
+		{
+		TInt i = 0;
+		while (i < ModemFirstCount && ModemFirstLog[i] != v)
+			++i;
+		if (i == ModemFirstCount)
+			ModemFirstLog[ModemFirstCount++] = v;
+		}
 	if (ModemReqPos && ModemReqLog[(ModemReqPos - 1) % KModemReqLog] == v)
 		return;								// repeats collapse (indications, polling)
 	ModemReqLog[ModemReqPos++ % KModemReqLog] = v;
@@ -228,6 +245,24 @@ static void LogRequest(TUint aPort)
 
 void TotoroModemReportRequests()
 	{
+	for (TInt i = 0; i < ModemFirstCount; i += 8)
+		{
+		TUint32 v[8];
+		for (TInt j = 0; j < 8; j++)
+			v[j] = i + j < ModemFirstCount ? ModemFirstLog[i + j] : 0;
+		Kern::Printf("MD F: first requests: %04x %04x %04x %04x %04x %04x %04x %04x",
+					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+		}
+	Kern::Printf("MD P: PP reads %d, last reply (id<<16|value): %08x %08x %08x %08x %08x %08x", sybmodem_pp_reads,
+				 sybmodem_pp_entries[0], sybmodem_pp_entries[1], sybmodem_pp_entries[2], sybmodem_pp_entries[3],
+				 sybmodem_pp_entries[4], sybmodem_pp_entries[5]);
+	for (TUint32 r = 0; r < 4 && r < sybmodem_pp_reads; ++r)
+		{
+		const TUint8* b = sybmodem_pp_raw[r];
+		Kern::Printf("MD P: read %d len %d: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+					 r, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15],
+					 b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]);
+		}
 	const TUint32 n = ModemReqPos < (TUint32)KModemReqLog ? ModemReqPos : (TUint32)KModemReqLog;
 	for (TUint32 i = 0; i < n; i += 8)
 		{

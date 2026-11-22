@@ -388,3 +388,41 @@ packet-driver factory loaded by name `wlanpkt.drv`, bearers "EthWlan4"/"EthWlan6
   (map to PM0/PM2), indications 0/3/6/8/9/10/11, data TX/RX, EAPOL routing, init/finit.
   Accept-and-ignore: StartIBSS (return KErrNotSupported), RcpiTrigger (or implement with RSSI polling),
   TxPower, Configure, BssLost, RateAdapt, RatePolicies, PwrMgmt params, TrafficOverride, U-APSD, TxQueue.
+
+## 8. Verified on the handset (2026-11-22): what the stand-in needed beyond the above
+
+WPA2-PSK works end to end on the GT-S5360 (scan, connect, 4-way handshake, DHCP, browser). These
+points were found on the way; several correct the inferences above.
+
+* **WLAN is a runtime feature from the modem.** `FeatureInfoAdaptation.dll` (0x80978210) maps the
+  variant features from `SAFeatureInfoService.dll` to S60 ids by index (switch at 0x80978412): **index 0 =
+  `KFeatureIdProtocolWlan` (109)**, 1 = 1538, 2 = 1666, 3 = 1583, 4 = 81, 5 = 82. The 5800 reads them with
+  `PN_PHONE_INFO 0x29` {sub-block 0x74: 4 PP ids `0108`, `0023`, `0135`, `0121`}; the parser (0x8097914c)
+  maps PP `0108` != 0 to index 0. An all-zero reply switches WLAN off even though `StaticFeatures.dll`
+  lists 109. Sub-block layout after `[10]` 00 `[11]` nsb: `74 00 len16 | count32 | count x (id16 value16)`.
+* **The engine starts at boot** (ConnMon loads `WlanMgmtImpl.dll`, which starts `WlmServerExe`), and its
+  start-up blocks ConnMon and every ConnMon client until it signals `WLMServerSemaphore`.
+* **wlanhwinit's modem reads are synchronous, no timer** (0x80a364cc: Send, Receive, WaitForRequest):
+  `1B 23 {00}` -> `24 {[10] 00, MAC [11..16]}` (0x80a36686) and `23 04 {record 0x139, 0, 0, length 173}`
+  -> `05 {[10] 00, [11] 01, [12] 00, .., [20] u32 length, data from [24]}` (0x80a36546, the TI NVS).
+  Unanswered, the engine never starts (and the phone hangs behind ConnMon). **The MAC is stored reversed:**
+  `dst[5 - i] = reply[11 + i]` (0x80a36754); the engine hands that MAC to `Eapol.dll`, which drops every
+  EAPOL frame not addressed to it, so it must equal the chip's MAC.
+* **The shared block must be mapped into the client's process** (`iClient->iOwningProcess`): DoControl
+  runs in the driver's DFC thread, where `Kern::CurrentProcess()` is the kernel (the engine faulted on
+  `[block+0x28]`, KERN-EXEC 3).
+* **Unload/reload:** the engine frees and reloads both drivers on every WLAN use (`KWlanUnloadDriverTimer`);
+  anything the LDD creates by name (its DFC queue thread) must outlive the LDD, or the second
+  `LoadLogicalDevice` fails and the engine reports "network not found".
+* **Scan results vs. the Scan OID:** the engine's frame-RX AO has a higher priority than its command AO
+  and registers the scan-frame handler only after the Scan OID completes, so results are held until the
+  scan is done (or 30 buffers are full).
+* **Before Connect** the engine runs directed scans for the SSID (it needs a result each time), then for
+  WPA/WPA2 calls `Eapol.dll` (PMK from the passphrase), then sends ConfigureTxRatePolicies (0x11) and
+  Connect (0x00). Open networks skip Eapol.
+* **AddCipherKey layout confirmed** (logged without the key): +4 cipher (1 = CCMP), +8 index (0 pairwise,
+  2 group here), key at +9 (16 bytes for CCMP; the rest of the 32-byte field is uninitialised), +0x2c
+  length, +0x30 peer MAC (ff.. for the group key), +0x38 default. Maps to `wl_wsec_key_t` via "wsec_key".
+* **Data `DoControl(0)` takes a raw pointer**, not a descriptor: WlanPkt (0x838c) passes
+  `TBuf8<12>::Ptr()` and reads the MAC at +3. A descriptor write fails and the NIF sends DHCP from
+  `00:00:00:00:00:00`.

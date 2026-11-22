@@ -13,11 +13,14 @@
 #include <syborg.h>
 #include "wlanldd.h"
 
-const TUint32 KWlcUp = 2, KWlcSetInfra = 20, KWlcScan = 50, KWlcSetPm = 86, KWlcSetScanChannelTime = 185;
-const TUint32 KWlcSetScanUnassocTime = 187, KWlcSetScanPassiveTime = 258, KWlcGetVar = 262, KWlcSetVar = 263;
+const TUint32 KWlcUp = 2, KWlcSetInfra = 20, KWlcSetAuth = 22, KWlcSetSsid = 26, KWlcSetKey = 45;
+const TUint32 KWlcScan = 50, KWlcDisassoc = 52, KWlcSetPm = 86, KWlcGetRssi = 127, KWlcSetWsec = 134;
+const TUint32 KWlcSetWpaAuth = 165, KWlcSetScanChannelTime = 185, KWlcSetScanUnassocTime = 187;
+const TUint32 KWlcSetScanPassiveTime = 258, KWlcGetVar = 262, KWlcSetVar = 263;
+const TUint32 KEventSetSsid = 0, KEventDeauthInd = 6, KEventDisassocInd = 12, KEventLink = 16;
 const TUint32 KEventScanComplete = 26, KEventEscanResult = 69;
 const TUint32 KEscanPartial = 8, KEscanSuccess = 0, KEscanAbort = 4;
-const TUint16 KEtherTypeBrcm = 0x886C;
+const TUint16 KEtherTypeBrcm = 0x886C, KEtherTypeEapol = 0x888E;
 // dhd's event mask (dhd_preinit_ioctls) plus SCAN_COMPLETE and ESCAN_RESULT: bytes 0..15, event i = bit i
 static const TUint8 KEventMask[16] = { 0x6B, 0x1F, 0xBF, 0x04, 0x10, 0x40, 0x00, 0x00, 0x20, 0x00, 0x60, 0, 0, 0, 0, 0 };
 // wl_bss_info v108/v109 offsets
@@ -25,7 +28,8 @@ const TInt KBiVersion = 0x00, KBiLength = 0x04, KBiBssid = 0x08, KBiBeaconPeriod
 const TInt KBiSsidLen = 0x12, KBiSsid = 0x13, KBiChanspec = 0x48, KBiRssi = 0x4E, KBiCtlCh = 0x58;
 const TInt KBiIeOffset = 0x74, KBiIeLength = 0x78, KBiMinLen = 0x7C;
 // the event frame after the BDC header: Ethernet header, bcmeth, wl_event_msg_t v2 (big-endian)
-const TInt KEvEtherType = 12, KEvType = 28, KEvStatus = 32, KEvDataLen = 44, KEvData = 72, KEvVersion = 24;
+const TInt KEvEtherType = 12, KEvVersion = 24, KEvFlags = 26, KEvType = 28, KEvStatus = 32, KEvReason = 36;
+const TInt KEvDataLen = 44, KEvData = 72;
 
 static inline TUint32 GetBe32(const TUint8* p)
 	{
@@ -40,7 +44,7 @@ static inline TUint16 GetU16(const TUint8* p)
 // SET "name" = aValue (iovar, WLC_SET_VAR)
 static TInt SetVar(const char* aName, const TUint8* aValue, TInt aLen)
 	{
-	TUint8 buf[96];
+	TUint8 buf[224];		// "wsec_key\0" + 164-byte wl_wsec_key_t = 173 bytes; "escan\0" + 100 = 106
 	TInt n = 0;
 	while (aName[n] && n < 40)
 		{
@@ -141,6 +145,19 @@ TInt DWlanChannel::Scan()
 	iSeenCount = 0;
 	iScanDonePending = EFalse;
 	iScanning = ETrue;
+	{
+	STotoroWlanStats& st = *TotoroWlanStats();
+	iScanSlot = (TInt)(st.iScanLogPos++ % KWlanScanLog);
+	STotoroWlanStats::SScan& sl = st.iScanLog[iScanSlot];
+	memcpy(sl.iRaw, iCmd + 4, 8);
+	memcpy(sl.iRaw + 8, iCmd + 0x30, 8);
+	sl.iNch = (TUint8)nch;
+	sl.iResults = sl.iDup = sl.iCh = sl.iRcpi = sl.iIeFlags = 0;
+	sl.iCap = sl.iIeLen = sl.iFrameLen = 0;
+	sl.iStatus = -1;
+	iScanBaseRes = iScanResults;
+	iScanBaseDup = iScanDup;
+	}
 	iScanStartErr = SetVar("escan", p, 72 + 2 * nch);
 	Kern::Printf("WLAN: scan %d: mode %d, ssid len %d, %d channels: escan %d", iScans, mode, ssidLen, nch,
 				 iScanStartErr);
@@ -180,8 +197,17 @@ void DWlanChannel::ScanDone(TUint32 aStatus)
 	iScanning = EFalse;
 	iScanStatus = aStatus;
 	iScanDonePending = ETrue;
+	if (iScanSlot >= 0)
+		{
+		STotoroWlanStats::SScan& sl = TotoroWlanStats()->iScanLog[iScanSlot];
+		sl.iResults = (TUint8)(iScanResults - iScanBaseRes);
+		sl.iDup = (TUint8)(iScanDup - iScanBaseDup);
+		sl.iStatus = (TInt32)aStatus;
+		iScanSlot = -1;
+		}
 	Kern::Printf("WLAN: scan %d done, status %d: %d results, %d duplicates, %d dropped", iScans, aStatus,
 				 iScanResults, iScanDup, iScanDropped);
+	RxTryComplete();
 	MaybeScanCompleted();
 	}
 
@@ -195,7 +221,294 @@ void DWlanChannel::MaybeScanCompleted()
 		}
 	}
 
-// One event frame (BDC header first). Only escan results and scan-complete are used in round 1.
+// ---- Round 2: Connect, Disconnect, AddCipherKey, GetLastRcpi, DataRx ------------------------------
+
+// Parse RSN (0x30) or WPA1 (0xDD 00:50:F2:01) IE from Connect OID to set BCM4330 wsec & wpa_auth.
+static void ParseSecurityIe(const TUint8* aIe, TInt aLen, TUint32& aWsec, TUint32& aWpaAuth)
+	{
+	TInt pos = 0;
+	while (pos + 2 <= aLen)
+		{
+		const TUint8 id = aIe[pos], el = aIe[pos + 1];
+		if (pos + 2 + el > aLen)
+			break;
+		const TUint8* p = aIe + pos + 2;
+		if (id == 0x30 && el >= 8)								// RSN IE (WPA2)
+			{
+			TUint32 wsec = 0;
+			const TUint8 grp = p[5];
+			if (grp == 2) wsec |= 2;							// TKIP
+			else if (grp == 4) wsec |= 4;						// AES-CCMP
+			TInt off = 6;
+			if (off + 2 <= el)
+				{
+				const TUint16 pwc = GetU16(p + off);
+				off += 2;
+				for (TUint16 i = 0; i < pwc && off + 4 <= el; i++, off += 4)
+					{
+					if (p[off + 3] == 2) wsec |= 2;
+					else if (p[off + 3] == 4) wsec |= 4;
+					}
+				}
+			TUint32 auth = 0x0080;								// WPA2_AUTH_PSK
+			if (off + 2 <= el)
+				{
+				const TUint16 akmc = GetU16(p + off);
+				off += 2;
+				for (TUint16 i = 0; i < akmc && off + 4 <= el; i++, off += 4)
+					{
+					if (p[off + 3] == 1) auth = 0x0040;			// WPA2_AUTH_UNSPECIFIED (802.1X)
+					else if (p[off + 3] == 2) auth = 0x0080;	// WPA2_AUTH_PSK
+					}
+				}
+			aWsec = wsec ? wsec : 4;
+			aWpaAuth = auth;
+			return;
+			}
+		if (id == 0xDD && el >= 12 && p[0] == 0x00 && p[1] == 0x50 && p[2] == 0xF2 && p[3] == 0x01)
+			{
+			TUint32 wsec = 0;
+			const TUint8 grp = p[9];
+			if (grp == 2) wsec |= 2;
+			else if (grp == 4) wsec |= 4;
+			TInt off = 10;
+			if (off + 2 <= el)
+				{
+				const TUint16 pwc = GetU16(p + off);
+				off += 2;
+				for (TUint16 i = 0; i < pwc && off + 4 <= el; i++, off += 4)
+					{
+					if (p[off + 3] == 2) wsec |= 2;
+					else if (p[off + 3] == 4) wsec |= 4;
+					}
+				}
+			TUint32 auth = 0x0004;								// WPA_AUTH_PSK
+			if (off + 2 <= el)
+				{
+				const TUint16 akmc = GetU16(p + off);
+				off += 2;
+				for (TUint16 i = 0; i < akmc && off + 4 <= el; i++, off += 4)
+					{
+					if (p[off + 3] == 1) auth = 0x0002;			// WPA_AUTH_UNSPECIFIED
+					else if (p[off + 3] == 2) auth = 0x0004;	// WPA_AUTH_PSK
+					}
+				}
+			aWsec = wsec ? wsec : 2;
+			aWpaAuth = auth;
+			return;
+			}
+		pos += 2 + el;
+		}
+	}
+
+// KOidConnect (0x0C000000): +4 SSID {u32 len, u8[32]}, +0x28 BSSID[6], +0x30 auth, +0x34 enc,
+// +0x44 ieData ptr, +0x48 ieDataLen (u16). Completes asynchronously on WLC_E_SET_SSID (or 10 s timeout).
+TInt DWlanChannel::Connect()
+	{
+	++iConnects;
+	++TotoroWlanStats()->iConnects;
+	TUint32 ssidLen = GetU32(iCmd + 4);
+	if (ssidLen > 32)
+		ssidLen = 32;
+	const TUint8* ssid = iCmd + 8;
+	memcpy(iBssid, iCmd + 0x28, 6);
+	const TUint32 authAlgo = GetU32(iCmd + 0x30);
+	const TUint32 encStatus = GetU32(iCmd + 0x34);
+	const TLinAddr iePtr = GetU32(iCmd + 0x44);
+	const TUint16 ieLen = GetU16(iCmd + 0x48);
+
+	TUint32 wsec = 0, wpaAuth = 0;
+	if (iePtr && ieLen > 0)
+		{
+		TUint8 ieBuf[128];
+		const TInt n = ieLen < (TInt)sizeof(ieBuf) ? (TInt)ieLen : (TInt)sizeof(ieBuf);
+		if (Kern::ThreadRawRead(iClient, (const TAny*)iePtr, ieBuf, n) == KErrNone)
+			ParseSecurityIe(ieBuf, n, wsec, wpaAuth);
+		}
+	if (!wpaAuth && encStatus != 0)
+		wsec = 1;												// WEP
+	STotoroWlanStats& cs = *TotoroWlanStats();
+	cs.iConnInfo = ((authAlgo & 0xFF) << 24) | ((encStatus & 0xFF) << 16) | ((wsec & 0xFF) << 8) | (wpaAuth & 0xFF);
+	cs.iConnIeLen = ieLen;
+
+	iConnected = EFalse;
+	iUserDataEnabled = EFalse;
+	SetVarInt("sup_wpa", 0);									// Symbian's Eapol.dll runs the 4-way handshake
+	SetIoctlInt(KWlcSetAuth, authAlgo == 1 ? 1 : 0);
+	SetIoctlInt(KWlcSetWsec, wsec);
+	SetIoctlInt(KWlcSetWpaAuth, wpaAuth);
+
+	// wl_join_params_t: wlc_ssid_t (36) + wl_join_assoc_params_t (bssid[6], pad[2], chanspec_num(4)) = 48
+	TUint8 jp[48];
+	memclr(jp, sizeof(jp));
+	PutU32(jp + 0, ssidLen);
+	memcpy(jp + 4, ssid, ssidLen);
+	memcpy(jp + 36, iBssid, 6);
+	const TInt r = TotoroWifiIoctl(KWlcSetSsid, ETrue, jp, sizeof(jp), NULL, 0);
+	Kern::Printf("WLAN: connect ssid len %d bssid %02x:%02x:%02x:%02x:%02x:%02x wsec %x wpa %x ie %d -> %d",
+				 ssidLen, iBssid[0], iBssid[1], iBssid[2], iBssid[3], iBssid[4], iBssid[5], wsec, wpaAuth, ieLen, r);
+	if (r < 0)
+		{
+		iConnectStatus = r;
+		TotoroWlanStats()->iConnectStatus = r;
+		return KErrGeneral;
+		}
+	iConnecting = ETrue;
+	iConnectTimer.OneShot(NKern::TimerTicks(10000), EFalse);
+	return KCmdPending;
+	}
+
+void DWlanChannel::ConnectDone(TInt aReason, TInt32 aStatus)
+	{
+	if (!iConnecting)
+		return;
+	iConnectTimer.Cancel();
+	iConnecting = EFalse;
+	iConnectStatus = aStatus;
+	TotoroWlanStats()->iConnectStatus = aStatus;
+	iConnected = (aReason == KErrNone);
+	Kern::Printf("WLAN: connect done: reason %d status %d", aReason, aStatus);
+	CmdFinish(iPendingOid, aReason);
+	}
+
+TInt DWlanChannel::Disconnect()
+	{
+	++iDisconnects;
+	++TotoroWlanStats()->iDisconnects;
+	iConnectTimer.Cancel();
+	iConnectDfc.Cancel();
+	iConnecting = EFalse;
+	iConnected = EFalse;
+	iUserDataEnabled = EFalse;
+	iLinkUp = 0;
+	TotoroWlanStats()->iLinkUp = 0;
+	TotoroWlanStats()->iUserDataEnabled = 0;
+	TotoroWifiIoctl(KWlcDisassoc, ETrue, NULL, 0, NULL, 0);
+	return KErrNone;
+	}
+
+// KOidAddCipherKey (0x0C00000C): +4 cipher (0 TKIP, 1 CCMP, 2 WEP), +8 idx (u8), +9 key[32],
+// +0x2c len (u32), +0x30 mac[6], +0x38 default (u32) -> 164-byte wl_wsec_key_t via "wsec_key".
+TInt DWlanChannel::AddCipherKey()
+	{
+	const TUint32 cipher = GetU32(iCmd + 4);
+	const TUint8 idx = iCmd[8];
+	TUint32 keyLen = GetU32(iCmd + 0x2c);
+	if (keyLen > 32)
+		keyLen = 32;
+	const TUint8* mac = iCmd + 0x30;
+	const TUint32 isDef = GetU32(iCmd + 0x38);
+	TBool isBcast = ETrue;
+	for (TInt i = 0; i < 6; i++)
+		if (mac[i] != 0xFF)
+			isBcast = EFalse;
+
+	TUint8 k[164];
+	memclr(k, sizeof(k));
+	PutU32(k + 0x00, idx);										// index
+	PutU32(k + 0x04, keyLen);									// len
+	memcpy(k + 0x08, iCmd + 9, keyLen);							// data[32]
+	TUint32 algo = 0;
+	if (cipher == 1 || keyLen == 16)
+		algo = 4;												// CRYPTO_ALGO_AES_CCM
+	else if (cipher == 0 || keyLen == 32)
+		algo = 2;												// CRYPTO_ALGO_TKIP
+	else if (keyLen == 5)
+		algo = 1;												// CRYPTO_ALGO_WEP1
+	else if (keyLen == 13)
+		algo = 3;												// CRYPTO_ALGO_WEP128
+	PutU32(k + 0x70, algo);										// algo
+	if (isBcast || isDef)
+		PutU32(k + 0x74, 2);									// WL_PRIMARY_KEY
+	if (!isBcast)
+		memcpy(k + 0x9C, mac, 6);								// ea (zeros for group key)
+
+	const TInt r = SetVar("wsec_key", k, sizeof(k));
+	{
+	STotoroWlanStats& ks = *TotoroWlanStats();
+	if (ks.iKeysAdded < 2)
+		{
+		STotoroWlanStats::SKey& kl = ks.iKeyLog[ks.iKeysAdded];
+		kl.iCipher = cipher;
+		kl.iIdx = idx;
+		kl.iLen = GetU32(iCmd + 0x2c);
+		memcpy(kl.iMac, mac, 6);
+		kl.iDefault = isDef;
+		kl.iAlgo = algo;
+		kl.iResult = r;
+		kl.iNonZero = 0;
+		for (TInt i = 0; i < 0x3c - 8; i++)
+			if (iCmd[8 + i])
+				kl.iNonZero |= (TUint64)1 << i;
+		}
+	}
+	++iKeysAdded;
+	iKeyErr = r;
+	++TotoroWlanStats()->iKeysAdded;
+	TotoroWlanStats()->iKeyErr = r;
+	Kern::Printf("WLAN: add key idx %d len %d cipher %d algo %d bcast %d -> %d", idx, keyLen, cipher, algo, isBcast, r);
+	return r < 0 ? KErrGeneral : KErrNone;
+	}
+
+TInt DWlanChannel::GetLastRcpi()
+	{
+	TUint32 rcpi = 0;
+	if (iConnected)
+		{
+		TUint8 in[12], out[12];
+		memclr(in, sizeof(in));
+		memcpy(in + 4, iBssid, 6);
+		if (TotoroWifiIoctl(KWlcGetRssi, EFalse, in, sizeof(in), out, sizeof(out)) >= 4)
+			{
+			const TInt32 rssi = (TInt32)GetU32(out);
+			TInt v = 2 * (rssi + 110);
+			if (v < 0) v = 0;
+			if (v > 220) v = 220;
+			rcpi = (TUint32)v;
+			}
+		}
+	return CmdOutput(&rcpi, sizeof(rcpi));
+	}
+
+// Incoming SDPCM channel 2 frame (BDC v2 header + Ethernet II frame): EAPOL -> unit 1, data -> unit 0
+void DWlanChannel::DataRx(const TUint8* aData, TInt aLen)
+	{
+	if (aLen < 4 || (aData[0] >> 4) != 2)
+		return;
+	const TInt skip = 4 + 4 * aData[3];
+	const TUint32 up = aData[1] & 7;
+	const TUint8* eth = aData + skip;
+	const TInt ethLen = aLen - skip;
+	if (ethLen < 14 || ethLen > KBufDataMax)
+		return;
+	const TUint16 etype = (TUint16)((eth[12] << 8) | eth[13]);
+	if (etype == KEtherTypeEapol)
+		{
+		++iEapolRx;
+		STotoroWlanStats& s = *TotoroWlanStats();
+		++s.iEapolRx;
+		if (iRxStatus)
+			++s.iEapolRxArm;
+		if (!s.iEapolRx0Len)
+			{
+			s.iEapolRx0Len = (TUint16)ethLen;
+			const TInt n = ethLen < 32 ? ethLen : 32;
+			memcpy(s.iEapolRx0, eth, n);
+			if (ethLen >= 32)
+				memcpy(s.iEapolRx0Tail, eth + ethLen - 32, 32);
+			}
+		if (RxQueue(KFrameEthernet, eth, ethLen, up, 0))
+			++s.iEapolRxOk;
+		}
+	else if (iUserDataEnabled)
+		{
+		++iDataRx;
+		++TotoroWlanStats()->iDataRx;
+		DeliverDataRx(eth, ethLen, up);
+		}
+	}
+
+// One event frame (BDC header first).
 void DWlanChannel::Event(const TUint8* aData, TInt aLen)
 	{
 	++iEventsSeen;
@@ -214,7 +527,8 @@ void DWlanChannel::Event(const TUint8* aData, TInt aLen)
 		}
 	if (!iEventVersion)
 		iEventVersion = (e[KEvVersion] << 8) | e[KEvVersion + 1];
-	const TUint32 type = GetBe32(e + KEvType), status = GetBe32(e + KEvStatus);
+	const TUint16 flags = (TUint16)((e[KEvFlags] << 8) | e[KEvFlags + 1]);
+	const TUint32 type = GetBe32(e + KEvType), status = GetBe32(e + KEvStatus), reason = GetBe32(e + KEvReason);
 	TUint32 dlen = GetBe32(e + KEvDataLen);
 	if (dlen > (TUint32)(n - KEvData))
 		dlen = (TUint32)(n - KEvData);
@@ -232,6 +546,38 @@ void DWlanChannel::Event(const TUint8* aData, TInt aLen)
 		}
 	else if (type == KEventScanComplete && iScanning)
 		ScanDone(status);
+	else
+		{
+		STotoroWlanStats& s = *TotoroWlanStats();
+		s.iEvLog[s.iEvLogPos++ % 8] = ((type & 0xFF) << 24) | (((TUint32)flags & 0xF) << 20) |
+									  ((status & 0xFF) << 12) | (reason & 0xFFF);
+		if (type == KEventSetSsid && iConnecting)
+			ConnectDone(status == 0 ? KErrNone : (status == 3 ? KErrNotFound : KErrGeneral), (TInt32)status);
+		else if (type == KEventLink)
+			{
+			iLinkUp = (flags & 1) ? 1 : 0;
+			s.iLinkUp = iLinkUp;
+			if (!(flags & 1) && iConnected)
+				{
+				iConnected = EFalse;
+				iUserDataEnabled = EFalse;
+				s.iUserDataEnabled = 0;
+				Indicate(KIndMediaDisconnect);
+				}
+			}
+		else if (type == KEventDeauthInd || type == KEventDisassocInd)
+			{
+			if (iConnecting)
+				ConnectDone(KErrGeneral, (TInt32)reason);
+			else if (iConnected)
+				{
+				iConnected = EFalse;
+				iUserDataEnabled = EFalse;
+				s.iUserDataEnabled = 0;
+				Indicate(KIndMediaDisconnect);
+				}
+			}
+		}
 	}
 
 // One wl_bss_info -> an 802.11 probe response frame in a management RX buffer
@@ -300,6 +646,7 @@ TBool DWlanChannel::ScanResult(const TUint8* aBss, TInt aLen)
 	// the firmware's IEs, except its SSID IE; stop at the first malformed one (the engine would)
 	const TUint32 ieOff = GetU16(aBss + KBiIeOffset), ieLen = GetU32(aBss + KBiIeLength);
 	TBool haveDs = EFalse;
+	TUint8 ieFlags = 0;
 	if (ieOff >= (TUint32)KBiMinLen && ieOff + ieLen <= biLen)
 		{
 		const TUint8* ie = aBss + ieOff;
@@ -310,8 +657,27 @@ TBool DWlanChannel::ScanResult(const TUint8* aBss, TInt aLen)
 				break;
 			if (id != 0)
 				{
-				if (id == 3 && l == 1)
+				if (id == 1)
+					ieFlags |= 4;
+				else if (id == 3 && l == 1)
+					{
 					haveDs = ETrue;
+					ieFlags |= 8;
+					}
+				else if (id == 0x30)
+					{
+					ieFlags |= 1;
+					if (iScanSsidLen > 0 && iScanResults == iScanBaseRes)
+						{
+						STotoroWlanStats& st = *TotoroWlanStats();
+						const TInt n = (TInt)(2 + l) > 32 ? 32 : (TInt)(2 + l);
+						memcpy(st.iDirRsn, ie + o, n);
+						st.iDirRsnLen = (TUint8)n;
+						}
+					}
+				else if (id == 0xDD && l >= 4 && ie[o + 2] == 0x00 && ie[o + 3] == 0x50 && ie[o + 4] == 0xF2 &&
+						 ie[o + 5] == 0x01)
+					ieFlags |= 2;
 				memcpy(f + len, ie + o, 2 + l);
 				len += 2 + (TInt)l;
 				}
@@ -323,6 +689,16 @@ TBool DWlanChannel::ScanResult(const TUint8* aBss, TInt aLen)
 		f[len++] = 3;
 		f[len++] = 1;
 		f[len++] = ch;
+		}
+	if (iScanSlot >= 0 && iScanResults == iScanBaseRes)
+		{
+		STotoroWlanStats::SScan& sl = TotoroWlanStats()->iScanLog[iScanSlot];
+		sl.iCh = ch;
+		sl.iRcpi = (TUint8)rcpi;
+		sl.iIeFlags = ieFlags;
+		sl.iCap = GetU16(aBss + KBiCapability);
+		sl.iIeLen = (TUint16)(ieLen > 0xFFFF ? 0xFFFF : ieLen);
+		sl.iFrameLen = (TUint16)len;
 		}
 	if (!RxQueue(KFrameDot11, f, len, 0, (TUint32)rcpi))
 		{

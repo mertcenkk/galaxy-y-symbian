@@ -151,18 +151,44 @@ Facts for the native driver (Linux `board-totoro.c`, `clock-21553.c`,
   802.11 probe responses with RCPI, "scan completed" only after the
   engine re-arms RX), plus a `wlanpdd.pdd` placeholder (`wlan.phys`).
   Spec: [bcm4330-scan.md](bcm4330-scan.md); host model `s5360/wlan.py`.
-  **Handset result:** the firmware side is fine (stage 24, `ver`, MAC),
-  but S60 never loaded the drivers: `WF R: wlanldd: pdd loads 0, ldd
-  loads 0`, and Settings → Connectivity → Destinations → Access point
-  ("check for available access points") found nothing; the browser
-  offered no WLAN search. The last 32 requests to the fake modem (`MD R`
-  lines) show no unanswered WLAN query. **Next:** find why the WLAN
-  engine never starts: the WLAN feature flag in the hybrid's feature
-  data (featreg / feature manager), whether WlmServer is started, and
-  `wlanhwinit`'s modem reads (PN_PERMANENT_DATA) at boot. Also open:
-  the MAC the firmware reports, `00:90:4c:c5:12:38`, is Broadcom's
-  default range, not the phone's; nvram `macaddr` or Samsung's `/efs`
-  copy must set it before connecting.
+  First handset result: S60 never loaded the drivers (`pdd loads 0`).
+- **Phase 3 done: WPA2 Wi-Fi works (handset, 2026-11-22).** Settings →
+  Connectivity shows WLAN, the search lists the networks around, the
+  phone connects to a WPA2-PSK access point and the browser loads pages
+  (`data 39/39` frames on the first page). What it took, in order (the
+  details and addresses are in [wlan-interface.md](wlan-interface.md)
+  section 8):
+  1. **WLAN on in Feature Manager:** the fake modem's product-profile
+     reply (`1B 29`) said "no WLAN". New board key `modem.pp=0108:1`
+     (qembian patch `modem-pp-wlan.patch`).
+  2. **wlanhwinit's two synchronous modem reads** (`1B 23` MAC, `23 04`
+     NVS) answered by the modem core; the MAC comes from
+     `modem.wlan_mac` (normal order; the core reverses it, as wlanhwinit
+     does). Unanswered, the engine hung at start-up and took ConnMon,
+     CFServer and the power key with it.
+  3. Driver fixes found with the new kernel event recorder
+     (`totoro_evtrace.cpp`, `EV R` / `EV E` lines: WLAN DLL loads,
+     driver loads, thread exits, faults with registers): a 96-byte iovar
+     buffer too small for the escan; the shared block mapped into the
+     kernel instead of the engine (KERN-EXEC 3); the LDD's DFC queue
+     re-created on every reload (second load failed); scan results
+     racing the Scan OID completion.
+  4. **Round 2 in `wlanldd`:** Connect (`WLC_SET_SSID` with BSSID,
+     `wsec`/`wpa_auth` from the RSN/WPA IE, `sup_wpa 0`, completion on
+     `WLC_E_SET_SSID`), Disconnect, AddCipherKey (`wsec_key`),
+     Enable/DisableUserData, GetLastRcpi, EAPOL on unit 1 and Ethernet
+     data on unit 0 over SDPCM channel 2 (`TotoroWifiSendData`), link
+     loss and deauth as "media disconnect".
+  5. **Data MAC:** WlanPkt's `DoControl(0)` takes a raw buffer; written as
+     a descriptor it failed, and DHCP went out from `00:00:00:00:00:00`.
+
+  `WF R` lines on the reboot chord: scan log (raw scan OIDs and results),
+  connect/keys/EAPOL/data counters, firmware events, key layout (never the
+  key), the first data frame. **Open:** the MAC is still the firmware's
+  Broadcom default `00:90:4c:c5:12:38` (two phones with this port would
+  clash); Samsung's `/efs` copy should replace it. Not done: power save
+  (`SetPowerMode` is accepted and ignored, the chip stays at PM0),
+  multicast filters, WEP and TKIP are untested, roaming.
 - **Firmware** (CM11 `/system/etc/firmware/`, pulled read-only to
   `rom/donor/`, never into git): `bcm4330_sta.bin` (212,209 bytes, MD5
   `effd13c0…`), `nvram.txt` (1,229 bytes, MD5 `53aae626…`);

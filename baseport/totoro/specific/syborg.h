@@ -195,9 +195,10 @@ typedef void (*TTotoroWifiRxFn)(TAny* aPtr, TInt aChannel, const TUint8* aData, 
 IMPORT_C TInt TotoroWifiOpen(TTotoroWifiRxFn aRx, TAny* aPtr);
 IMPORT_C void TotoroWifiClose();
 IMPORT_C TInt TotoroWifiIoctl(TUint32 aCmd, TBool aSet, const TUint8* aIn, TInt aInLen, TUint8* aOut, TInt aOutMax);
+IMPORT_C TInt TotoroWifiSendData(const TUint8* aFrame, TInt aLen, TUint8 aPriority);
 IMPORT_C TInt TotoroWifiMac(TUint8* aMac);
 // Counters wlanldd.ldd keeps, printed by TotoroWifiReport (the LDD's own log lines leave the 8 KB ring)
-const TInt KWlanOidLog = 16;
+const TInt KWlanOidLog = 24;
 struct STotoroWlanStats
 	{
 	TUint32 iOpens, iCommands, iIndications, iScans, iScanResults, iScanDup, iScanDropped, iScanBadEvents;
@@ -206,8 +207,49 @@ struct STotoroWlanStats
 	TUint32 iOidLog[KWlanOidLog];			// OID low byte << 24 | (result & 0xFFFFFF), newest last
 	TUint32 iOidPos;
 	TUint32 iLddLoads, iPddLoads, iChannels;	// factory installs (User::LoadLogicalDevice/PhysicalDevice), opens
+	// the last KWlanScanLog scan OIDs: raw bytes +4..+0x37 (mode, SSID length, first SSID bytes, channel set) and
+	// what came of them: channels scanned, results, duplicates, done status (-1 = still running)
+	struct SScan
+		{
+		TUint8 iRaw[16];		// +4 mode (4), +8 SSID len (4), +0x30 channel set (8)
+		TUint8 iNch, iResults, iDup, iCh;
+		TUint8 iRcpi, iIeFlags;	// first result: RCPI; IE flags: 1=RSN, 2=WPA, 4=rates, 8=DS
+		TUint16 iCap, iIeLen, iFrameLen;
+		TInt32 iStatus;
+		};
+	SScan iScanLog[8];
+	TUint32 iScanLogPos;
+	TUint8 iDirRsn[32];			// RSN IE (0x30) from the last directed scan's first result
+	TUint8 iDirRsnLen;
+	// Round 2: connect, keys, EAPOL & data (sticky across channel reloads)
+	TUint32 iConnects, iDisconnects, iLinkUp, iKeysAdded;
+	TInt32 iConnectStatus, iKeyErr;
+	TUint32 iEapolTx, iEapolRx, iDataTx, iDataRx, iUserDataEnabled;
+	TUint32 iEapolRxOk, iEapolRxArm, iEapolTxAtt, iConnInfo;
+	TUint16 iConnIeLen;
+	TUint32 iEvLog[8];			// non-escan events: type<<24 | (flags&0xF)<<20 | (status&0xFF)<<12 | (reason&0xFFF)
+	TUint32 iEvLogPos;
+	TUint8 iEapolRx0[32];		// first 32 bytes of first EAPOL RX frame (DA, SA, 88 8E, EAPOL hdr, key info)
+	TUint8 iEapolRx0Tail[32];	// last 32 bytes of first EAPOL RX frame (Key ID, MIC, Key Data Len)
+	TUint16 iEapolRx0Len;
+	// the first two AddCipherKey OIDs, layout only (no key bytes): cipher +4, index +8, length +0x2c, peer MAC
+	// +0x30, default +0x38, a bitmap of which bytes +8..+0x3b are non-zero (bit n = byte 8 + n), our algo, result
+	struct SKey
+		{
+		TUint32 iCipher, iLen, iDefault, iAlgo;
+		TUint64 iNonZero;
+		TInt32 iResult;
+		TUint8 iIdx, iMac[6], iPad;
+		};
+	SKey iKeyLog[2];
+	TUint8 iDataTx0[32];		// first data frame sent after the port opened: DA, SA, EtherType, payload start
+	TUint16 iDataTx0Len, iDataTx0Up;
 	};
+const TInt KWlanScanLog = 8;
 IMPORT_C STotoroWlanStats* TotoroWlanStats();
+// wlanldd.ldd's DFC queue, created once and kept here: the WLAN engine frees and reloads the LDD on every
+// WLAN use, and a second Kern::DfcQCreate of the same thread name failed the reload (handset 2026-11-22)
+IMPORT_C TInt TotoroWlanDfcQ(TDfcQue*& aQue);
 // virtual interrupt lines (EIntModem0.. EIntPointer): aMode 0 low, 1 high (level), 2 pulse
 IMPORT_C void TotoroVirtualIrq(TInt aId, TInt aMode);
 }

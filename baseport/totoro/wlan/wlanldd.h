@@ -58,7 +58,7 @@ protected:
 	virtual TInt DoCreate(TInt aUnit, const TDesC8* aInfo, const TVersion& aVer);
 	virtual void HandleMsg(TMessageBase* aMsg);
 private:
-	enum { KEventRing = 16384, KEventMax = 2048, KIndQueue = 16, KOidLogMax = 40 };
+	enum { KEventRing = 32768, KEventMax = 2048, KIndQueue = 16, KOidLogMax = 40, KCmdPending = 1 };
 	void Complete(TRequestStatus*& aStatus, TInt aReason);
 	void DoCancel(TUint aMask);
 	TInt MapBlock(TAny* aUserPtr);
@@ -68,6 +68,7 @@ private:
 	TBool RxQueue(TUint32 aType, const TUint8* aFrame, TInt aLen, TUint32 aUp, TUint32 aRcpi);
 	void RxRequest(TRequestStatus* aStatus);
 	void RxTryComplete();
+	void TxFrame(TRequestStatus* aStatus, TBool aMgmt);
 	void Indicate(TUint32 aCode);
 	void IndTryComplete();
 	TInt MgmtControl(TInt aFunction, TAny* a1);
@@ -77,17 +78,27 @@ private:
 	TInt InitSystem();
 	TInt Command(TRequestStatus* aStatus, TAny* aMsg, TAny* aOut);
 	TInt CmdOutput(const TAny* aData, TInt aLen);
+	void CmdFinish(TUint32 aOid, TInt aReason);
 	TInt Oid(TUint32 aOid);
 	static void RxCallback(TAny* aPtr, TInt aChannel, const TUint8* aData, TInt aLen);
 	static void EventDfcFn(TAny* aPtr);
+	static void ConnectTimerFn(TAny* aPtr);
+	static void ConnectTimeoutDfcFn(TAny* aPtr);
 	// wlanldd_fw.cpp: what talks to the BCM4330 firmware
 	TInt FirmwareSetup();
 	TInt Scan();
 	TInt StopScan();
+	TInt Connect();
+	TInt Disconnect();
+	TInt AddCipherKey();
+	TInt GetLastRcpi();
+	void ConnectDone(TInt aReason, TInt32 aStatus);
 	void Event(const TUint8* aData, TInt aLen);
+	void DataRx(const TUint8* aData, TInt aLen);
 	TBool ScanResult(const TUint8* aBss, TInt aLen);
 	void ScanDone(TUint32 aStatus);
 public:
+	static void DeliverDataRx(const TUint8* aFrame, TInt aLen, TUint32 aUp);
 	TInt iUnit;
 	DThread* iClient;
 	DSharedIoBuffer* iBlock;
@@ -103,18 +114,23 @@ public:
 	TUint32 iInd[KIndQueue];
 	TUint32 iIndHead, iIndTail;
 	TRequestStatus* iCmdStatus;
+	TUint32 iPendingOid;
 	TUint8 iCmd[KCmdMax + 4];
 	TAny* iCmdOut;
 	TInt iCmdOutLen;
 	TBool iTransportOpen;
 	TDfc iEventDfc;
-	TUint8* iEvents;							// ring of { u16 len, bytes } from the transport callback
+	NTimer iConnectTimer;
+	TDfc iConnectDfc;
+	TUint8* iEvents;							// ring of { u16 (len | chan2<<15), bytes } from transport callback
 	volatile TUint32 iEvHead, iEvTail;
 	TUint8 iEvent[KEventMax];
 	// scan state (wlanldd_fw.cpp)
 	enum { KSeenMax = 64 };
 	TBool iScanning, iScanDonePending;
 	TUint16 iScanSyncId;
+	TInt iScanSlot;								// this scan's entry in STotoroWlanStats::iScanLog (-1 none)
+	TUint32 iScanBaseRes, iScanBaseDup;			// iScanResults / iScanDup when it started
 	TUint32 iScanResults, iScanDropped, iScanDup, iScanStatus, iScanBadEvents;
 	TInt iScanStartErr;
 	TUint8 iScanSsid[32];
@@ -125,6 +141,13 @@ public:
 	TUint32 iBssVersion, iEventVersion;		// first seen: what the firmware really sends
 	TInt iInitErr, iSetupErr;
 	TUint32 iRxDeliveredCount;
+	// Round 2: connect, link, keys, data path
+	TBool iConnecting, iConnected, iUserDataEnabled;
+	TUint8 iBssid[6];
+	TUint32 iConnects, iDisconnects, iLinkUp, iKeysAdded;
+	TInt32 iConnectStatus, iKeyErr;
+	TUint32 iEapolTx, iEapolRx, iDataTx, iDataRx;
+	TUint32 iLastEvType, iLastEvStatus, iLastEvReason;
 public:
 	void MaybeScanCompleted();
 	void SyncStats();							// copy the counters into the variant's STotoroWlanStats

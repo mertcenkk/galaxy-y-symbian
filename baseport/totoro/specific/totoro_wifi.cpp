@@ -1189,6 +1189,39 @@ static TInt Ioctl(TUint32 aCmd, TBool aSet, const TUint8* aIn, TInt aInLen, TUin
 	return WfIoctlOutLen;
 	}
 
+// One data frame (SDPCM channel 2 + 4-byte BDC v2 header + Ethernet II frame) over F2
+static TInt SendData(const TUint8* aFrame, TInt aLen, TUint8 aPriority)
+	{
+	if (!aFrame || aLen <= 0 || aLen > 1518)
+		return KErrArgument;
+	const TInt KBdcHdr = 4;
+	const TUint32 len = KSdpcmHdr + KBdcHdr + (TUint32)aLen;
+	if (len > sizeof(WfReq) - 512)
+		return KErrArgument;
+	memclr(WfReq, KSdpcmHdr + KBdcHdr);
+	WfReq[0] = (TUint8)len;
+	WfReq[1] = (TUint8)(len >> 8);
+	WfReq[2] = (TUint8)~len;
+	WfReq[3] = (TUint8)(~len >> 8);
+	WfReq[4] = WfTxSeq;
+	WfReq[5] = 2;									// SDPCM channel 2 (data)
+	WfReq[7] = (TUint8)KSdpcmHdr;					// data offset 12
+	WfReq[KSdpcmHdr + 0] = 2 << 4;					// BDC protocol version 2
+	WfReq[KSdpcmHdr + 1] = (TUint8)(aPriority & 7);	// 802.1D priority
+	WfReq[KSdpcmHdr + 2] = 0;						// flags2 (ifidx 0)
+	WfReq[KSdpcmHdr + 3] = 0;						// data_offset (0 words)
+	memcpy(WfReq + KSdpcmHdr + KBdcHdr, aFrame, aLen);
+	for (TInt t = 0; t < 50 && !CreditOk(); t++)
+		{
+		if (Service() != EWfOk)
+			break;
+		NKern::Sleep(NKern::TimerTicks(2));
+		}
+	if (SendFrame(WfReq, len) != EWfOk)
+		return KErrGeneral;
+	return KErrNone;
+	}
+
 static TInt GetVar(const char* aName, TUint8* aOut, TInt aOutMax)
 	{
 	TInt n = 0;
@@ -1238,14 +1271,14 @@ static void WlanReport();
 
 extern "C" EXPORT_C void TotoroWifiReport()
 	{
-	if (!WfRan)
+	if (!WfRan || !WfDone)
 		{
-		Kern::Printf("WF R: probe off (wifi.enable=0)");
-		return;
-		}
-	if (!WfDone)
-		{
-		Kern::Printf("WF R: probe not finished, stage %d", WfStage);
+		if (!WfRan)
+			Kern::Printf("WF R: probe off (wifi.enable=0)");
+		else
+			Kern::Printf("WF R: probe not finished, stage %d", WfStage);
+		WlanReport();
+		TotoroEvReport();
 		return;
 		}
 	Kern::Printf("WF R: %s at stage %d, error %d (step %x, status %08x), %d s after boot, %d ms, WL_REG_ON %s, BT_VREG was %s",
@@ -1285,6 +1318,7 @@ extern "C" EXPORT_C void TotoroWifiReport()
 		Kern::Printf("WF R: at the failure: present %08x int %08x xfer|cmd %08x blk|cnt %08x",
 					 WfDiag[0], WfDiag[1], WfDiag[2], WfDiag[3]);
 	WlanReport();
+	TotoroEvReport();
 	TotoroModemReportRequests();
 	}
 
@@ -1420,11 +1454,39 @@ extern "C" EXPORT_C TInt TotoroWifiIoctl(TUint32 aCmd, TBool aSet, const TUint8*
 	return r;
 	}
 
+extern "C" EXPORT_C TInt TotoroWifiSendData(const TUint8* aFrame, TInt aLen, TUint8 aPriority)
+	{
+	if (!WfLock)
+		return KErrNotSupported;
+	WfLockWait();
+	const TInt r = WfUp ? SendData(aFrame, aLen, aPriority) : KErrNotReady;
+	WfLockSignal();
+	return r;
+	}
+
 static STotoroWlanStats WlanStats;
 
 extern "C" EXPORT_C STotoroWlanStats* TotoroWlanStats()
 	{
 	return &WlanStats;
+	}
+
+_LIT(KWlanLddQueName, "TotoroWlan");
+static TDfcQue* WlanLddQue;
+
+extern "C" EXPORT_C TInt TotoroWlanDfcQ(TDfcQue*& aQue)
+	{
+	if (!WlanLddQue)								// first load only (the LDD's Install, a thread context)
+		{
+		const TInt r = Kern::DfcQCreate(WlanLddQue, 27, &KWlanLddQueName);
+		if (r != KErrNone)
+			{
+			WlanLddQue = NULL;
+			return r;
+			}
+		}
+	aQue = WlanLddQue;
+	return KErrNone;
 	}
 
 static void WlanReport()
@@ -1440,6 +1502,36 @@ static void WlanReport()
 	Kern::Printf("WF R: wlanldd: scans %d (last escan %d, status %d): results %d dup %d dropped %d bad events %d, delivered %d",
 				 s.iScans, s.iScanStartErr, s.iScanStatus, s.iScanResults, s.iScanDup, s.iScanDropped,
 				 s.iScanBadEvents, s.iRxDelivered);
+	if (s.iConnects || s.iKeysAdded || s.iEapolTx || s.iEapolRx || s.iDataTx || s.iDataRx)
+		{
+		Kern::Printf("WF R: wlanldd: conn %d (st %d info %08x ie %d) disc %d link %d keys %d (err %d) eapol tx/rx %d/%d (att %d ok %d arm %d) data %d/%d ud %d",
+					 s.iConnects, s.iConnectStatus, s.iConnInfo, s.iConnIeLen, s.iDisconnects, s.iLinkUp, s.iKeysAdded,
+					 s.iKeyErr, s.iEapolTx, s.iEapolRx, s.iEapolTxAtt, s.iEapolRxOk, s.iEapolRxArm, s.iDataTx, s.iDataRx,
+					 s.iUserDataEnabled);
+		const TUint32 ne = s.iEvLogPos < 8 ? s.iEvLogPos : 8;
+		if (ne)
+			{
+			TUint32 ev[8];
+			for (TUint32 j = 0; j < 8; j++)
+				ev[j] = j < ne ? s.iEvLog[(s.iEvLogPos - ne + j) % 8] : 0;
+			Kern::Printf("WF R: ev (t<<24|f<<20|s<<12|r): %08x %08x %08x %08x %08x %08x %08x %08x",
+						 ev[0], ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], ev[7]);
+			}
+		for (TUint32 j = 0; j < 2 && j < s.iKeysAdded; j++)
+			{
+			const STotoroWlanStats::SKey& k = s.iKeyLog[j];
+			Kern::Printf("WF R: key %d: cipher %d idx %d len %d mac %02x:%02x:%02x:%02x:%02x:%02x def %d -> algo %d r %d; nonzero(+8..) %08x%08x",
+						 j, k.iCipher, k.iIdx, k.iLen, k.iMac[0], k.iMac[1], k.iMac[2], k.iMac[3], k.iMac[4], k.iMac[5],
+						 k.iDefault, k.iAlgo, k.iResult, (TUint32)(k.iNonZero >> 32), (TUint32)k.iNonZero);
+			}
+		if (s.iDataTx0Len)
+			{
+			const TUint8* b = s.iDataTx0;
+			Kern::Printf("WF R: data tx0 (%d up %d): %02x%02x%02x%02x%02x%02x %02x%02x%02x%02x%02x%02x %02x%02x | %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+						 s.iDataTx0Len, s.iDataTx0Up, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10],
+						 b[11], b[12], b[13], b[14], b[15], b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23]);
+			}
+		}
 	const TUint32 n = s.iOidPos < (TUint32)KWlanOidLog ? s.iOidPos : (TUint32)KWlanOidLog;
 	for (TUint32 i = 0; i < n; i += 8)
 		{
@@ -1448,6 +1540,26 @@ static void WlanReport()
 			v[j] = i + j < n ? s.iOidLog[(s.iOidPos - n + i + j) % KWlanOidLog] : 0;
 		Kern::Printf("WF R: oids (id<<24|result): %08x %08x %08x %08x %08x %08x %08x %08x",
 					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+		}
+	const TUint32 ns = s.iScanLogPos < (TUint32)KWlanScanLog ? s.iScanLogPos : (TUint32)KWlanScanLog;
+	for (TUint32 i = s.iScanLogPos - ns; i != s.iScanLogPos; ++i)
+		{
+		const STotoroWlanStats::SScan& sl = s.iScanLog[i % KWlanScanLog];
+		const TUint8* r = sl.iRaw;
+		Kern::Printf("WF R: scan %d: mode %x ssid %d nch %d -> res %d dup %d st %d (ch %d rcpi %d cap %04x ie %d fl %02x flen %d)",
+					 i, r[0], r[4], sl.iNch, sl.iResults, sl.iDup, sl.iStatus, sl.iCh, sl.iRcpi, sl.iCap, sl.iIeLen,
+					 sl.iIeFlags, sl.iFrameLen);
+		}
+	if (s.iDirRsnLen)
+		{
+		const TUint8* b = s.iDirRsn;
+		Kern::Printf("WF R: dir RSN (%d): %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+					 s.iDirRsnLen, b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12],
+					 b[13], b[14], b[15]);
+		if (s.iDirRsnLen > 16)
+			Kern::Printf("WF R: dir RSN +16: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+						 b[16], b[17], b[18], b[19], b[20], b[21], b[22], b[23], b[24], b[25], b[26], b[27], b[28],
+						 b[29], b[30], b[31]);
 		}
 	}
 

@@ -19,7 +19,6 @@
 #include "wlanldd.h"
 
 _LIT(KWlanName, "wlan");
-_LIT(KWlanQueName, "TotoroWlan");
 
 static TDfcQue* WlanQue;
 class DWlanChannel;
@@ -38,12 +37,9 @@ public:
 		}
 	virtual TInt Install()
 		{
-		if (!WlanQue)
-			{
-			const TInt r = Kern::DfcQCreate(WlanQue, 27, &KWlanQueName);
-			if (r != KErrNone)
-				return r;
-			}
+		const TInt r = TotoroWlanDfcQ(WlanQue);	// the variant keeps it across our unload/reload cycles
+		if (r != KErrNone)
+			return r;
 		++TotoroWlanStats()->iLddLoads;
 		return SetName(&KWlanName);
 		}
@@ -60,7 +56,9 @@ DECLARE_STANDARD_LDD()
 
 // ---- the channel ---------------------------------------------------------------------------------
 DWlanChannel::DWlanChannel()
-	: iEventDfc(EventDfcFn, this, 1)
+	: iEventDfc(EventDfcFn, this, 1),
+	  iConnectTimer(ConnectTimerFn, this),
+	  iConnectDfc(ConnectTimeoutDfcFn, this, 1)
 	{
 	}
 
@@ -74,6 +72,8 @@ DWlanChannel::~DWlanChannel()
 	{
 	if (iUnit == KWlanUnitMgmt)
 		{
+		iConnectTimer.Cancel();
+		iConnectDfc.Cancel();
 		if (iTransportOpen)
 			TotoroWifiClose();					// the chip stays up; no more callbacks
 		iEventDfc.Cancel();
@@ -120,6 +120,7 @@ TInt DWlanChannel::DoCreate(TInt aUnit, const TDesC8* /*aInfo*/, const TVersion&
 		}
 	SetDfcQ(WlanQue);
 	iEventDfc.SetDfcQ(WlanQue);
+	iConnectDfc.SetDfcQ(WlanQue);
 	iMsgQ.Receive();
 	if (aUnit == KWlanUnitMgmt)
 		{
@@ -200,6 +201,9 @@ void DWlanChannel::DoCancel(TUint aMask)
 			Complete(iRxStatus, KErrCancel);
 		if (aMask & 0x80)
 			{
+			iConnectTimer.Cancel();
+			iConnectDfc.Cancel();
+			iConnecting = EFalse;
 			Complete(iCmdStatus, KErrCancel);
 			Complete(iTxStatus, KErrCancel);
 			}
@@ -229,7 +233,9 @@ TInt DWlanChannel::MapBlock(TAny* aUserPtr)
 		}
 	if (!iBlock->iUserAddress)
 		{
-		const TInt r = iBlock->UserMap(&Kern::CurrentProcess());
+		// the client's process: DoControl runs in our DFC thread, so Kern::CurrentProcess() would be the kernel
+		// (handset 2026-11-22: the engine faulted reading [block+0x28] at 0x55600028, KERN-EXEC 3)
+		const TInt r = iBlock->UserMap(iClient->iOwningProcess);
 		if (r != KErrNone)
 			return r;
 		}
@@ -303,6 +309,11 @@ void DWlanChannel::RxTryComplete()
 	{
 	if (!iRxStatus || !iRxReadyCount || !iBlock)
 		return;
+	// The engine's frame-RX AO has priority 20 (EPriorityHigh), above the command AO (0), and only registers its
+	// scan frame handler after the Scan OID completes: hold results until ScanDone (or a full 30-frame batch) so
+	// an early probe response cannot beat the Scan OID completion and be dropped silently.
+	if (iUnit == KWlanUnitMgmt && iScanning && iRxReadyCount < KRxBuffers)
+		return;
 	TUint8* b = (TUint8*)iBlock->iAddress;
 	for (TInt i = 0; i < iRxReadyCount; i++)
 		{
@@ -315,6 +326,49 @@ void DWlanChannel::RxTryComplete()
 	iRxReadyCount = 0;
 	Complete(iRxStatus, KErrNone);
 	SyncStats();
+	}
+
+void DWlanChannel::TxFrame(TRequestStatus* aStatus, TBool aMgmt)
+	{
+	TInt r = KErrNone;
+	if (aMgmt)
+		++TotoroWlanStats()->iEapolTxAtt;
+	if (iBlock)
+		{
+		const TUint8* buf = (const TUint8*)(iBlock->iAddress + KBlkTxBuf);
+		const TUint32 len = GetU32(buf + KBufLen);
+		const TUint32 up = GetU32(buf + KBufUp);
+		if (len > 0 && len <= (TUint32)KBufDataMax)
+			{
+			r = TotoroWifiSendData(buf + KBufData, (TInt)len, (TUint8)up);
+			if (aMgmt)
+				{
+				++iEapolTx;
+				++TotoroWlanStats()->iEapolTx;
+				}
+			else
+				{
+				++iDataTx;
+				STotoroWlanStats& ds = *TotoroWlanStats();
+				++ds.iDataTx;
+				if (!ds.iDataTx0Len)
+					{
+					ds.iDataTx0Len = (TUint16)len;
+					ds.iDataTx0Up = (TUint16)up;
+					memcpy(ds.iDataTx0, buf + KBufData, len < 32 ? len : 32);
+					}
+				}
+			}
+		}
+	Kern::RequestComplete(iClient, aStatus, r);
+	if (aMgmt)
+		SyncStats();
+	}
+
+void DWlanChannel::DeliverDataRx(const TUint8* aFrame, TInt aLen, TUint32 aUp)
+	{
+	if (DataChannel)
+		DataChannel->RxQueue(KFrameEthernet, aFrame, aLen, aUp, 0);
 	}
 
 // ---- indications (unit 1, req 0: one TUint32) -----------------------------------------------------
@@ -367,9 +421,8 @@ TInt DWlanChannel::MgmtRequest(TInt aReqNo, TRequestStatus* aStatus, TAny* a1, T
 			return KErrInUse;
 		RxRequest(aStatus);
 		return KErrNone;
-	case 2:		// send a management frame (EAPOL / test): round 1 drops it
-		++iMgmtTxDropped;
-		Kern::RequestComplete(iClient, aStatus, KErrNone);
+	case 2:		// send a management frame (EAPOL)
+		TxFrame(aStatus, ETrue);
 		return KErrNone;
 	case 3:		// command (OID message)
 		return Command(aStatus, a1, a2);
@@ -431,17 +484,24 @@ TInt DWlanChannel::Command(TRequestStatus* aStatus, TAny* aMsg, TAny* aOut)
 	const TUint32 oid = GetU32(iCmd);
 	++iCommands;
 	iCmdStatus = aStatus;
+	iPendingOid = oid;
 	r = Oid(oid);
+	if (r != KCmdPending)
+		CmdFinish(oid, r);
+	return KErrNone;
+	}
+
+void DWlanChannel::CmdFinish(TUint32 aOid, TInt aReason)
+	{
 	if (iOidLogged < KOidLogMax)
 		{
 		++iOidLogged;
-		Kern::Printf("WLAN: OID %08x -> %d", oid, r);
+		Kern::Printf("WLAN: OID %08x -> %d", aOid, aReason);
 		}
 	STotoroWlanStats& s = *TotoroWlanStats();
-	s.iOidLog[s.iOidPos++ % KWlanOidLog] = ((oid & 0xFF) << 24) | ((TUint32)r & 0xFFFFFF);
-	Complete(iCmdStatus, r);
+	s.iOidLog[s.iOidPos++ % KWlanOidLog] = ((aOid & 0xFF) << 24) | ((TUint32)aReason & 0xFFFFFF);
+	Complete(iCmdStatus, aReason);
 	SyncStats();
-	return KErrNone;
 	}
 
 // Write aLen bytes to the command's output buffer (if the engine gave one)
@@ -462,16 +522,24 @@ TInt DWlanChannel::Oid(TUint32 aOid)
 		return Scan();
 	case KOidStopScan:
 		return StopScan();
-	case KOidConnect:				// round 2
+	case KOidConnect:
+		return Connect();
 	case KOidStartIbss:
 		return KErrNotSupported;
 	case KOidDisconnect:
-		return KErrNone;
+		return Disconnect();
 	case KOidGetLastRcpi:
-		{
-		const TUint32 rcpi = 0;
-		return CmdOutput(&rcpi, sizeof(rcpi));
-		}
+		return GetLastRcpi();
+	case KOidDisableUserData:
+		iUserDataEnabled = EFalse;
+		TotoroWlanStats()->iUserDataEnabled = 0;
+		return KErrNone;
+	case KOidEnableUserData:
+		iUserDataEnabled = ETrue;
+		TotoroWlanStats()->iUserDataEnabled = 1;
+		return KErrNone;
+	case KOidAddCipherKey:
+		return AddCipherKey();
 	case KOidGetFrameStatistics:
 		{
 		TUint8 zero[KFrameStatsLen];
@@ -482,9 +550,6 @@ TInt DWlanChannel::Oid(TUint32 aOid)
 	case KOidSetPowerMode:
 	case KOidSetRcpiTrigger:
 	case KOidSetTxPower:
-	case KOidDisableUserData:
-	case KOidEnableUserData:
-	case KOidAddCipherKey:
 	case KOidAddMulticast:
 	case KOidRemoveMulticast:
 	case KOidConfigureBssLost:
@@ -494,7 +559,7 @@ TInt DWlanChannel::Oid(TUint32 aOid)
 	case KOidPwrModeOverride:
 	case KOidConfigureUapsd:
 	case KOidConfigureTxQueue:
-		return KErrNone;				// accepted; the firmware keeps its own defaults (round 1)
+		return KErrNone;				// accepted; the firmware keeps its own defaults
 	default:
 		return KErrNotSupported;
 		}
@@ -505,13 +570,12 @@ TInt DWlanChannel::DataControl(TInt aFunction, TAny* a1)
 	{
 	switch (aFunction)
 		{
-	case 0:		// 3 zero bytes + MAC
-		{
+	case 0:		// 3 zero bytes + MAC, into a raw buffer: WlanPkt 0x838c passes TBuf8<12>::Ptr(), not the descriptor
+		{		// (a descriptor write failed there and the NIF sent DHCP with source MAC 00:00:00:00:00:00)
 		TUint8 cfg[9];
 		memclr(cfg, sizeof(cfg));
 		TotoroWifiMac(cfg + 3);
-		TPtrC8 p(cfg, sizeof(cfg));
-		return Kern::ThreadDesWrite(iClient, a1, p, 0, iClient);
+		return Kern::ThreadRawWrite(iClient, a1, cfg, sizeof(cfg), iClient);
 		}
 	case 3:
 		return MapBlock(a1);
@@ -531,29 +595,29 @@ TInt DWlanChannel::DataRequest(TInt aReqNo, TRequestStatus* aStatus, TAny* /*a1*
 			return KErrInUse;
 		RxRequest(aStatus);
 		return KErrNone;
-	case 1:		// send: round 1 drops data frames
-		++iDataTxDropped;
-		Kern::RequestComplete(iClient, aStatus, KErrNone);
+	case 1:		// send Ethernet II data frame
+		TxFrame(aStatus, EFalse);
 		return KErrNone;
 	default:
 		return KErrNotSupported;
 		}
 	}
 
-// ---- events from the transport: copied into a ring here, handled in our DFC thread ----------------
+// ---- events and data frames from the transport: copied into a ring here, handled in our DFC thread
 void DWlanChannel::RxCallback(TAny* aPtr, TInt aChannel, const TUint8* aData, TInt aLen)
 	{
 	DWlanChannel* ch = (DWlanChannel*)aPtr;
-	if (aChannel != 1 || aLen <= 0 || aLen > KEventMax)
-		return;								// data frames: round 2
+	if ((aChannel != 1 && aChannel != 2) || aLen <= 0 || aLen > KEventMax)
+		return;
+	const TUint16 tag = (TUint16)aLen | (aChannel == 2 ? 0x8000 : 0);
 	const TInt irq = NKern::DisableAllInterrupts();
 	const TUint32 need = (TUint32)aLen + 2;
 	const TBool fits = ch->iEvHead - ch->iEvTail + need <= (TUint32)KEventRing;
 	TUint32 h = ch->iEvHead;
 	if (fits)
 		{
-		ch->iEvents[h++ % KEventRing] = (TUint8)aLen;
-		ch->iEvents[h++ % KEventRing] = (TUint8)(aLen >> 8);
+		ch->iEvents[h++ % KEventRing] = (TUint8)tag;
+		ch->iEvents[h++ % KEventRing] = (TUint8)(tag >> 8);
 		for (TInt i = 0; i < aLen; i++)
 			ch->iEvents[h++ % KEventRing] = aData[i];
 		ch->iEvHead = h;
@@ -570,7 +634,7 @@ void DWlanChannel::EventDfcFn(TAny* aPtr)
 	DWlanChannel* ch = (DWlanChannel*)aPtr;
 	for (;;)
 		{
-		TInt len;
+		TUint16 tag;
 		const TInt irq = NKern::DisableAllInterrupts();
 		if (ch->iEvHead == ch->iEvTail)
 			{
@@ -578,13 +642,32 @@ void DWlanChannel::EventDfcFn(TAny* aPtr)
 			break;
 			}
 		TUint32 t = ch->iEvTail;
-		len = ch->iEvents[t++ % KEventRing];
-		len |= ch->iEvents[t++ % KEventRing] << 8;
+		tag = ch->iEvents[t++ % KEventRing];
+		tag |= ch->iEvents[t++ % KEventRing] << 8;
+		const TInt len = tag & 0x7FFF;
 		for (TInt i = 0; i < len; i++)
 			ch->iEvent[i] = ch->iEvents[t++ % KEventRing];
 		ch->iEvTail = t;
 		NKern::RestoreInterrupts(irq);
-		ch->Event(ch->iEvent, len);
+		if (tag & 0x8000)
+			ch->DataRx(ch->iEvent, len);
+		else
+			ch->Event(ch->iEvent, len);
 		}
 	ch->SyncStats();
+	}
+
+void DWlanChannel::ConnectTimerFn(TAny* aPtr)
+	{
+	((DWlanChannel*)aPtr)->iConnectDfc.Add();
+	}
+
+void DWlanChannel::ConnectTimeoutDfcFn(TAny* aPtr)
+	{
+	DWlanChannel* ch = (DWlanChannel*)aPtr;
+	if (ch->iConnecting)
+		{
+		Kern::Printf("WLAN: connect timed out");
+		ch->ConnectDone(KErrTimedOut, -1);
+		}
 	}

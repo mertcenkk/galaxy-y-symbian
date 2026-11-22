@@ -867,6 +867,9 @@ into the log ring, then restarts into CWM. Read it with `kexec_stub log` (lines 
 | `HD P pc=… lr=… sp=…` / `HD P sp+OFF rom ADDR` | its saved user registers and the code addresses on its user stack; XIP ROM addresses are raw: name them with qembian `tools/syb_sym.py addr ADDR` and disassemble with `ARM_OBJDUMP=/usr/bin/arm-none-eabi-objdump tools/xipdis.py core-flat.img core.json MODULE.DLL` |
 | `HD S client>server fN` | synchronous call accepted, not completed: the client is blocked on it |
 | `BT R …` | after the dump: the Bluetooth probe's result again (`totoro_bt.cpp`, `bt.enable=1`): outcome and stage, HCI/LMP versions, BD_ADDR, the chip's name |
+| `WF R …` | Wi-Fi (`totoro_wifi.cpp`): bring-up stages, frames and ioctls, then `wlanldd`'s counters, scan log, connect/keys/EAPOL/data, firmware events |
+| `EV R` / `EV E` | kernel event recorder (`totoro_evtrace.cpp`, `ev.enable=1` by default): WLAN DLLs mapped (`C`/`D`), every LDD/PDD load (`L`/`P`), thread exits (`X`: WLAN processes and the first abnormal ones elsewhere); `EV E` = faults with pc, fault address and registers |
+| `MD F` / `MD P` / `MD R` | fake modem: the first 48 distinct requests since boot, the product-profile reads and reply, the last 32 requests |
 
 It found this hang in three runs without a debugger. Caveat: it waits on the kernel's container mutexes; if a
 hang ever holds one, the chord does not restart (battery pull, log lost).

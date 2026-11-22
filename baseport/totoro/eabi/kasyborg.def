@@ -70,4 +70,6 @@ EXPORTS
 	TotoroWifiIoctl @ 68 NONAME
 	TotoroWifiMac @ 69 NONAME
 	TotoroWlanStats @ 70 NONAME
+	TotoroWlanDfcQ @ 71 NONAME
+	TotoroWifiSendData @ 72 NONAME
 
