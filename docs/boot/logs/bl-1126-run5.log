@@ -1,0 +1,278 @@
+--- log: 324879 chars written ---
+
+
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+SYBSTUB: accelerometerldd request 7
+
+SYBSTUB: accelerometerldd ctl 5 -> 0
+
+SYBSTUB: accelerometerldd ctl 6 -> 0
+
+SYBSTUB: accelerometerldd request 0
+
+totoro accel: 532 samples in 682 s, now x 421 y 312 z 843 mg
+
+SYBSTUB: accelerometerldd publish (421,312,843) mg -> 0
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 cc 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 cc 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 ce 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 ce 29 00 e9 ff 00 00 00 
+
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 d0 28 03 e9 ff 00 00 00 
+
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 d0 29 00 e9 ff 00 00 00 
+
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+
+totoro key VolUp down (scan 0xa2)
+
+totoro key VolDown down (scan 0xa3)
+
+totoro key Home down (scan 0xb4)
+
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 d2 06 03 00 
+
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 d2 07 00 00 
+
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+
+totoro LightDrv: req 0x8 target 0xd intensity 30
+
+totoro BL: request 30% at 777246 ms
+
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 d4 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 d4 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A: 8 shown, 557 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 7CA189B80000029D Local-c8509358 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA18A780000029D Local-c8509418 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA263D00000029E Local-c850a078 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA264900000029E Local-c850a138 st3
+
+HD W CFServer.exe::Local-c8574730 Local-c8574c88 st3
+
+HD W CFServer.exe::Local-c85bbdc8 Local-c85bc248 st3
+
+HD W CFServer.exe::Local-c85bc330 Local-c85bcb40 st3
+
+HD W CFServer.exe::Local-c85cff88 Local-c85d10f0 st3
+
+HD W CFServer.exe::Local-c85d03d0 Local-c85d11d8 st3
+
+HD W CFServer.exe::Local-c85d0818 Local-c85d12e0 st3
+
+HD W CFServer.exe::Local-c85d0c60 Local-c85d13e8 st3
+
+HD W: 11 shown, 11 waiting
+
+HD Q: 0 shown, 557 outstanding
+
+HD S: 0 shown, 557 outstanding
+
+BT R: OK at stage 8, error 0, HCI status -1, LSR errors 0, 17 s after boot, chip on
+
+BT R: patch OK: 52654 bytes, 271/271 records, 7588 ms; ROM sub 4103; BD_ADDR from card set
+
+BT R: HCI 6 rev 128c, LMP 6 sub 4103, manufacturer 000f
+
+BT R: BD_ADDR 02:00:00:00:00:59
+
+BT R: name "Totoro - BCM4330B1 26 MHz Class 1.5 NoExtLNA FCBGA"
+
+BT R: transport open, opens 1, irqs 0, rx 0 tx 0 bytes, overflow 0, LSR errors 0
+
+BT R: LDD to client 0, from client 0, vendor answered 0, negotiations 0, alive 0, ACL 0, bad type 0
+
+WF R: OK at stage 24, error 0 (step 0, status 00000000), 25 s after boot, 373 ms, WL_REG_ON high, BT_VREG was on
+
+WF R: host caps 69ed34b4 version 8101 base 52 MHz; OCR a0ffff00 RCA 0001 CCCR 32 card caps 02
+
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 96 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+
+WF R: HT polls 11 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 195 ms
+
+WF R: frames 3 (bad 0, other control 0), tx_max 8 credit 6; ver status 0 flags 00010000, 74 ms
+
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 0002003c 00000000 00000000 00000000 00000000 00000000
+
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+
+WF R: MAC 00:90:4c:c5:12:38; up 1 open 0; events 1 data 0 ioctls 2 errors 0 timeouts 0
+
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+
+EV R: focus install, late mark 45 s; 170 events (40 shown), first matches 5 (5 shown), abnormal exits elsewhere 17
+
+EV F:   2657 D ApsExe.exe:recjar.dll
+
+EV F:   3163 D ApsExe.exe:recsisx.dll
+
+EV F:  58855 D Settings:AppMngrGSPlugin.dll
+
+EV F:  58864 D Settings:appmngrinstfilesplugin.dll
+
+EV F:  58870 D Settings:appmngrinstalledplugin.dll
+
+EV R:  59405 D Settings:CertManUi.dll
+
+EV R:  59427 D Settings:SecModUI.dll
+
+EV R:  59454 D Settings:filekeystore.dll
+
+EV R:  59458 N fstokenserver.exe
+
+EV R:  59487 D Settings:WIMPLUGIN.DLL
+
+EV R:  59496 D Settings:DevKeyStore.DLL
+
+EV R:  59500 N DevTokenServer.exe
+
+EV R:  59524 D Settings:GSSimSecPlugin.dll
+
+EV R:  59565 D Settings:drmsettingsplugin.dll
+
+EV R:  60555 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  65575 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  70606 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  75636 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  77908 C ProfileApp.exe:SWInstCli.dll
+
+EV R:  77908 N ProfileApp.exe
+
+EV R:  77948 D ProfileApp.exe:10281fc6.dll
+
+EV R:  77950 D ProfileApp.exe:10283389.dll
+
+EV R:  77952 D ProfileApp.exe:10285D7B.dll
+
+EV R:  77954 D ProfileApp.exe:10285D7C.dll
+
+EV R:  77957 D ProfileApp.exe:101fe2aa.dll
+
+EV R:  77961 D ProfileApp.exe:akninit.dll
+
+EV R:  77974 D EwSrv.exe:ClockA.dll
+
+EV R:  78039 D Profiles:102827CF.dll
+
+EV R:  78160 D Profiles:avkonfep.dll
+
+EV R:  78184 D Profiles:AknFepUiAvkonPlugin.dll
+
+EV R:  78240 D Profiles:10281F8D.DLL
+
+EV R:  80669 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  81568 D Profiles:PbkEngine_FM.dll
+
+EV R:  81644 D Profiles:CntSortPlugin.dll
+
+EV R:  81645 D Profiles:SortUtilImpl.dll
+
+EV R:  85702 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  90784 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  95897 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 101075 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 106123 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 111160 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 116183 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 121215 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 772580 D !SensorServer:orientationssy.dll
+
+EV R: 772715 D !SensorServer:accssy.dll
+
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+
+MD R: requests (res<<8|msg): 3a20 0128 3a20 0128 4706 1c67 3a20 4706
+
+MD R: requests (res<<8|msg): 3a20 1c67 3a28 1c67 4706 3a20 1c67 0929
+
+MD R: requests (res<<8|msg): 1c67 4706 3a20 3a28 3a20 0128 3a20 0128
+
+MD R: requests (res<<8|msg): 4706 3a20 4706 3a20 1c67 3a28 4706 3a20
+
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+
+BL R: 50 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 4
+
+BL R: 46353 D1 | 46354 I7 | 51352 R30 | 111940 D0
+
+BL R: 111942 R0 | 111945 A0 | 111949 D0 | 770134 D1
+
+BL R: 770143 R7 | 770144 A3 | 772220 D1 | 772225 R30
+
+BL R: 772225 A9 | 772232 D1 | 772238 I7 | 777246 R30
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

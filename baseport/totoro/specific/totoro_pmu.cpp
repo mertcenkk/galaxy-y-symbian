@@ -347,7 +347,11 @@ static TInt BattLastMv = 0;
 static TDfc* BattDfc = NULL;
 static NTimer* BattTimer = NULL;
 
-static TInt AuxAdcReadOnce(TInt aCh, TBool aCanSleep)
+// A conversion: AuxAdcStart, then ~10 ms later AuxAdcFinish. The ready bit (15) stays set from
+// the previous conversion even when CR == 0, so the wait is by time, as Linux bcm_auxadc.c
+// (10 * HZ / 1000). The periodic sample waits on an NTimer between the steps instead of
+// sleeping, so DfcQue0 (LCD pushes, EINPUT, audio, backlight) is never held for those 20 ms.
+static void AuxAdcStart(TInt aCh)
 	{
 	// Ensure AUXADC reference clock is enabled (bit 4 clear in CLKPWR + 0x140)
 	TUint32 clk = Reg32(KHwBaseClkPwr + KHoClkPwrAnalogPhases);
@@ -355,12 +359,10 @@ static TInt AuxAdcReadOnce(TInt aCh, TBool aCanSleep)
 		SetReg32(KHwBaseClkPwr + KHoClkPwrAnalogPhases, clk & ~KAuxAdcClkBit);
 	SetReg32(KAuxAdc + 0x00, 0);
 	SetReg32(KAuxAdc + 0x00, (TUint32)(aCh & 7) | 0x08u);
-	// ready (bit 15) stays set from the previous conversion even when CR == 0; wait ~10 ms
-	// for the new conversion to complete, matching Linux bcm_auxadc.c (10 * HZ / 1000).
-	if (aCanSleep)
-		NKern::Sleep(10);
-	else
-		Kern::NanoWait(10000000);
+	}
+
+static TInt AuxAdcFinish()
+	{
 	TInt val = -1;
 	TUint32 r = Reg32(KAuxAdc + 0x08);
 	if (r & 0x8000u)
@@ -369,10 +371,16 @@ static TInt AuxAdcReadOnce(TInt aCh, TBool aCanSleep)
 	return val;
 	}
 
-static TInt BattReadAdc(TBool aCanSleep)
+// boot only (extension init): busy-waits
+static TInt AuxAdcReadOnceBlocking(TInt aCh)
 	{
-	TInt a = AuxAdcReadOnce(3, aCanSleep);
-	TInt b = AuxAdcReadOnce(3, aCanSleep);
+	AuxAdcStart(aCh);
+	Kern::NanoWait(10000000);
+	return AuxAdcFinish();
+	}
+
+static TInt AdcAverage(TInt a, TInt b)
+	{
 	if (a < 0)
 		return b;
 	if (b < 0)
@@ -380,11 +388,10 @@ static TInt BattReadAdc(TBool aCanSleep)
 	return (a + b) / 2;
 	}
 
-static void BattSample(TBool aAlwaysLog, TBool aCanSleep)
+static void BattSample(TBool aAlwaysLog, TInt adc)
 	{
 	if (!BattEnabled)
 		return;
-	TInt adc = BattReadAdc(aCanSleep);
 	TInt mv = 3800;
 	TUint8 bars = 7;
 	if (adc >= 0)
@@ -421,6 +428,9 @@ static void BattSample(TBool aAlwaysLog, TBool aCanSleep)
 	}
 
 static TInt BattTicks;
+static TInt BattStep;		// 0: start conversion A; 1: read A, start B; 2: read B, sample
+static TInt BattAdcA;
+const TInt KBattConvMs = 11;	// >= 10 ms per conversion (one tick is 977 us)
 
 static void BattTimerFn(TAny*)		// timer IDFC
 	{
@@ -430,10 +440,29 @@ static void BattTimerFn(TAny*)		// timer IDFC
 
 static void BattDfcFn(TAny*)
 	{
-	// poll every 5 s; log every 30 s (every 6th poll) or on any change
-	BattSample((++BattTicks % 6) == 0, ETrue);
+	// every 5 s two conversions, ~11 ms apart, each step a short DFC; log every 30 s
+	// (every 6th poll) or on any change
+	TInt next = 5000;
+	switch (BattStep)
+		{
+	case 0:
+		AuxAdcStart(3);
+		BattStep = 1;
+		next = KBattConvMs;
+		break;
+	case 1:
+		BattAdcA = AuxAdcFinish();
+		AuxAdcStart(3);
+		BattStep = 2;
+		next = KBattConvMs;
+		break;
+	default:
+		BattSample((++BattTicks % 6) == 0, AdcAverage(BattAdcA, AuxAdcFinish()));
+		BattStep = 0;
+		break;
+		}
 	if (BattTimer)
-		BattTimer->OneShot(NKern::TimerTicks(5000));
+		BattTimer->OneShot(NKern::TimerTicks(next));
 	}
 
 void TotoroBattInit()
@@ -441,7 +470,8 @@ void TotoroBattInit()
 	BattEnabled = BoardConfigIntValue("batt.enable", 1) != 0;
 	if (!BattEnabled)
 		return;
-	BattSample(ETrue, EFalse);
+	const TInt a = AuxAdcReadOnceBlocking(3);
+	BattSample(ETrue, AdcAverage(a, AuxAdcReadOnceBlocking(3)));
 	BattDfc = new TDfc(BattDfcFn, NULL, Kern::DfcQue0(), 5);
 	BattTimer = new NTimer(BattTimerFn, NULL);
 	if (BattDfc && BattTimer)

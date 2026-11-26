@@ -159,6 +159,57 @@ struct SSlot
 static SSlot Slots[KSndSlots];
 static TUint32 SndMaster = 256, SndRoute, SndIntStatus, SndIntEnable;
 
+// Stream history for the reboot chord ("AU R" lines, TotoroAudioReport): the log ring loses the start lines
+// within seconds while apps run. One record per stream start; the slot's record is updated while it plays.
+struct SAuRec
+	{
+	TUint32 iMs, iStopMs, iRate, iWritten;
+	TUint64 iFrames;
+	TInt32 iPeak;
+	TUint32 iGain;
+	TUint8 iSlot, iCh, iFmt, iOk, iClass;
+	};
+const TInt KAuHist = 12;
+static SAuRec AuHist[KAuHist];
+static TUint32 AuCount;
+static TInt8 AuSlotRec[KSndSlots];				// slot -> AuHist index of its current stream, -1 none
+static TInt AuMaxSlot = -1;						// highest slot ever started
+
+static TUint32 AuMs()
+	{
+	return (TUint32)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);
+	}
+
+static inline SAuRec* AuRec(TInt aSlot)		// interrupts off
+	{
+	const TInt i = AuSlotRec[aSlot];
+	return i >= 0 ? &AuHist[i] : NULL;
+	}
+
+static inline void AuPeak(TInt aSlot, const TInt32* aF)	// tick ISR: loudest sample of the slot's stream
+	{
+	SAuRec* r = AuRec(aSlot);
+	if (!r)
+		return;
+	const TInt32 a = aF[0] < 0 ? -aF[0] : aF[0], b = aF[1] < 0 ? -aF[1] : aF[1];
+	const TInt32 m = a > b ? a : b;
+	if (m > r->iPeak)
+		r->iPeak = m;
+	}
+
+static void AuFinish(TInt aSlot)				// interrupts off: the stream stopped or restarts
+	{
+	SAuRec* r = AuRec(aSlot);
+	if (r)
+		{
+		r->iFrames = Slots[aSlot].iFrames;
+		r->iGain = Slots[aSlot].iGain;
+		if (!r->iStopMs)
+			r->iStopMs = AuMs();
+		}
+	AuSlotRec[aSlot] = -1;
+	}
+
 // side-key volume (TotoroSndVolumeStep): 11 levels, about 3 dB apart; the top one is -6 dB (owner 2026-11-19:
 // unity was loud and distorted through the MAX8986 at speaker volume 0x21) and the lowest -33 dB (the step
 // from silence to the old lowest, -27 dB, was too big)
@@ -555,16 +606,23 @@ void TotoroAudioTick()
 	volatile TUint32* fifo = (volatile TUint32*)(Aud + KPiFifoData1);
 	TBool anyAudio = EFalse;
 
+	// the running slots, once per tick: all KSndSlots (until 2026-11-26 only 0..3 were mixed, so a stream
+	// the driver put in a higher slot was accepted and fed but never heard)
+	TUint32 live = 0;
+	for (TInt k = 0; k < KSndSlots; k++)
+		if ((Slots[k].iStatus & (StRun | StPause)) == StRun && Slots[k].iRingLin)
+			live |= 1u << k;
+
 	for (TInt i = 0; i < n; i++)
 		{
 		TInt32 l = 0, r = 0;
 
-		// Mix active PCM slots (0..2 for RAPIDO; supports arbitrary slots)
-		for (TInt k = 0; k < 4; k++)
+		// Mix active PCM slots
+		for (TUint32 m = live; m; )
 			{
+			const TInt k = 31 - __builtin_clz(m & (0u - m));
+			m &= m - 1;
 			SSlot& sl = Slots[k];
-			if ((sl.iStatus & (StRun | StPause)) != StRun || !sl.iRingLin)
-				continue;
 			TInt32 gain = (TInt32)sl.iGain;
 			if (sl.iRate == (TUint32)KOutRate)
 				{
@@ -575,6 +633,7 @@ void TotoroAudioTick()
 					r += (f[1] * gain) >> 8;
 					sl.iFrames++;
 					anyAudio = ETrue;
+					AuPeak(k, f);
 					}
 				}
 			else if (sl.iRate > 0)
@@ -604,6 +663,7 @@ void TotoroAudioTick()
 					sl.iCur[1] = f[1];
 					sl.iPhase -= 0x10000u;
 					sl.iFrames++;
+					AuPeak(k, f);
 					}
 				if (ok)
 					{
@@ -781,6 +841,25 @@ static void SlotStartThread(TInt aSlot)
 		}
 
 	irq = NKern::DisableAllInterrupts();
+	AuFinish(aSlot);
+		{
+		const TInt idx = (TInt)(AuCount++ % KAuHist);
+		for (TInt k = 0; k < KSndSlots; k++)		// the oldest record is reused: no slot points at it any more
+			if (AuSlotRec[k] == idx)
+				AuSlotRec[k] = -1;
+		SAuRec& a = AuHist[idx];
+		memclr(&a, sizeof(a));
+		a.iMs = AuMs();
+		a.iRate = rate;
+		a.iSlot = (TUint8)aSlot;
+		a.iCh = (TUint8)s.iChannels;
+		a.iFmt = (TUint8)fmt;
+		a.iOk = (TUint8)ok;
+		a.iClass = (TUint8)s.iClass;
+		AuSlotRec[aSlot] = (TInt8)idx;
+		if (aSlot > AuMaxSlot)
+			AuMaxSlot = aSlot;
+		}
 	s.iChunk = newChunk;
 	s.iRingLin = newLin;
 	s.iMappedPhys = newPhys;
@@ -790,7 +869,11 @@ static void SlotStartThread(TInt aSlot)
 	s.iPhase = 0;
 	s.iWmArmed = ETrue;
 	s.iStatus = ok ? StRun : StDecErr;
+	const TUint32 ch = s.iChannels, planar = s.iPlanar, cls = s.iClass;
 	NKern::RestoreInterrupts(irq);
+	// every stream start (thread context): which apps' sound reaches the engine, and in what format
+	Kern::Printf("totoro audio: slot %d start %dHz %dch fmt %d planar %d class %d ring %x %s",
+				 aSlot, rate, ch, fmt, planar, cls, size, ok ? "ok" : "REJECTED");
 	}
 
 EXPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue)
@@ -811,6 +894,7 @@ EXPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue)
 				TInt irq = NKern::DisableAllInterrupts();
 				Slots[k].iStatus &= ~(StRun | StPause);
 				Slots[k].iEosSet = EFalse;
+				AuFinish(k);
 				NKern::RestoreInterrupts(irq);
 				}
 			if (aValue & 1)
@@ -833,6 +917,8 @@ EXPORT_C void TotoroSndWrite(TUint32 aAddr, TUint32 aValue)
 			TUint32 d = aValue - (TUint32)s.iWpos;
 			if (d <= s.iRingSize - SlotQueued(s))
 				{
+				if (SAuRec* a = AuRec(k))
+					a->iWritten += d;
 				s.iWpos += d;
 				s.iWmArmed = ETrue;
 				s.iStatus &= ~StWm;
@@ -891,6 +977,8 @@ TBool TotoroSndRingWritten(TInt aSlot, TUint32 aPos, TUint64* aTarget)
 		sl.iRpos += drop < q ? drop : q;
 		sl.iPrimed = EFalse;
 		}
+	if (SAuRec* a = AuRec(aSlot))
+		a->iWritten += d;
 	sl.iWpos += d;
 	if (sl.iWpos > sl.iRpos + size)
 		sl.iRpos = sl.iWpos - size;
@@ -1041,6 +1129,32 @@ static void AudioTestTimerFn(TAny*)
 		AudioTestTimer->Again(NKern::TimerTicks(1000));
 	}
 
+// Reboot chord (called from TotoroWifiReport): the last KAuHist stream starts, oldest first. A stream still
+// playing shows its live counters and "playing".
+void TotoroAudioReport()
+	{
+	const TUint32 n = AuCount < (TUint32)KAuHist ? AuCount : (TUint32)KAuHist;
+	Kern::Printf("AU R: %d streams since boot (highest slot %d), master %d, volume %d/10, hw %s, route %x",
+				 AuCount, AuMaxSlot, SndMaster, VolLevel, HwActive ? "on" : "off", SndRoute);
+	for (TUint32 j = AuCount - n; j < AuCount; j++)
+		{
+		const TInt idx = (TInt)(j % KAuHist);
+		TInt irq = NKern::DisableAllInterrupts();
+		SAuRec a = AuHist[idx];
+		TBool live = EFalse;
+		if (a.iSlot < KSndSlots && AuSlotRec[a.iSlot] == idx)
+			{
+			live = ETrue;
+			a.iFrames = Slots[a.iSlot].iFrames;
+			a.iGain = Slots[a.iSlot].iGain;
+			}
+		NKern::RestoreInterrupts(irq);
+		Kern::Printf("AU R: %d ms slot %d %dHz %dch fmt %d class %d gain %d %s: written %d B, played %d frames, peak %d, %s %d ms",
+					 a.iMs, a.iSlot, a.iRate, a.iCh, a.iFmt, a.iClass, a.iGain, a.iOk ? "ok" : "REJECTED", a.iWritten,
+					 (TUint32)a.iFrames, a.iPeak, live ? "playing, started" : "stopped at", live ? a.iMs : a.iStopMs);
+		}
+	}
+
 void TotoroAudioInit()
 	{
 	for (TInt k = 0; k < KSndSlots; k++)
@@ -1048,6 +1162,7 @@ void TotoroAudioInit()
 		Slots[k].iGain = 256;
 		Slots[k].iChannels = 2;
 		Slots[k].iRate = KOutRate;
+		AuSlotRec[k] = -1;
 		}
 	HeadsetEnabled = BoardConfigIntValue("audio.headset", 1) != 0;
 	HeadsetIn = HeadsetEnabled && ReadHeadsetPin();

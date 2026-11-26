@@ -48,6 +48,8 @@ void TotoroEvReport();		// totoro_evtrace.cpp: "EV R" lines
 void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd);
 void TotoroAudioInit();		// totoro_audio.cpp: native AUDVOC syborg-snd backend + audio.test=1
 void TotoroAudioTick();		// totoro_audio.cpp: 1 ms GPT1 ISR feeder for AUDVOC PR FIFO
+void TotoroAudioReport();		// totoro_audio.cpp: "AU R" lines, the last stream starts (reboot chord)
+void TotoroBacklightReport();	// totoro_backlight.cpp: "BL R" lines, the last backlight events (reboot chord)
 TBool TotoroSndRingWritten(TInt aSlot, TUint32 aPos, TUint64* aTarget);
 TUint32 TotoroSndPending(TInt aSlot, TUint64 aTarget);
 TUint32 TotoroSndRingSize(TInt aSlot);

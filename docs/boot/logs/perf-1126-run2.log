@@ -1,0 +1,252 @@
+--- log: 482864 chars written ---
+
+ sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A: 8 shown, 561 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 7CA189B800000297 Local-c8509320 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA18A7800000297 Local-c85093e0 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA263D000000297 Local-c850a040 st3
+
+HD W MmfAudioServer.exe::EAP thread 7CA2649000000297 Local-c850a100 st3
+
+HD W CFServer.exe::Local-c8572910 Local-c8572200 st3
+
+HD W CFServer.exe::Local-c859bf88 Local-c85bd668 st3
+
+HD W CFServer.exe::Local-c859c4b0 Local-c859d550 st3
+
+HD W CFServer.exe::Local-c859ca20 Local-c85d0398 st3
+
+HD W CFServer.exe::Local-c859ce80 Local-c85d04a0 st3
+
+HD W CFServer.exe::Local-c85cfa60 Local-c85d05a8 st3
+
+HD W CFServer.exe::Local-c85cfea8 Local-c85d06b0 st3
+
+HD W: 11 shown, 11 waiting
+
+HD Q: 0 shown, 561 outstanding
+
+HD S: 0 shown, 561 outstanding
+
+BT R: OK at stage 8, error 0, HCI status -1, LSR errors 0, 17 s after boot, chip on
+
+BT R: patch OK: 52654 bytes, 271/271 records, 7577 ms; ROM sub 4103; BD_ADDR from card set
+
+BT R: HCI 6 rev 128c, LMP 6 sub 4103, manufacturer 000f
+
+BT R: BD_ADDR 02:00:00:00:00:59
+
+BT R: name "Totoro - BCM4330B1 26 MHz Class 1.5 NoExtLNA FCBGA"
+
+BT R: transport open, opens 1, irqs 0, rx 0 tx 0 bytes, overflow 0, LSR errors 0
+
+BT R: LDD to client 0, from client 0, vendor answered 0, negotiations 0, alive 0, ACL 0, bad type 0
+
+WF R: OK at stage 24, error 0 (step 0, status 00000000), 25 s after boot, 373 ms, WL_REG_ON high, BT_VREG was on
+
+WF R: host caps 69ed34b4 version 8101 base 52 MHz; OCR a0ffff00 RCA 0001 CCCR 32 card caps 02
+
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 98 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+
+WF R: HT polls 11 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 196 ms
+
+WF R: frames 475 (bad 0, other control 0), tx_max 170 credit 6; ver status 0 flags 00010000, 74 ms
+
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 0002003c 0003002b 0004002c 00050037 00060020 00070020
+
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+
+WF R: MAC 00:90:4c:c5:12:38; up 1 open 0; events 311 data 2 ioctls 162 errors 0 timeouts 0
+
+WF R: wlanldd: pdd loads 10, ldd loads 10, channels 10, management opens 10
+
+WF R: wlanldd: opens 10 init 0 setup 0; commands 9 indications 3; events 49 (event v2, bss v109)
+
+WF R: wlanldd: scans 3 (last escan 0, status 0): results 27 dup 19 dropped 0 bad events 0, delivered 27
+
+WF R: wlanldd: conn 4 (st 0 info 00030604 ie 24) disc 2 link 0 keys 0 (err 0) eapol tx/rx 2/2 (att 2 ok 2 arm 2) data 0/0 ud 0
+
+WF R: ev (t<<24|f<<20|s<<12|r): 00001000 03000000 10100000 01000000 00000000 06000002 10000001 10000002
+
+WF R: oids (id<<24|result): 11000000 00fffffe 07000000 02000000 11000000 00000000 07000000 02000000
+
+WF R: oids (id<<24|result): 02000000 02000000 02000000 02000000 0a000000 07000000 04000000 08000000
+
+WF R: oids (id<<24|result): 07000000 05000000 0f000000 15000000 13000000 02000000 02000000 02000000
+
+WF R: scan 20: mode 0 ssid 13 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+
+WF R: scan 21: mode 0 ssid 13 nch 13 -> res 1 dup 1 st 0 (ch 1 rcpi 52 cap 0511 ie 178 fl 0e flen 214)
+
+WF R: scan 22: mode 0 ssid 13 nch 13 -> res 1 dup 0 st 0 (ch 1 rcpi 56 cap 0511 ie 178 fl 0e flen 214)
+
+WF R: scan 23: mode 0 ssid 13 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+
+WF R: scan 24: mode 0 ssid 13 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+
+WF R: scan 25: mode 1 ssid 0 nch 13 -> res 11 dup 5 st 0 (ch 1 rcpi 80 cap 1431 ie 500 fl 0d flen 536)
+
+WF R: scan 26: mode 1 ssid 0 nch 1 -> res 5 dup 1 st 0 (ch 11 rcpi 54 cap 1431 ie 429 fl 0d flen 465)
+
+WF R: scan 27: mode 1 ssid 0 nch 12 -> res 11 dup 13 st 0 (ch 1 rcpi 46 cap 0511 ie 178 fl 0e flen 214)
+
+WF R: dir RSN (22): 30 14 01 00 00 0f ac 04 01 00 00 0f ac 04 01 00
+
+WF R: dir RSN +16: 00 0f ac 02 0c 00 00 00 00 00 00 00 00 00 00 00
+
+EV R: focus install, late mark 45 s; 430 events (40 shown), first matches 8 (8 shown), abnormal exits elsewhere 19
+
+EV F:   2669 D ApsExe.exe:recjar.dll
+
+EV F:   3192 D ApsExe.exe:recsisx.dll
+
+EV F: 7881976 D Settings:AppMngrGSPlugin.dll
+
+EV F: 7881985 D Settings:appmngrinstfilesplugin.dll
+
+EV F: 7881992 D Settings:appmngrinstalledplugin.dll
+
+EV F: 7950359 D Settings:AppMngrGSPlugin.dll
+
+EV F: 7950364 D Settings:appmngrinstfilesplugin.dll
+
+EV F: 7950371 D Settings:appmngrinstalledplugin.dll
+
+EV R: 8031049 D HotSpotServer.exe:cmpluginembdestination.dll
+
+EV R: 8031060 D EwSrv.exe:ClockA.dll
+
+EV R: 8031110 D HotSpotServer.exe:cmplugincsd.dll
+
+EV R: 8031122 D HotSpotServer.exe:cmpluginvpn.dll
+
+EV R: 8031404 D ShareCommServer.exe:cmpluginpacketdata.dll
+
+EV R: 8031413 D ShareCommServer.exe:cmpluginembdestination.dll
+
+EV R: 8031510 D ShareCommServer.exe:cmplugincsd.dll
+
+EV R: 8031573 D ShareCommServer.exe:cmpluginvpn.dll
+
+EV R: 8031973 D ShareCommServer.exe:avkonfep.dll
+
+EV R: 8031988 D ShareCommServer.exe:AknFepUiAvkonPlugin.dll
+
+EV R: 8045805 D wsfserver.exe:cmpluginvpn.dll
+
+EV R: 8045864 D HotSpotServer.exe:cmpluginpacketdata.dll
+
+EV R: 8045868 D HotSpotServer.exe:cmpluginembdestination.dll
+
+EV R: 8045879 D HotSpotServer.exe:cmplugincsd.dll
+
+EV R: 8045884 D HotSpotServer.exe:cmpluginvpn.dll
+
+EV R: 8047410 D EwSrv.exe:BmpAnSrv.dll
+
+EV R: 8057144 D WLAN wizard:cmpluginpacketdata.dll
+
+EV R: 8057149 D WLAN wizard:cmpluginembdestination.dll
+
+EV R: 8057159 D WLAN wizard:cmplugincsd.dll
+
+EV R: 8057165 D WLAN wizard:cmpluginvpn.dll
+
+EV R: 8057180 D aknnfysrv:ConnUiUtilsNotif.DLL
+
+EV R: 8073865 D EwSrv.exe:BmpAnSrv.dll
+
+EV R: 8073921 D WLAN wizard:cmpluginpacketdata.dll
+
+EV R: 8073926 D WLAN wizard:cmpluginembdestination.dll
+
+EV R: 8073943 D WLAN wizard:cmplugincsd.dll
+
+EV R: 8073951 D WLAN wizard:cmpluginvpn.dll
+
+EV R: 8074196 N mpmserver.exe
+
+EV R: 8074198 X mpmserver.exe::Main exit 0 -11 Kill
+
+EV R: 8074555 D aknnfysrv:ConnUiUtilsNotif.DLL
+
+EV R: 8074570 D EwSrv.exe:BmpAnSrv.dll
+
+EV R: 8076217 D HotSpotServer.exe:cmpluginpacketdata.dll
+
+EV R: 8076221 D HotSpotServer.exe:cmpluginembdestination.dll
+
+EV R: 8076238 D HotSpotServer.exe:cmplugincsd.dll
+
+EV R: 8076246 D HotSpotServer.exe:cmpluginvpn.dll
+
+EV R: 8076405 D HotSpotServer.exe:cmpluginpacketdata.dll
+
+EV R: 8076411 D HotSpotServer.exe:cmpluginembdestination.dll
+
+EV R: 8076426 D HotSpotServer.exe:cmplugincsd.dll
+
+EV R: 8076434 D HotSpotServer.exe:cmpluginvpn.dll
+
+EV R: 8098086 D wsfserver.exe:cmpluginvpn.dll
+
+EV R: 8099489 D EwSrv.exe:BmpAnSrv.dll
+
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+
+MD R: requests (res<<8|msg): 3a20 0b14 7701 0b19 3a20 4706 3a20 0128
+
+MD R: requests (res<<8|msg): 3a20 0128 4706 3a20 4706 3a20 3a28 1c67
+
+MD R: requests (res<<8|msg): 4706 3a20 0929 1c67 0929 1c67 170a 1c67
+
+MD R: requests (res<<8|msg): 0b14 7701 0b19 1c67 0b14 7701 0b19 1c67
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

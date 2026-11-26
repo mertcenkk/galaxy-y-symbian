@@ -871,18 +871,23 @@ TInt DMediaDriverSdFat::Request(TLocDrvRequest& m)
 
 // ---- ROFS read-ahead cache (2026-11-17) ----
 // Each SD read command costs the card ~1.5 ms before data flows; ROFS requests average under 3 blocks.
-// ROFS is read-only, so it is read in 16 KB chunks (one CMD18 each) kept in a small LRU cache.
+// ROFS is read-only, so it is read in 16 KB chunks (one CMD18 each) kept in an LRU cache.
+// Size: board config sd.rofscache = 0 off, 1 the default, otherwise KB (rounded down to whole
+// chunks, at most KMaxCacheChunks). The phone has 296 MB, the 5800 user side expects 128 MB.
 const TInt KChunkBlocks = KMultiMax, KChunkBytes = KChunkBlocks * 512;
-const TInt KCacheChunks = 16;						// 256 KB
+const TInt KDefaultCacheKb = 4096;					// 4 MB (was 256 KB)
+const TInt KMinCacheChunks = 16;					// 256 KB: the allocation falls back to this
+const TInt KMaxCacheChunks = 512;					// 8 MB
+static TInt CacheChunks;
 static TUint8* CacheMem;
-static TUint32 CacheLba[KCacheChunks];				// first LBA of each cached chunk; 0 = empty
-static TUint32 CacheAge[KCacheChunks], CacheClock;
+static TUint32 CacheLba[KMaxCacheChunks];			// first LBA of each cached chunk; 0 = empty
+static TUint32 CacheAge[KMaxCacheChunks], CacheClock;
 static TBool RofsCache = ETrue;					// board config sd.rofscache=0: off
 
 static TUint8* CacheChunk(TUint32 aLba)
 	{
 	TInt slot = -1, oldest = 0;
-	for (TInt i = 0; i < KCacheChunks; i++)
+	for (TInt i = 0; i < CacheChunks; i++)
 		{
 		if (CacheLba[i] == aLba)
 			{
@@ -1103,14 +1108,25 @@ DECLARE_STANDARD_EXTENSION()
 		}
 	if (RofsCount)
 		{
-		RofsCache = BoardConfigIntValue("sd.rofscache", 1) != 0 && MultiBlock;
+		TInt kb = BoardConfigIntValue("sd.rofscache", 1);
+		RofsCache = kb != 0 && MultiBlock;
+		if (kb == 1)
+			kb = KDefaultCacheKb;
+		TInt chunks = kb / (KChunkBytes / 1024);
+		if (chunks > KMaxCacheChunks)
+			chunks = KMaxCacheChunks;
+		if (chunks < KMinCacheChunks)
+			chunks = KMinCacheChunks;
 		if (RofsCache)
 			{
+			// halve down to the old 256 KB if the kernel heap cannot grow that far
 			NKern::ThreadEnterCS();
-			CacheMem = (TUint8*)Kern::Alloc(KCacheChunks * KChunkBytes);
+			for (; !CacheMem && chunks >= KMinCacheChunks; chunks >>= 1)
+				if ((CacheMem = (TUint8*)Kern::Alloc(chunks * KChunkBytes)) != NULL)
+					CacheChunks = chunks;
 			NKern::ThreadLeaveCS();
 			}
-		Kern::Printf("totoro SD: ROFS cache %d KB %s", KCacheChunks * KChunkBytes / 1024, CacheMem ? "on" : "off");
+		Kern::Printf("totoro SD: ROFS cache %d KB %s", CacheChunks * KChunkBytes / 1024, CacheMem ? "on" : "off");
 		DPrimaryMediaBase* pR = new DPrimaryMediaBase;
 		if (!pR)
 			return KErrNoMemory;

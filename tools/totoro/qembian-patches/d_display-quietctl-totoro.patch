@@ -1,0 +1,28 @@
+--- a/src/standins/d_display/d_display.cpp
++++ b/src/standins/d_display/d_display.cpp
+@@ -474,13 +474,25 @@
+ 	case 10:	// screen index by value
+ 		return (TInt)a1 == 0 ? KErrNone : KErrNotSupported;
+ 	case 11:	// capabilities: exactly the client's block size (d_display.caps words)
++#ifdef __TOTORO__	// symbian-s5360: no log line per call (many a second while apps draw; 8 KB log ring)
++		{ const TInt r = Kern::ThreadRawWrite(aClient, a1, KCaps, CapsWords * sizeof(TUint32)); return r == KErrNone ? KStubHandledQuiet : r; }
++#else
+ 		return Kern::ThreadRawWrite(aClient, a1, KCaps, CapsWords * sizeof(TUint32));
++#endif
+ 	case 31:	// scan-line bytes (r_display export 77 on the N95): the frame buffer stride, as on the
+ 				// device (N95: 320 x 4 at every rotation; lcd_n95 programs the same pitch)
++#ifdef __TOTORO__	// symbian-s5360: no log line per call (many a second while apps draw; 8 KB log ring)
++		{ const TInt r = Kern::ThreadRawWrite(aClient, a1, &FbPitch, sizeof(TInt)); return r == KErrNone ? KStubHandledQuiet : r; }
++#else
+ 		return Kern::ThreadRawWrite(aClient, a1, &FbPitch, sizeof(TInt));
++#endif
+ 	case 26:	// current rotation index (last req 0x8003). r_display ord59 swaps HAL's native
+ 				// 320x240 to the current 240x320 with it (CDirectScreenBitmap checks its rect so)
++#ifdef __TOTORO__	// symbian-s5360: no log line per call (many a second while apps draw; 8 KB log ring)
++		{ const TInt r = Kern::ThreadRawWrite(aClient, a1, &Rotation, sizeof(TInt)); return r == KErrNone ? KStubHandledQuiet : r; }
++#else
+ 		return Kern::ThreadRawWrite(aClient, a1, &Rotation, sizeof(TInt));
++#endif
+ 		}
+ 	return KStubNotHandled;
+ 	}

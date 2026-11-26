@@ -1040,6 +1040,14 @@ static void ControlFrame(TUint32 aLen)
 	}
 
 // One pass over the SDIO core's interrupts (dhdsdio_dpc, polled): ack, mailbox, then frames until empty.
+// Poll pacing: KWfPollMs while frames move, wifi.idlepoll ms (default 100; 0 = always KWfPollMs) after
+// KWfActiveTicks without any. Set under WfLock (Service, sends).
+static TUint32 WfLastActive;
+static void WfMarkActive()
+	{
+	WfLastActive = SyborgInterrupt::TickCount;
+	}
+
 static TInt Service()
 	{
 	const TUint32 sd = WfCores[ECoreSdiod].iBase;
@@ -1047,7 +1055,10 @@ static TInt Service()
 	WF_TRY(R32(sd + KSdiodIntStatus, st));
 	st &= KHostIntMask;
 	if (st)
+		{
 		WF_TRY(W32(sd + KSdiodIntStatus, st));
+		WfMarkActive();
+		}
 	if (st & KIntHostMail)
 		{
 		WF_TRY(R32(sd + KSdiodToHostMailboxData, WfMailbox));
@@ -1279,6 +1290,8 @@ extern "C" EXPORT_C void TotoroWifiReport()
 			Kern::Printf("WF R: probe not finished, stage %d", WfStage);
 		WlanReport();
 		TotoroEvReport();
+		TotoroAudioReport();
+		TotoroBacklightReport();
 		return;
 		}
 	Kern::Printf("WF R: %s at stage %d, error %d (step %x, status %08x), %d s after boot, %d ms, WL_REG_ON %s, BT_VREG was %s",
@@ -1320,6 +1333,8 @@ extern "C" EXPORT_C void TotoroWifiReport()
 	WlanReport();
 	TotoroEvReport();
 	TotoroModemReportRequests();
+	TotoroAudioReport();		// last: right before the restart, so the ring keeps them
+	TotoroBacklightReport();
 	}
 
 // ==== the persistent service (phase 3): bring-up once, keep the chip up for wlanldd.ldd ====
@@ -1329,6 +1344,15 @@ static DMutex* WfLock;
 static TDfc* WfPollDfc;
 static NTimer* WfPollTimer;
 const TInt KWfPollMs = 20;
+const TUint32 KWfActiveTicks = 1024;		// ~1 s
+static TInt WfIdlePollMs = 100;
+
+static TInt WfNextPollMs()
+	{
+	if (WfIdlePollMs <= KWfPollMs || SyborgInterrupt::TickCount - WfLastActive < KWfActiveTicks)
+		return KWfPollMs;
+	return WfIdlePollMs;
+	}
 
 static void WfLockWait()
 	{
@@ -1395,7 +1419,7 @@ static void WfPollDfcFn(TAny*)
 		Service();
 	WfLockSignal();
 	if (open)
-		WfPollTimer->OneShot(NKern::TimerTicks(KWfPollMs), EFalse);
+		WfPollTimer->OneShot(NKern::TimerTicks(WfNextPollMs()), EFalse);
 	}
 
 static void WfPollTimerFn(TAny*)
@@ -1421,6 +1445,7 @@ extern "C" EXPORT_C TInt TotoroWifiOpen(TTotoroWifiRxFn aRx, TAny* aPtr)
 		WfRx = aRx;
 		WfRxPtr = aPtr;
 		WfOpen = ETrue;
+		WfMarkActive();
 		}
 	WfLockSignal();
 	if (r == KErrNone)
@@ -1459,8 +1484,19 @@ extern "C" EXPORT_C TInt TotoroWifiSendData(const TUint8* aFrame, TInt aLen, TUi
 	if (!WfLock)
 		return KErrNotSupported;
 	WfLockWait();
+	const TBool wasIdle = WfNextPollMs() > KWfPollMs;
 	const TInt r = WfUp ? SendData(aFrame, aLen, aPriority) : KErrNotReady;
+	WfMarkActive();
+	const TBool open = WfOpen;
 	WfLockSignal();
+	// the poller may be sleeping its idle interval: bring the next poll forward so the answer
+	// comes back at the active pace (if the timer is already re-armed by the poll DFC, OneShot
+	// just fails with KErrInUse and that poll stands)
+	if (open && wasIdle)
+		{
+		WfPollTimer->Cancel();
+		WfPollTimer->OneShot(NKern::TimerTicks(1), EFalse);
+		}
 	return r;
 	}
 
@@ -1577,6 +1613,7 @@ void TotoroWifiInit()
 	if (!BoardConfigIntValue("wifi.enable", 0))
 		return;
 	WfKeep = BoardConfigIntValue("wifi.keep", 0) != 0;
+	WfIdlePollMs = BoardConfigIntValue("wifi.idlepoll", 100);
 	const TInt delayS = BoardConfigIntValue("wifi.delay_s", 25);
 	_LIT(KWfQueName, "TotoroWifi");
 	_LIT(KWfLockName, "TotoroWifiLock");
@@ -1594,5 +1631,6 @@ void TotoroWifiInit()
 		}
 	WfRan = ETrue;
 	WfTimer->OneShot(NKern::TimerTicks(delayS * 1000), EFalse);
-	Kern::Printf("totoro WF: BCM4330 bring-up in %d s%s", delayS, WfKeep ? ", keep on" : "");
+	Kern::Printf("totoro WF: BCM4330 bring-up in %d s%s, poll %d ms (idle %d ms)", delayS, WfKeep ? ", keep on" : "",
+				 KWfPollMs, WfIdlePollMs > KWfPollMs ? WfIdlePollMs : KWfPollMs);
 	}

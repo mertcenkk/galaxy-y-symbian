@@ -239,6 +239,43 @@ static TBool PmuWrite(TUint8 aReg, TUint8 aVal)
 	return TotoroI2c1Write(KPmuAddr, aReg, aVal);
 	}
 
+// ---- F760 data-ready (TSP_INT, GPIO 30): read the report only when the chip has one -------
+// Linux (silabs_f760_totoro.c) takes a falling-edge IRQ on GPIO 30 per report. Here the GPIO
+// block only latches that edge (GPITR falling, GPIMR bit set, status in GPISR, cleared by
+// GPICR as Linux's gpio_irq_ack); the INTC's GPIO lines stay masked, so nothing interrupts.
+// PollTouch reads over I2C when the edge latched, the line is low, or a touch is in progress;
+// a safety read every KTouchSafetyPolls catches a missed edge and turns the gate off.
+const TUint32 KHoGpioGpimr0 = 0x30, KHoGpioGpicr0 = 0x38, KHoGpioGpitr1 = 0x44, KHoGpioGpisr0 = 0x50;
+const TUint32 KGpioFallingEdge = 2;
+const TInt KTouchSafetyPolls = 25;		// ~0.5 s
+const TInt KTouchMissedMax = 3;			// touches found only by safety reads -> gate off
+
+static void TouchIntInit()
+	{
+	const TUint32 bit = 1u << KPinTspInt;
+	GpioDir(KPinTspInt, KGpioDirInput);	// GPIO_INPUT_INTERRUPT, as gpio_direction_input
+	TInt irq = NKern::DisableAllInterrupts();
+	const TUint32 sh = (KPinTspInt & 15) << 1;
+	SetReg32(KHwBaseGpio + KHoGpioGpitr1, (Reg32(KHwBaseGpio + KHoGpioGpitr1) & ~(3u << sh)) | (KGpioFallingEdge << sh));
+	SetReg32(KHwBaseGpio + KHoGpioGpimr0, Reg32(KHwBaseGpio + KHoGpioGpimr0) | bit);
+	SetReg32(KHwBaseGpio + KHoGpioGpicr0, Reg32(KHwBaseGpio + KHoGpioGpicr0) | bit);
+	NKern::RestoreInterrupts(irq);
+	}
+
+// ETrue if a falling edge latched since the last call (and clears it), or the line is low now
+static TBool TouchIntPending()
+	{
+	const TUint32 bit = 1u << KPinTspInt;
+	TBool edge = (Reg32(KHwBaseGpio + KHoGpioGpisr0) & bit) != 0;
+	if (edge)
+		{
+		TInt irq = NKern::DisableAllInterrupts();
+		SetReg32(KHwBaseGpio + KHoGpioGpicr0, Reg32(KHwBaseGpio + KHoGpioGpicr0) | bit);
+		NKern::RestoreInterrupts(irq);
+		}
+	return edge || !GpioGet(KPinTspInt);
+	}
+
 static void TouchPowerEnsureOn()
 	{
 	// board_sysconfig(SYSCFG_TOUCH, SYSCFG_INIT): disable internal pull on GPIO 30 (TSP_INT)
@@ -330,6 +367,12 @@ public:
 	TInt iPowerIdle;		// ENV2 bit 0 at the first read (-1: none yet): not held at boot
 	TInt iPowerErrors, iPowerPolls;
 	TInt iPicW, iPicX;	// exyin: the screen's columns on the panel (lcd.width / 2, centred)
+	TBool iTouchGate;		// touch.gate: read the F760 only on TSP_INT (TouchIntPending)
+	TInt iTouchSafety;		// polls since the last read
+	TInt iTouchMissed;		// touches only a safety read found
+	TUint32 iTouchSkipped;	// reads saved by the gate (reported every 30 s)
+	TInt iStatPolls;
+	TBool iTouchTrace;		// touch.trace=1: a log line per pen down/up (crumbs 44/45 count them anyway)
 	};
 
 DTotoroInput::DTotoroInput()
@@ -762,6 +805,20 @@ void DTotoroInput::PollPower()
 
 void DTotoroInput::PollTouch()
 	{
+	TBool safetyRead = EFalse;
+	if (iTouchGate && !iPenDown && !iTouchKeyDown)
+		{
+		if (!TouchIntPending())
+			{
+			if (++iTouchSafety < KTouchSafetyPolls)
+				{
+				++iTouchSkipped;
+				return;
+				}
+			safetyRead = ETrue;
+			}
+		}
+	iTouchSafety = 0;
 	TUint8 b[KF760ReportLen];
 	if (!F760ReadReport(b))
 		{
@@ -770,6 +827,18 @@ void DTotoroInput::PollTouch()
 		}
 	VarCrumbInc(ECrumbTouchReads);
 	VarCrumb(ECrumbLastRaw01, b[0] | (b[1] << 8) | (b[2] << 16));
+
+	if (safetyRead && ((b[1] & 0x0F) || ((b[0] & 0x0F) > 0 && (b[2] >> 4) >= 1)))
+		{
+		// a touch the data-ready line did not announce: the latch does not work as assumed
+		++iTouchMissed;
+		Kern::Printf("totoro touch: safety read found a touch without TSP_INT (%d)", iTouchMissed);
+		if (iTouchMissed >= KTouchMissedMax)
+			{
+			iTouchGate = EFalse;
+			Kern::Printf("totoro touch: gate off, reading every poll");
+			}
+		}
 
 	if (b[1] & 0x0F)		// capacitive Menu/Back keys on the touch controller
 		{
@@ -799,7 +868,8 @@ void DTotoroInput::PollTouch()
 		if (!iPenDown)
 			{
 			Pen(TRawEvent::EButton1Down, x, y);
-			Kern::Printf("totoro touch down %d,%d", x, y);
+			if (iTouchTrace)
+				Kern::Printf("totoro touch down %d,%d", x, y);
 			}
 		else if (x != iX || y != iY)
 			Pen(TRawEvent::EPointerMove, x, y);
@@ -813,7 +883,8 @@ void DTotoroInput::PollTouch()
 		{
 		Pen(TRawEvent::EButton1Up, iX, iY);
 		VarCrumbInc(ECrumbTouchEvents);
-		Kern::Printf("totoro touch up %d,%d", iX, iY);
+		if (iTouchTrace)
+			Kern::Printf("totoro touch up %d,%d", iX, iY);
 		iPenDown = EFalse;
 		}
 	}
@@ -822,6 +893,13 @@ void DTotoroInput::PollDfc(TAny* aPtr)
 	{
 	DTotoroInput& d = *(DTotoroInput*)aPtr;
 	VarCrumbInc(ECrumbPolls);
+	if (d.iTouchGate && ++d.iStatPolls >= 1500)		// ~30 s
+		{
+		Kern::Printf("totoro touch: gate on, F760 read on %d of %d polls, missed %d",
+					 d.iStatPolls - (TInt)d.iTouchSkipped, d.iStatPolls, d.iTouchMissed);
+		d.iStatPolls = 0;
+		d.iTouchSkipped = 0;
+		}
 	d.PollKeys();
 	d.PollPower();
 	d.PollTouch();
@@ -865,6 +943,12 @@ TInt DTotoroInput::Create()
 	iKeyState = 0;
 	iChordPolls = 0;
 	iPowerIdle = -1;
+	iTouchGate = BoardConfigIntValue("touch.gate", 1) != 0;
+	iTouchTrace = BoardConfigIntValue("touch.trace", 0) != 0;
+	iTouchSafety = iTouchMissed = iStatPolls = 0;
+	iTouchSkipped = 0;
+	if (iTouchGate)
+		TouchIntInit();
 	// With the 5800 user side, qembian's exyin is the digitiser (it registers the HAL itself):
 	// EINPUT then keeps the keys only.
 	iExyin = BoardConfigIntValue("exyin.rotate", -1) >= 0;
@@ -874,8 +958,8 @@ TInt DTotoroInput::Create()
 		iPicW = KLcdWidth;		// a 240x320 screen (1:1) or lcd.stretch (default): the panel's whole width
 	iPicX = (KLcdWidth - iPicW) / 2;
 	TInt r = iExyin ? KErrNone : Kern::AddHalEntry(EHalGroupDigitiser, &DTotoroInput::HalFunction, this);
-	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s)", KPollTicks, r,
-				 iExyin ? ", pen to exyin" : "");
+	Kern::Printf("totoro input: keypad + F760 touch, poll %d ticks (HAL %d%s), touch gate %d", KPollTicks, r,
+				 iExyin ? ", pen to exyin" : "", iTouchGate);
 	iTimer.OneShot(KPollTicks, iDfc);
 	return KErrNone;
 	}

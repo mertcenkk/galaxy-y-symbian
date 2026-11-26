@@ -1055,3 +1055,84 @@ week numbers sit beside the grid rows, the touch toolbar is large. Landscape was
 Switching builds on the card: the native build changes ROFS1 (Wsini.ini), so p2 must match the image
 (`hybrid.img.rofs` of the same build, written at the start of p2, below the C: region at +128 MiB). The
 stretched build's ROFS is byte-identical to `rom/out/hybrid-5800.rofs` (MD5 `429a5861…`).
+
+## Background load on DFC thread 0 and the ROFS cache (2026-11-26): built, not yet run on the handset
+
+Owner: the UI still does not feel fast or steady. A code audit found background work on `DfcQue0`
+(priority 27, above every app, shared with LCD.DLL's pushes, EINPUT, audio and the backlight) and a small
+ROFS cache. Three main changes, each switchable in the board config:
+
+- **Touch reads only on data-ready (`touch.gate`, default 1).** EINPUT read the F760 over bit-banged I2C on
+  every 20 ms poll, touched or not: ~18 bytes at a 3 us half period, roughly 1-2 ms of busy-waiting per poll
+  (estimated, not measured). Linux takes a falling-edge IRQ on TSP_INT (GPIO 30) per report
+  (`silabs_f760_totoro.c`, `IRQF_TRIGGER_FALLING`). EINPUT now only latches that edge in the GPIO block
+  (`GPITR` falling, `GPIMR` bit 30 set, status `GPISR` 0x50, cleared through `GPICR` 0x38 as
+  `gpio_irq_ack`; the INTC's GPIO lines stay masked, so no interrupt fires) and reads the report when the
+  edge latched, the line is low, or a touch / touch key is in progress. A safety read every 25 polls
+  (~0.5 s) checks the gate: three touches found only by safety reads turn it off (`totoro touch: gate off`).
+  Every 30 s: `totoro touch: gate on, F760 read on N of 1500 polls, missed M`.
+- **Battery sample without sleeping in the DFC.** `BattDfcFn` did two AUXADC conversions with
+  `NKern::Sleep(10)` each, holding `DfcQue0` ~20 ms every 5 s (a periodic hitch in pushes and touch). It is
+  now three short DFC steps 11 ms apart on an `NTimer` (start A; read A, start B; read B and sample). The boot
+  sample still busy-waits once.
+- **ROFS cache 4 MB (`sd.rofscache`: 0 off, 1 default, otherwise KB, 256 KB..8 MB).** Was 16 chunks
+  (256 KB) of 16 KB. `Kern::Alloc` halves down to 256 KB if the kernel heap cannot grow; the boot line
+  `totoro SD: ROFS cache N KB on` gives the size in use, the 30 s `totoro SD:` line the hits/misses.
+
+Two smaller ones in the same build:
+
+- **Wi-Fi poll backs off when idle (`wifi.idlepoll`, default 100 ms; 0 = always 20 ms).** While the transport
+  is open the poller read the BCM4330 every 20 ms, traffic or not. It now polls every 20 ms while frames
+  move (any host interrupt status, or a send, in the last ~1 s) and every 100 ms otherwise. A send while idle
+  brings the next poll forward to one tick, so replies come back at the active pace. Ioctls are unchanged
+  (they poll for their own reply). The boot line gives both intervals.
+- **No log line per tap (`touch.trace=1` brings them back).** `totoro touch down/up` went to the log ring and
+  UART on every tap; crumbs 44/45 still count touch events. Touch-key and hardware-key lines stay.
+
+Handset results (2026-11-26, logs `docs/boot/logs/perf-1126-run{1,2,3}.log`): touch gate on, `missed 0`
+(F760 read on 736 of 1500 polls in a window with touching). The ROFS and perf lines were overwritten in the ring
+(see the log flood below). Wi-Fi did not connect in any run, but the 23 November image fails the same way
+(`wifi-1126-oldimg.log`) and so does `wifi.idlepoll=0`, so these changes are not the cause: the AP sends EAPOL
+message 1, we answer, the AP deauths (reason 2), no keys. The AP advertises plain WPA2-PSK CCMP without PMF (dir
+RSN `30 14 01 00 00 0f ac 04 01 00 00 0f ac 04 01 00 00 0f ac 02 0c 00`). Open: most likely the saved passphrase
+(on C:); re-enter it, or test against a WPA2 hotspot.
+
+To check on the handset: touch, taps and the Menu/Back touch keys as before; Wi-Fi browsing speed and a
+page load after a minute idle (the first request wakes the poller); the `touch:` 30 s line (reads
+should be few while idle, missed 0); the `totoro perf:` idle % against earlier runs; the ROFS hit rate.
+
+## Unlock brightness, Java sound, and records that survive the log ring (2026-11-26)
+
+**Records on the reboot chord.** The 8 KB log ring held only a few seconds while apps ran, so start-up and
+event lines were lost before the owner reached CWM. Two in-memory histories are now printed last by the chord
+(from `TotoroWifiReport`), like `WF R` / `MD R`:
+- `AU R` (`totoro_audio.cpp`, `TotoroAudioReport`): the last 12 stream starts: time, slot, rate, channels,
+  format, class, gain, bytes written, frames played, loudest sample, stopped/playing. Each start also logs
+  `totoro audio: slot N start ...`.
+- `BL R` (`totoro_backlight.cpp`, `TotoroBacklightReport`): the last 16 backlight events with ms since boot:
+  `R` S60 request (%), `I` ignored (below), `D` display on/off, `A` level applied (0..26).
+- Log flood: qembian's display stub logged every ctl 11/26/31 (caps, rotation, pitch: many a second while apps
+  draw). `qembian-patches/d_display-quietctl-totoro.patch` answers them without a line on totoro (errors still
+  logged). The ISI traffic lines (`ISCPEER: ch 35 ...`) still fill the ring.
+
+**Unlock brightness (fixed, owner 2026-11-26).** After unlocking, the screen stayed dim for ~5 s. `BL R`:
+display on, S60 requests the user's 30 %, then 7 % about 9 ms later, then 30 % again exactly 5.0 s later. A code
+read of the 5800 firmware (salightsservice.tube.DLL, light_sensor_service.integrated_als.DLL,
+lightsadaptation.DLL) ruled out the light sensor: the ALS service loads an `als` LDD the 5800 ROM does not have
+and goes inert; the PN_LIGHT (0x3A) replies are only checked for status byte [10]; and the 7 travels in the
+outgoing 0x20 request (`12 04 02 bc` = intensity x 100, command 0x0002 = on with explicit intensity, no fade).
+So some HWRM client asks for 7 % for 5 s at unlock; which one is not identified (lead: SysAp's 5000 ms timer
+path at 0x81d9f22c). The pair comes at the unlock, not the display-on: a key can wake the display seconds
+earlier. Fix in the backlight driver (`bl.unlockdim`, default 1): a request lower than the current level
+within 50 ms of the previous accepted request is ignored (`I7` in `BL R`); 0 (off) always applies. Not
+covered, left alone: woken by a key while still locked, S60 asks for 7 % alone (no preceding 30 %), so the
+lock screen is dim until the unlock (`bl-1126-run5.log`). Logs: `java-bl-1126-run{2,3}.log`,
+`bl-1126-run{4,5}.log`.
+
+**Java sound (open).** No Java game makes sound. In Tower Bloxx Revolution the MIDI pipeline loads on every
+sound (`BAEMmfMidiController` -> `BAEMmfCodec` -> `mmfaudiooutput` -> `RawHwDevice` in the audio server; WAV
+effects through `mmfaudiocontroller` / `mmfwavformat`). The 5800 mixes all apps into one 48 kHz stereo stream
+(slot 0, format 5, class 4); `AU R` showed one stream for the whole session, 88 s played, **peak 1**: the game's
+sound reaches the driver as silence. So the cause is in the user side (Beatnik `mobileBAE.dll` rendering nothing,
+or a zero volume on the Java path), not the kernel. Also changed on the way: the tick mixer now mixes all 16 slots
+(it mixed only 0..3; not the cause here). Next: trace it in qembian's QEMU 5800 with a Java game.
