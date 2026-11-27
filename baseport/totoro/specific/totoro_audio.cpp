@@ -186,6 +186,33 @@ static inline SAuRec* AuRec(TInt aSlot)		// interrupts off
 	return i >= 0 ? &AuHist[i] : NULL;
 	}
 
+// Loudness timeline for AU R: per second since boot, the loudest mixed app PCM sample (before key tones and
+// gain) while the output ran. Shown as one character per second: '.' output off, '0' silence (peak <= 1),
+// '1'..'f' = bit length of the peak (8 = ~128, f = 16384+).
+const TInt KAuSecs = 128;
+static TUint8 AuSecLevel[KAuSecs];
+static TUint32 AuSecStamp[KAuSecs];		// second + 1 the slot was last written (0 = never)
+
+static void AuSecNote(TInt32 aPeak)		// tick ISR, while the output runs
+	{
+	const TUint32 sec = SyborgInterrupt::TickCount >> 10;
+	const TInt i = (TInt)(sec % KAuSecs);
+	if (AuSecStamp[i] != sec + 1)
+		{
+		AuSecStamp[i] = sec + 1;
+		AuSecLevel[i] = 0;
+		}
+	TUint8 lv = 0;
+	if (aPeak > 1)
+		{
+		lv = (TUint8)(32 - __builtin_clz((TUint32)aPeak));
+		if (lv > 15)
+			lv = 15;
+		}
+	if (lv > AuSecLevel[i])
+		AuSecLevel[i] = lv;
+	}
+
 static inline void AuPeak(TInt aSlot, const TInt32* aF)	// tick ISR: loudest sample of the slot's stream
 	{
 	SAuRec* r = AuRec(aSlot);
@@ -605,6 +632,7 @@ void TotoroAudioTick()
 
 	volatile TUint32* fifo = (volatile TUint32*)(Aud + KPiFifoData1);
 	TBool anyAudio = EFalse;
+	TInt32 tickPeak = 0;		// loudest mixed app PCM sample this tick (before tones and gain), for AuSec
 
 	// the running slots, once per tick: all KSndSlots (until 2026-11-26 only 0..3 were mixed, so a stream
 	// the driver put in a higher slot was accepted and fed but never heard)
@@ -677,11 +705,12 @@ void TotoroAudioTick()
 					}
 				}
 			}
-		if (PeakLog)
-			{
+		{
 			const TInt32 al = l < 0 ? -l : l, ar = r < 0 ? -r : r;
 			const TInt32 m = al > ar ? al : ar;
-			if (m > PeakAcc)
+			if (m > tickPeak)
+				tickPeak = m;
+			if (PeakLog && m > PeakAcc)
 				PeakAcc = m;
 			}
 
@@ -716,6 +745,7 @@ void TotoroAudioTick()
 		*fifo = ((TUint32)(TUint16)(TInt16)r << 16) | (TUint16)(TInt16)l;
 		}
 
+	AuSecNote(tickPeak);
 	SndClock += (TUint64)n;
 	if (PeakLog && PeakDfc && SndClock >= PeakNext)
 		{
@@ -1152,6 +1182,22 @@ void TotoroAudioReport()
 		Kern::Printf("AU R: %d ms slot %d %dHz %dch fmt %d class %d gain %d %s: written %d B, played %d frames, peak %d, %s %d ms",
 					 a.iMs, a.iSlot, a.iRate, a.iCh, a.iFmt, a.iClass, a.iGain, a.iOk ? "ok" : "REJECTED", a.iWritten,
 					 (TUint32)a.iFrames, a.iPeak, live ? "playing, started" : "stopped at", live ? a.iMs : a.iStopMs);
+		}
+	// loudness timeline, the last 120 s in lines of 60 ('.' off, '0' silent, '1'..'f' level)
+	const TUint32 now = SyborgInterrupt::TickCount >> 10;
+	const TUint32 first = now >= 119 ? now - 119 : 0;
+	for (TUint32 s0 = first; s0 <= now; s0 += 60)
+		{
+		char line[61];
+		TInt len = 0;
+		for (TUint32 s = s0; s < s0 + 60 && s <= now; s++)
+			{
+			const TInt i = (TInt)(s % KAuSecs);
+			const TUint8 lv = AuSecLevel[i];
+			line[len++] = AuSecStamp[i] != s + 1 ? '.' : (char)(lv < 10 ? '0' + lv : 'a' + lv - 10);
+			}
+		line[len] = 0;
+		Kern::Printf("AU R: loudness from %d s: %s", s0, line);
 		}
 	}
 

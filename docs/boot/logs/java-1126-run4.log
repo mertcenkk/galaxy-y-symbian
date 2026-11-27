@@ -1,0 +1,262 @@
+--- log: 364154 chars written ---
+
+not faulting
+
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c85ae078 exited (type 0 reason 0); not faulting
+
+totoro audio: hw off (underflows 0)
+
+totoro key VolUp down (scan 0xa2)
+
+totoro key VolDown down (scan 0xa3)
+
+totoro key Home down (scan 0xb4)
+
+totoro key Home up (scan 0xb4)
+
+SYBSTUB: DisplayDriver u-1 ctl 44 a1=0043bd9c a2=00000000 [00000000 00000000 0068fab8 00000000] ignored 0
+
+totoro key Home down (scan 0xb4)
+
+SYBSTUB: DisplayDriver u-1 ctl 44 a1=0043bd9c a2=00000000 [00000000 00000000 0068fab8 00000000] ignored 0
+
+SYBSTUB: DisplayDriver u-1 ctl 44 a1=0043bc94 a2=00000000 [00000000 00000000 0068fab8 00000000] ignored 0
+
+HD: hang dump (A actor async, W waits, Q queued, O stuck server, S sync)
+
+HD A sysstart.exe::StarterServer>SAServer f1
+
+HD A akncapserver::akncapserver>!Fontbitmapserver f56
+
+HD A akncapserver::akncapserver>!Windowserver f65541
+
+HD A akncapserver::akncapserver>!Windowserver f65545
+
+HD A akncapserver::akncapserver>!CentralRepository f23
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A akncapserver::akncapserver>!CentralRepository f20
+
+HD A: 8 shown, 578 outstanding
+
+HD W MmfAudioServer.exe::EAP thread 7AA189B800000296 Local-c850a370 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA18A7800000296 Local-c850a430 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA263D000000296 Local-c850b090 st3
+
+HD W MmfAudioServer.exe::EAP thread 7AA2649000000296 Local-c850b150 st3
+
+HD W CFServer.exe::Local-c8572778 Local-c8572be0 st3
+
+HD W CFServer.exe::Local-c85b5288 Local-c85b5708 st3
+
+HD W CFServer.exe::Local-c85b57f0 Local-c85b7120 st3
+
+HD W CFServer.exe::Local-c85b5d60 Local-c85b7228 st3
+
+HD W CFServer.exe::Local-c85b61c0 Local-c85b7330 st3
+
+HD W CFServer.exe::Local-c85b6730 Local-c85b7438 st3
+
+HD W CFServer.exe::Local-c85b6b90 Local-c85b7540 st3
+
+HD W MmfAudioServer.exe::EAP thread 7A9EC0E000000E11 Local-c84e63f0 st3
+
+HD W TowerBloxxRev::Main Local-c8631a20 st8
+
+HD W TowerBloxxRev::J9_0000017d_00000000 Local-c8634828 st8
+
+HD W TowerBloxxRev::J9_0000017d_00000001 Local-c8635008 st8
+
+HD W TowerBloxxRev::J9_0000017d_00000002 Local-c8631388 st3
+
+HD W TowerBloxxRev::J9_0000017d_00000003 Local-c8631468 st3
+
+HD W TowerBloxxRev::J9_0000017d_00000004 Local-c8636a30 st8
+
+HD W TowerBloxxRev::J9_0000017d_00000008 Local-c8638b48 st8
+
+HD W TowerBloxxRev::J9_0000017d_00000009 Local-c8639708 st8
+
+HD W TowerBloxxRev::J9_0000017d_0000000b Local-c863e9e8 st8
+
+HD W: 21 shown, 21 waiting
+
+HD Q: 0 shown, 578 outstanding
+
+HD S: 0 shown, 578 outstanding
+
+BT R: OK at stage 8, error 0, HCI status -1, LSR errors 0, 17 s after boot, chip on
+
+BT R: patch OK: 52654 bytes, 271/271 records, 7587 ms; ROM sub 4103; BD_ADDR from card set
+
+BT R: HCI 6 rev 128c, LMP 6 sub 4103, manufacturer 000f
+
+BT R: BD_ADDR 02:00:00:00:00:59
+
+BT R: name "Totoro - BCM4330B1 26 MHz Class 1.5 NoExtLNA FCBGA"
+
+BT R: transport open, opens 1, irqs 0, rx 0 tx 0 bytes, overflow 0, LSR errors 0
+
+BT R: LDD to client 0, from client 0, vendor answered 0, negotiations 0, alive 0, ACL 0, bad type 0
+
+WF R: OK at stage 24, error 0 (step 0, status 00000000), 25 s after boot, 373 ms, WL_REG_ON high, BT_VREG was on
+
+WF R: host caps 69ed34b4 version 8101 base 52 MHz; OCR a0ffff00 RCA 0001 CCCR 32 card caps 02
+
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 96 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+
+WF R: HT polls 11 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 195 ms
+
+WF R: frames 3 (bad 0, other control 0), tx_max 8 credit 6; ver status 0 flags 00010000, 74 ms
+
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 0002003c 00000000 00000000 00000000 00000000 00000000
+
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+
+WF R: MAC 00:90:4c:c5:12:38; up 1 open 0; events 1 data 0 ioctls 2 errors 0 timeouts 0
+
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+
+EV R: focus install, late mark 45 s; 262 events (40 shown), first matches 3 (3 shown), abnormal exits elsewhere 15
+
+EV F:   2668 D ApsExe.exe:recjar.dll
+
+EV F:   3193 D ApsExe.exe:recsisx.dll
+
+EV F:  85833 X StubMIDP2RecogExe.exe::Main exit 0 0 Kill
+
+EV R:  94930 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R:  94968 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R:  95003 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R:  95024 D TowerBloxxRev:BAEMmfCodec.dll
+
+EV R:  96904 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 101211 D TowerBloxxRev:BAEMmfMidiController.dll
+
+EV R: 101235 D TowerBloxxRev:BAEMmfStructuredFormat.dll
+
+EV R: 101238 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R: 101251 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R: 101286 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 101292 D TowerBloxxRev:BAEMmfCodec.dll
+
+EV R: 101935 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 106972 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 111997 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 112115 D TowerBloxxRev:BAEMmfMidiController.dll
+
+EV R: 112142 D TowerBloxxRev:BAEMmfStructuredFormat.dll
+
+EV R: 112145 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R: 112159 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R: 112183 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 112189 D TowerBloxxRev:BAEMmfCodec.dll
+
+EV R: 117028 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 122059 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 123657 D TowerBloxxRev:BAEMmfMidiController.dll
+
+EV R: 123681 D TowerBloxxRev:BAEMmfStructuredFormat.dll
+
+EV R: 123683 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R: 123712 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R: 123733 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 123739 D TowerBloxxRev:BAEMmfCodec.dll
+
+EV R: 141894 D TowerBloxxRev:BAEMmfMidiController.dll
+
+EV R: 141919 D TowerBloxxRev:BAEMmfStructuredFormat.dll
+
+EV R: 141923 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R: 141935 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R: 141954 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 141961 D TowerBloxxRev:BAEMmfCodec.dll
+
+EV R: 151974 D TowerBloxxRev:BAEMmfMidiController.dll
+
+EV R: 151999 D TowerBloxxRev:BAEMmfStructuredFormat.dll
+
+EV R: 152003 D TowerBloxxRev:mmfaudiooutput.dll
+
+EV R: 152016 D TowerBloxxRev:mmfstdsourceandsinkplugin.dll
+
+EV R: 152037 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 152044 D TowerBloxxRev:BAEMmfCodec.dll
+
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+
+MD R: requests (res<<8|msg): f33f 0b00 f334 f341 0b14 f334 f351 0b04
+
+MD R: requests (res<<8|msg): f332 f33f f33d 0b19 0b14 0b19 0b14 f332
+
+MD R: requests (res<<8|msg): f33b f33f 0b00 f334 f341 0b14 f334 f351
+
+MD R: requests (res<<8|msg): 0b04 f332 f33f f33d 0b19 0b14 0b19 0b14
+
+AU R: 1 streams since boot (highest slot 0), master 256, volume 10/10, hw off, route 0
+
+AU R: 56250 ms slot 0 48000Hz 2ch fmt 5 class 4 gain 256 ok: written 42439680 B, played 5304960 frames, peak 21974, playing, started 56250 ms
+
+AU R: loudness from 80 s: 0..............00000.00000000000000000.....00000000000000000
+
+AU R: loudness from 140 s: 000000000000000000000000000000000000000000000000000000000...
+
+BL R: 3 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 21, display 1, ignored 0
+
+BL R: 27 D1 | 15933 R80 | 15934 A21 | 0 -0
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

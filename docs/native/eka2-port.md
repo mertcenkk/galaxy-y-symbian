@@ -1136,3 +1136,34 @@ effects through `mmfaudiocontroller` / `mmfwavformat`). The 5800 mixes all apps 
 sound reaches the driver as silence. So the cause is in the user side (Beatnik `mobileBAE.dll` rendering nothing,
 or a zero volume on the Java path), not the kernel. Also changed on the way: the tick mixer now mixes all 16 slots
 (it mixed only 0..3; not the cause here). Next: trace it in qembian's QEMU 5800 with a Java game.
+
+**Java sound, narrowed (2026-11-27, still open).** New diagnostics: `AU R` prints a per-second loudness timeline
+of the mixed output for the last 120 s (`.` output off, `0` silent, `1`..`f` = bit length of the peak), and
+`MD A` (`totoro_modem.cpp`) the last 64 requests to the fake modem for resources 0B (audio manager), 77 (audio
+route) and F3 (DSP, without the 0x34 pacing), repeats collapsed. A test MIDlet, `tools/totoro/sndtest/mkmidlet.py`
+(class files assembled directly, version 45.3, no branches so no StackMap needed; verified by a desktop JVM
+against stub classes), plays a WAV and a MIDI file through MMAPI and shows the player state.
+
+Ruled out, each by a handset test or a code read of the 5800 firmware:
+- the kernel and the speaker path: Bounce and the Java game share the one EAP output stream (slot 0, 48 kHz
+  stereo, fmt 5, class 4); Bounce peaks ~20000 in it, Java seconds are 0 (`java-1126-run4.log`);
+- Beatnik and the WAV path: a native `.mid` and `.wav` opened from File manager play;
+- the profile's Warning tones (CenRep 0x101F8798 / 0x7E000020, which j9_23_multimedia11.dll multiplies into every
+  Java player's level): on, still silent;
+- Java's starting volume: DevSound starts at MaxVolume/2 = 5 of 10; SndTest reads level 90, not muted, Nokia's
+  external volume 100; AMMS adds no level for a plain MIDlet;
+- routing to another output: silent with the headset too;
+- the start-up tone hack (H-startuptone-none): with the tone restored (one ROFS byte on p2, reverted) the tone was
+  silent too and the output stream opened only at 52 s (`tone-1127-run1.log`);
+- key and touch tones: off in the profile, SndTest run right after boot, still silent;
+- the audio policy's mixing-rule mute (audiopolicyserver.dll 0x80809d16..24, tried as a core-ROM code patch,
+  removed again): no change (`java-1127-run8.log`).
+
+What is known: Java's players open, are consumed at exactly real time and reach end of media (SndTest: 3.000 s /
+3.999 s), and once (`java-1127-run6.log`) the first second of the WAV reached the mix loud (`d`) before going
+silent. About 0.1 s after each stream start the audio server sends DSP gain commands `F3 41 ... 70 00 ff f4 00 70
+00 00 ff f4` in pairs (stream ids 2/3, 4/5, ...): the "mute" encoding of saaudioserver's 0x80947e38, sent for
+stream type 4 when its dominant stream's volume is 0. They still appear with the policy patch, so either the zero
+volume comes from elsewhere (saaudioserver's mute flag, update-mask bit 5, at 0x809502c2) or these commands are
+not about the Java client. Next: dynamic tracing (qembian's QEMU 5800 with sydb, or a kernel-side watch on the
+audio server's stream volume), not more static reading.

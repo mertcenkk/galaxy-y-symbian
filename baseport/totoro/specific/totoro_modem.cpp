@@ -204,8 +204,10 @@ EXPORT_C TUint32 TotoroModemRead(TUint32 aAddr)
 	return o.iValue;
 	}
 
-// Shadow first 16 bytes of each port's TX buffer to sniff PN_ACCESSORY 0x1C 0x67 (vibra)
-static TUint32 TxShadow[2][4];
+// Shadow first 64 bytes of each port's TX buffer to sniff PN_ACCESSORY 0x1C 0x67 (vibra) and record the audio
+// requests ("MD A")
+const TInt KTxShadowWords = 16;
+static TUint32 TxShadow[2][KTxShadowWords];
 static TUint32 TxShadowLen[2];
 
 // The last requests the phone sent to the fake modem (resource << 8 | message id, newest last), printed on the
@@ -224,11 +226,67 @@ static TInt ModemFirstCount;
 extern "C" uint32_t sybmodem_pp_reads, sybmodem_pp_entries[8];	// modem core (qembian-patches/modem-pp-wlan.patch)
 extern "C" uint8_t sybmodem_pp_raw[4][24];						// first 4 PP read requests: len, bytes [8..30]
 
+// Audio requests with their bytes ("MD A" on the reboot chord): the audio manager (0x0B), PN_AUDIO_ROUTE (0x77)
+// and the DSP (0xF3, without the F3 0x34 ring pacing, ~100 a second), the last KAudReqLog, newest last. For
+// comparing what the audio server asks for a native stream and a Java one.
+const TInt KAudReqLog = 64;
+const TInt KAudReqBytes = 8 + 24;			// header + the first 24 bytes from [8] (the 8 KB log ring must hold them all)
+struct SAudReq { TUint32 iMs; TUint16 iLen; TUint8 iPort; TUint8 iRepeat; TUint8 iData[KAudReqBytes]; };
+static SAudReq AudReqLog[KAudReqLog];
+static TUint32 AudReqPos;
+
+static void LogAudioRequest(TUint aPort, const TUint8* b)
+	{
+	if (b[3] != 0x0B && b[3] != 0x77 && !(b[3] == 0xF3 && b[9] != 0x34))
+		return;
+	const TUint16 len = (TUint16)TxShadowLen[aPort];
+	if (AudReqPos)
+		{
+		SAudReq& last = AudReqLog[(AudReqPos - 1) % KAudReqLog];		// identical repeats collapse
+		if (last.iLen == len && last.iPort == aPort && memcompare(last.iData + 9, KAudReqBytes - 9, b + 9, KAudReqBytes - 9) == 0)
+			{
+			if (last.iRepeat < 255)
+				++last.iRepeat;
+			return;
+			}
+		}
+	SAudReq& r = AudReqLog[AudReqPos++ % KAudReqLog];
+	r.iMs = (TUint32)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);
+	r.iLen = len;
+	r.iPort = (TUint8)aPort;
+	r.iRepeat = 0;
+	memcpy(r.iData, b, sizeof(r.iData));
+	}
+
+static void ReportAudioRequests()
+	{
+	const TUint32 n = AudReqPos < (TUint32)KAudReqLog ? AudReqPos : (TUint32)KAudReqLog;
+	Kern::Printf("MD A: %d audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last %d: ms res len xN: [9..]",
+				 AudReqPos, n);
+	for (TUint32 i = AudReqPos - n; i < AudReqPos; i++)
+		{
+		const SAudReq& r = AudReqLog[i % KAudReqLog];
+		const TUint8* d = r.iData;
+		TInt len = r.iLen < KAudReqBytes ? r.iLen : KAudReqBytes;
+		char hex[2 * KAudReqBytes + 1];
+		TInt h = 0;
+		for (TInt k = 9; k < len; k++)		// from the message id; the transaction id is left out
+			{
+			static const char KHex[] = "0123456789abcdef";
+			hex[h++] = KHex[d[k] >> 4];
+			hex[h++] = KHex[d[k] & 15];
+			}
+		hex[h] = 0;
+		Kern::Printf("MD A: %d %02x %d x%d: %s", r.iMs, d[3], r.iLen, r.iRepeat + 1, hex);
+		}
+	}
+
 static void LogRequest(TUint aPort)
 	{
 	if (aPort >= 2 || TxShadowLen[aPort] < 10)
 		return;
 	const TUint8* b = (const TUint8*)TxShadow[aPort];
+	LogAudioRequest(aPort, b);
 	const TUint16 v = (TUint16)((b[3] << 8) | b[9]);
 	if (ModemFirstCount < KModemFirstLog)
 		{
@@ -272,6 +330,7 @@ void TotoroModemReportRequests()
 		Kern::Printf("MD R: requests (res<<8|msg): %04x %04x %04x %04x %04x %04x %04x %04x",
 					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 		}
+	ReportAudioRequests();
 	}
 
 static void SniffVibra(TUint aPort)
@@ -301,7 +360,7 @@ EXPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue)
 		return;
 	if (o.iPort < 2)
 		{
-		if (o.iOff >= 0x1000 && o.iOff < 0x1010)
+		if (o.iOff >= 0x1000 && o.iOff < 0x1000 + 4 * KTxShadowWords)
 			TxShadow[o.iPort][(o.iOff - 0x1000) >> 2] = aValue;
 		else if (o.iOff == 0x08)
 			TxShadowLen[o.iPort] = aValue;

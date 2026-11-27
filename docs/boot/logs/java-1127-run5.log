@@ -1,0 +1,254 @@
+--- log: 318306 chars written ---
+
+5b7620 st3
+
+HD W MmfAudioServer.exe::EAP thread 7C9EC0E000000F17 Local-c84f2c20 st3
+
+HD W SndTest::Main Local-c8631670 st8
+
+HD W SndTest::J9_0000017c_00000000 Local-c8634438 st8
+
+HD W SndTest::J9_0000017c_00000001 Local-c8634c50 st8
+
+HD W SndTest::J9_0000017c_00000002 Local-c8630fd8 st3
+
+HD W SndTest::J9_0000017c_00000003 Local-c86310b8 st3
+
+HD W SndTest::J9_0000017c_00000004 Local-c8636600 st8
+
+HD W SndTest::J9_0000017c_00000006 Local-c86374f0 st8
+
+HD W SndTest::J9_0000017c_00000008 Local-c8638738 st8
+
+HD W SndTest::J9_0000017c_00000009 Local-c86392f8 st8
+
+HD W SndTest::J9_0000017c_0000000c Local-c8640b08 st8
+
+HD W SndTest::J9_0000017c_0000000d Local-c85e0ab8 st8
+
+HD W: 23 shown, 23 waiting
+
+HD Q: 0 shown, 581 outstanding
+
+HD S: 0 shown, 581 outstanding
+
+BT R: OK at stage 8, error 0, HCI status -1, LSR errors 0, 17 s after boot, chip on
+
+BT R: patch OK: 52654 bytes, 271/271 records, 7568 ms; ROM sub 4103; BD_ADDR from card set
+
+BT R: HCI 6 rev 128c, LMP 6 sub 4103, manufacturer 000f
+
+BT R: BD_ADDR 02:00:00:00:00:59
+
+BT R: name "Totoro - BCM4330B1 26 MHz Class 1.5 NoExtLNA FCBGA"
+
+BT R: transport open, opens 1, irqs 0, rx 0 tx 0 bytes, overflow 0, LSR errors 0
+
+BT R: LDD to client 0, from client 0, vendor answered 0, negotiations 0, alive 0, ACL 0, bad type 0
+
+WF R: OK at stage 24, error 0 (step 0, status 00000000), 25 s after boot, 373 ms, WL_REG_ON high, BT_VREG was on
+
+WF R: host caps 69ed34b4 version 8101 base 52 MHz; OCR a0ffff00 RCA 0001 CCCR 32 card caps 02
+
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 96 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+
+WF R: HT polls 11 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 195 ms
+
+WF R: frames 3 (bad 0, other control 0), tx_max 8 credit 6; ver status 0 flags 00010000, 74 ms
+
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 0002003c 00000000 00000000 00000000 00000000 00000000
+
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+
+WF R: MAC 00:90:4c:c5:12:38; up 1 open 0; events 1 data 0 ioctls 2 errors 0 timeouts 0
+
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+
+EV R: focus install, late mark 45 s; 213 events (40 shown), first matches 3 (3 shown), abnormal exits elsewhere 16
+
+EV F:   2689 D ApsExe.exe:recjar.dll
+
+EV F:   3185 D ApsExe.exe:recsisx.dll
+
+EV F:  88201 X StubMIDP2RecogExe.exe::Main exit 0 0 Kill
+
+EV R:  90767 D SndTest:wmdrmagent.dll
+
+EV R:  90771 D SndTest:f32agent.dll
+
+EV R:  90793 D SndTest:mmfaudiocontroller.dll
+
+EV R:  90796 D SndTest:mmfaudiooutput.dll
+
+EV R:  90800 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R:  90803 D SndTest:OmaDrmAgent.dll
+
+EV R:  90807 D SndTest:wmdrmagent.dll
+
+EV R:  90810 D SndTest:f32agent.dll
+
+EV R:  90818 D SndTest:mmfwavformat.dll
+
+EV R:  90820 D SndTest:OmaDrmAgent.dll
+
+EV R:  90823 D SndTest:wmdrmagent.dll
+
+EV R:  90825 D SndTest:f32agent.dll
+
+EV R:  90855 D SndTest:OmaDrmAgent.dll
+
+EV R:  90859 D SndTest:wmdrmagent.dll
+
+EV R:  90862 D SndTest:f32agent.dll
+
+EV R:  90884 D SndTest:mmfaudiocontroller.dll
+
+EV R:  90887 D SndTest:mmfaudiooutput.dll
+
+EV R:  90891 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R:  90896 D SndTest:OmaDrmAgent.dll
+
+EV R:  90899 D SndTest:wmdrmagent.dll
+
+EV R:  90901 D SndTest:f32agent.dll
+
+EV R:  90908 D SndTest:mmfwavformat.dll
+
+EV R:  90911 D SndTest:OmaDrmAgent.dll
+
+EV R:  90915 D SndTest:wmdrmagent.dll
+
+EV R:  90917 D SndTest:f32agent.dll
+
+EV R:  91077 D SndTest:mmfaudiocontroller.dll
+
+EV R:  91080 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R:  91084 D SndTest:mmfwavformat.dll
+
+EV R:  91087 D SndTest:mmfaudiooutput.dll
+
+EV R:  91092 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R:  91177 D SndTest:BAEMmfMidiController.dll
+
+EV R:  91268 D SndTest:BAEMmfStructuredFormat.dll
+
+EV R:  91272 D SndTest:mmfaudiooutput.dll
+
+EV R:  91401 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R:  91455 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R:  91481 D SndTest:BAEMmfCodec.dll
+
+EV R:  92571 D !MsvServer:smsdetailsplugin.dll
+
+EV R:  97591 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 102621 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 107652 D !MsvServer:smsdetailsplugin.dll
+
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+
+MD R: requests (res<<8|msg): f341 f334 1c67 f334 0b14 f334 f351 0b04
+
+MD R: requests (res<<8|msg): f332 f33f f33d 0b19 0b14 0b19 0b14 f332
+
+MD R: requests (res<<8|msg): f33b f33f 0b00 f334 f341 0b14 f334 f351
+
+MD R: requests (res<<8|msg): 0b04 f332 f33f f33d 0b19 0b14 0b19 0b14
+
+MD A: 138 audio requests since boot (0B, 77, F3 but 34), last 24, bytes from [8] (trans id, msg, data):
+
+MD A: 98012 ms p1 res 0b len 24: 00 14 01 04 00 00 00 01 03 08 0c 00 00 01 00 00 
+
+MD A: 98012 ms p1 res 0b len 24: 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+
+MD A: 98012 ms p1 res 0b len 24: 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+
+MD A: 98012 ms p1 res f3 len 22: 00 32 00 00 00 02 00 01 00 03 02 00 00 10 
+
+MD A: 98013 ms p1 res f3 len 24: 00 3b 00 04 00 00 02 00 00 01 00 02 00 06 00 07 
+
+MD A: 98013 ms p1 res f3 len 138: 00 3f 00 00 00 01 00 06 00 01 00 01 00 07 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+
+MD A: 98014 ms p1 res 0b len 12: 00 00 01 00 
+
+MD A: 98073 ms p1 res f3 len 32: 00 41 00 00 00 00 00 00 00 0c 00 06 70 00 ff f4 00 70 00 00 ff f4 00 00 
+
+MD A: 98073 ms p1 res f3 len 32: 00 41 00 00 00 00 00 00 00 0d 00 07 70 00 ff f4 00 70 00 00 ff f4 00 00 
+
+MD A: 98074 ms p1 res 0b len 24: 00 14 01 05 00 00 00 01 03 08 05 00 00 10 00 00 
+
+MD A: 98074 ms p1 res 0b len 24: 00 14 01 04 00 00 00 01 03 08 02 00 00 00 00 00 
+
+MD A: 98159 ms p1 res f3 len 24: 01 51 00 00 00 00 00 01 00 72 00 08 00 00 00 01 
+
+MD A: 98159 ms p1 res 0b len 12: 00 04 01 00 
+
+MD A: 98160 ms p1 res f3 len 22: 00 32 00 00 00 01 00 01 00 03 02 00 00 10 
+
+MD A: 98161 ms p1 res f3 len 138: 00 3f 00 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 
+
+MD A: 98161 ms p1 res f3 len 12: 00 3d 00 04 
+
+MD A: 98161 ms p1 res 0b len 16: 00 19 01 04 00 00 00 00 
+
+MD A: 98161 ms p1 res 0b len 16: 00 19 01 05 00 00 00 00 
+
+MD A: 98162 ms p1 res 0b len 16: 00 19 01 05 06 00 00 00 
+
+MD A: 98162 ms p1 res 0b len 24: 00 14 01 05 00 00 00 01 03 08 0c 04 ff fb 00 00 
+
+MD A: 98162 ms p1 res 0b len 16: 00 19 01 05 05 00 00 00 
+
+MD A: 98162 ms p1 res 0b len 16: 00 19 01 04 0c 00 00 00 
+
+MD A: 98162 ms p1 res 0b len 24: 00 14 01 02 00 00 00 01 03 08 01 03 00 00 00 00 
+
+MD A: 98162 ms p1 res 0b len 24: 00 14 01 02 00 00 00 01 03 08 01 04 df 42 00 00 
+
+AU R: 1 streams since boot (highest slot 0), master 256, volume 10/10, hw off, route 0
+
+AU R: 60333 ms slot 0 48000Hz 2ch fmt 5 class 4 gain 256 ok: written 9649920 B, played 1206240 frames, peak 18186, playing, started 60333 ms
+
+AU R: loudness from 0 s: ............................................................
+
+AU R: loudness from 60 s: 00000efeeffeeefefe000..........0000000000.........
+
+BL R: 3 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 21, display 1, ignored 0
+
+BL R: 27 D1 | 16011 R80 | 16011 A21 | 0 -0
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+

@@ -1,0 +1,288 @@
+--- log: 333060 chars written ---
+
+2
+
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 96 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+
+WF R: HT polls 11 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 195 ms
+
+WF R: frames 3 (bad 0, other control 0), tx_max 8 credit 6; ver status 0 flags 00010000, 74 ms
+
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 0002003c 00000000 00000000 00000000 00000000 00000000
+
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+
+WF R: MAC 00:90:4c:c5:12:38; up 1 open 0; events 1 data 0 ioctls 2 errors 0 timeouts 0
+
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+
+EV R: focus install, late mark 45 s; 342 events (40 shown), first matches 4 (4 shown), abnormal exits elsewhere 16
+
+EV F:   2705 D ApsExe.exe:recjar.dll
+
+EV F:   3200 D ApsExe.exe:recsisx.dll
+
+EV F:  99195 X StubMIDP2RecogExe.exe::Main exit 0 0 Kill
+
+EV F: 113400 X StubMIDP2RecogExe.exe::Main exit 0 0 Kill
+
+EV R: 115413 D SndTest:f32agent.dll
+
+EV R: 115436 D SndTest:OmaDrmAgent.dll
+
+EV R: 115442 D SndTest:wmdrmagent.dll
+
+EV R: 115443 D SndTest:f32agent.dll
+
+EV R: 115464 D SndTest:mmfaudiocontroller.dll
+
+EV R: 115467 D SndTest:mmfaudiooutput.dll
+
+EV R: 115472 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R: 115476 D SndTest:OmaDrmAgent.dll
+
+EV R: 115479 D SndTest:wmdrmagent.dll
+
+EV R: 115481 D SndTest:f32agent.dll
+
+EV R: 115489 D SndTest:mmfwavformat.dll
+
+EV R: 115492 D SndTest:OmaDrmAgent.dll
+
+EV R: 115495 D SndTest:wmdrmagent.dll
+
+EV R: 115497 D SndTest:f32agent.dll
+
+EV R: 115527 D SndTest:OmaDrmAgent.dll
+
+EV R: 115530 D SndTest:wmdrmagent.dll
+
+EV R: 115532 D SndTest:f32agent.dll
+
+EV R: 115553 D SndTest:mmfaudiocontroller.dll
+
+EV R: 115556 D SndTest:mmfaudiooutput.dll
+
+EV R: 115561 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R: 115564 D SndTest:OmaDrmAgent.dll
+
+EV R: 115568 D SndTest:wmdrmagent.dll
+
+EV R: 115569 D SndTest:f32agent.dll
+
+EV R: 115577 D SndTest:mmfwavformat.dll
+
+EV R: 115580 D SndTest:OmaDrmAgent.dll
+
+EV R: 115583 D SndTest:wmdrmagent.dll
+
+EV R: 115585 D SndTest:f32agent.dll
+
+EV R: 115740 D SndTest:mmfaudiocontroller.dll
+
+EV R: 115742 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R: 115746 D SndTest:mmfwavformat.dll
+
+EV R: 115749 D SndTest:mmfaudiooutput.dll
+
+EV R: 115753 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 115832 D SndTest:BAEMmfMidiController.dll
+
+EV R: 115854 D SndTest:BAEMmfStructuredFormat.dll
+
+EV R: 115856 D SndTest:mmfaudiooutput.dll
+
+EV R: 115984 D SndTest:mmfstdsourceandsinkplugin.dll
+
+EV R: 116037 D MmfAudioServer.exe:RawHwDevice.dll
+
+EV R: 116044 D SndTest:BAEMmfCodec.dll
+
+EV R: 117458 D !MsvServer:smsdetailsplugin.dll
+
+EV R: 122488 D !MsvServer:smsdetailsplugin.dll
+
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+
+MD R: requests (res<<8|msg): f334 f341 f334 0b14 f334 f351 0b04 f332
+
+MD R: requests (res<<8|msg): f33f f33d 0b19 0b14 0b19 0b14 f332 f33b
+
+MD R: requests (res<<8|msg): f33f 0b00 f334 f341 0b14 f334 f351 0b04
+
+MD R: requests (res<<8|msg): f332 f33f f33d 0b19 0b14 0b19 0b14 1c67
+
+MD A: 170 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 64: ms res len xN: [9..]
+
+MD A: 115751 0b 24 x1: 140102000000010308010300000000
+
+MD A: 115751 0b 24 x1: 1401020000000103080104df420000
+
+MD A: 115752 f3 22 x1: 32000000020001000302000010
+
+MD A: 115752 f3 24 x1: 3b0004000002000001000200060007
+
+MD A: 115752 f3 138 x1: 3f00000001000600010001000700ff0000000000000000
+
+MD A: 115753 0b 12 x1: 000100
+
+MD A: 115894 f3 32 x1: 41000000000000000400067000fff400700000fff40000
+
+MD A: 115894 f3 32 x1: 41000000000000000500077000fff400700000fff40000
+
+MD A: 115895 0b 24 x1: 140105000000010308050000100000
+
+MD A: 115895 0b 24 x1: 140104000000010308020000000000
+
+MD A: 116033 f3 32 x1: 41000000000000000600067000fff400700000fff40000
+
+MD A: 116034 f3 32 x1: 41000000000000000700077000fff400700000fff40000
+
+MD A: 116034 f3 32 x1: 41000000000000000800067000fff400700000fff40000
+
+MD A: 116035 f3 32 x1: 41000000000000000900077000fff400700000fff40000
+
+MD A: 116090 f3 32 x1: 41000000000000000a00067000fff400700000fff40000
+
+MD A: 116090 f3 32 x1: 41000000000000000b00077000fff400700000fff40000
+
+MD A: 116417 0b 24 x1: 140105000000010308050000100000
+
+MD A: 116417 0b 24 x1: 140104000000010308020000000000
+
+MD A: 119034 f3 32 x1: 41000000000000000c00067000fff400700000fff40000
+
+MD A: 119034 f3 32 x1: 41000000000000000d00077000fff400700000fff40000
+
+MD A: 122415 0b 24 x1: 140105000000010308050000100000
+
+MD A: 122415 0b 24 x1: 140104000000010308020000000000
+
+MD A: 122512 f3 24 x1: 510000000000010072000800000001
+
+MD A: 122513 0b 12 x1: 040100
+
+MD A: 122514 f3 22 x1: 32000000000001000302000010
+
+MD A: 122514 f3 138 x1: 3f00ff0000000000000000000000000000000000000000
+
+MD A: 122514 f3 12 x1: 3d0004
+
+MD A: 122515 0b 16 x1: 19010400000000
+
+MD A: 122515 0b 16 x1: 19010500000000
+
+MD A: 122515 0b 16 x1: 19010506000000
+
+MD A: 122515 0b 24 x1: 1401050000000103080c04fffb0000
+
+MD A: 122515 0b 16 x1: 19010505000000
+
+MD A: 122515 0b 16 x1: 1901040c000000
+
+MD A: 122515 0b 24 x1: 140102000000010308010300000000
+
+MD A: 122515 0b 24 x1: 1401020000000103080104df420000
+
+MD A: 122569 0b 24 x1: 140101000000010308000000000000
+
+MD A: 122569 0b 24 x1: 140104000000010308000000010000
+
+MD A: 122569 0b 32 x1: 1401050000000203080c03000400000308050000100000
+
+MD A: 122569 0b 24 x1: 140105000000010308050000100000
+
+MD A: 122570 0b 24 x1: 140104000000010308020000000000
+
+MD A: 122570 0b 24 x1: 1401040000000103080c0000010000
+
+MD A: 122570 0b 24 x1: 140102000000010308010300000000
+
+MD A: 122570 0b 24 x1: 1401020000000103080104df420000
+
+MD A: 122571 f3 22 x1: 32000000020001000302000010
+
+MD A: 122571 f3 24 x1: 3b0004000002000001000200060007
+
+MD A: 122571 f3 138 x1: 3f00000001000600010001000700ff0000000000000000
+
+MD A: 122572 0b 12 x1: 000100
+
+MD A: 122606 f3 32 x1: 41000000000000000e00067000fff400700000fff40000
+
+MD A: 122606 f3 32 x1: 41000000000000000f00077000fff400700000fff40000
+
+MD A: 122607 0b 24 x1: 140105000000010308050000100000
+
+MD A: 122607 0b 24 x1: 140104000000010308020000000000
+
+MD A: 122691 f3 24 x1: 510000000000010072000800000001
+
+MD A: 122691 0b 12 x1: 040100
+
+MD A: 122692 f3 22 x1: 32000000010001000302000010
+
+MD A: 122693 f3 138 x1: 3f00ff0000000000000000000000000000000000000000
+
+MD A: 122693 f3 12 x1: 3d0004
+
+MD A: 122693 0b 16 x1: 19010400000000
+
+MD A: 122693 0b 16 x1: 19010500000000
+
+MD A: 122693 0b 16 x1: 19010506000000
+
+MD A: 122694 0b 24 x1: 1401050000000103080c04fffb0000
+
+MD A: 122694 0b 16 x1: 19010505000000
+
+MD A: 122694 0b 16 x1: 1901040c000000
+
+MD A: 122694 0b 24 x1: 140102000000010308010300000000
+
+MD A: 122694 0b 24 x1: 1401020000000103080104df420000
+
+AU R: 1 streams since boot (highest slot 0), master 256, volume 10/10, hw off, route 0
+
+AU R: 71568 ms slot 0 48000Hz 2ch fmt 5 class 4 gain 256 ok: written 10890240 B, played 1361280 frames, peak 19137, playing, started 71568 ms
+
+AU R: loudness from 25 s: ..............................................000000efeefeee
+
+AU R: loudness from 85 s: ffeeffee00..............000...d000000000....................
+
+BL R: 3 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 21, display 1, ignored 0
+
+BL R: 27 D1 | 16328 R80 | 16329 A21 | 0 -0
+
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+
+
+--- end ---
+
