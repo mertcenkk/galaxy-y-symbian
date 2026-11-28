@@ -1,0 +1,144 @@
+--- log: 327181 chars written ---
+00 02000000 0a000000 07000000 04000000 08000000
+WF R: oids (id<<24|result): 07000000 05000000 0f000000 15000000 13000000 02000000 02000000 02000000
+WF R: scan 7: mode 0 ssid 13 nch 13 -> res 1 dup 0 st 0 (ch 6 rcpi 46 cap 0511 ie 178 fl 0e flen 214)
+WF R: scan 8: mode 0 ssid 13 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+WF R: scan 9: mode 0 ssid 13 nch 13 -> res 1 dup 3 st 0 (ch 6 rcpi 48 cap 0511 ie 178 fl 0e flen 214)
+WF R: scan 10: mode 0 ssid 13 nch 13 -> res 1 dup 2 st 0 (ch 6 rcpi 46 cap 0511 ie 178 fl 0e flen 214)
+WF R: scan 11: mode 0 ssid 13 nch 13 -> res 1 dup 3 st 0 (ch 6 rcpi 52 cap 0511 ie 172 fl 0e flen 208)
+WF R: scan 12: mode 1 ssid 0 nch 13 -> res 8 dup 9 st 0 (ch 1 rcpi 42 cap 1511 ie 358 fl 0d flen 394)
+WF R: scan 13: mode 1 ssid 0 nch 1 -> res 4 dup 2 st 0 (ch 11 rcpi 64 cap 1411 ie 333 fl 0d flen 369)
+WF R: scan 14: mode 1 ssid 0 nch 12 -> res 5 dup 7 st 0 (ch 6 rcpi 48 cap 0511 ie 178 fl 0e flen 214)
+EV R: focus install, late mark 45 s; 212 events (40 shown), first matches 5 (5 shown), abnormal exits elsewhere 16
+EV F:   2761 D ApsExe.exe:recjar.dll
+EV F:   3302 D ApsExe.exe:recsisx.dll
+EV F:  53212 D Settings:AppMngrGSPlugin.dll
+EV F:  53222 D Settings:appmngrinstfilesplugin.dll
+EV F:  53229 D Settings:appmngrinstalledplugin.dll
+EV R:  72445 D WLAN wizard:cmpluginpacketdata.dll
+EV R:  72450 D WLAN wizard:cmpluginembdestination.dll
+EV R:  72461 D WLAN wizard:cmplugincsd.dll
+EV R:  72467 D WLAN wizard:cmpluginvpn.dll
+EV R:  72485 D aknnfysrv:ConnUiUtilsNotif.DLL
+EV R:  72610 D AknIconSrv.exe:101f84b9.dll
+EV R:  72855 D aknnfysrv:T9Core.dll
+EV R:  72880 D aknnfysrv:T9English.dll
+EV R:  72926 D aknnfysrv:102827CF.dll
+EV R:  76610 D !MsvServer:smsdetailsplugin.dll
+EV R:  81637 D !MsvServer:smsdetailsplugin.dll
+EV R:  86667 D !MsvServer:smsdetailsplugin.dll
+EV R:  87347 D EwSrv.exe:BmpAnSrv.dll
+EV R:  87407 D WLAN wizard:cmpluginpacketdata.dll
+EV R:  87413 D WLAN wizard:cmpluginembdestination.dll
+EV R:  87429 D WLAN wizard:cmplugincsd.dll
+EV R:  87438 D WLAN wizard:cmpluginvpn.dll
+EV R:  87692 N mpmserver.exe
+EV R:  89509 D aknnfysrv:ConnUiUtilsNotif.DLL
+EV R:  89527 D EwSrv.exe:BmpAnSrv.dll
+EV R:  90736 N HotSpotServer.exe
+EV R:  90806 D HotSpotServer.exe:cmpluginpacketdata.dll
+EV R:  90812 D HotSpotServer.exe:cmpluginembdestination.dll
+EV R:  90827 D HotSpotServer.exe:cmplugincsd.dll
+EV R:  90834 D HotSpotServer.exe:cmpluginvpn.dll
+EV R:  90983 D HotSpotServer.exe:cmpluginpacketdata.dll
+EV R:  90987 D HotSpotServer.exe:cmpluginembdestination.dll
+EV R:  90996 D HotSpotServer.exe:cmplugincsd.dll
+EV R:  91001 D HotSpotServer.exe:cmpluginvpn.dll
+EV R:  91699 D !MsvServer:smsdetailsplugin.dll
+EV R:  96730 D !MsvServer:smsdetailsplugin.dll
+EV R: 101764 D !MsvServer:smsdetailsplugin.dll
+EV R: 106808 D !MsvServer:smsdetailsplugin.dll
+EV R: 108754 D wsfserver.exe:cmpluginvpn.dll
+EV R: 110244 D EwSrv.exe:BmpAnSrv.dll
+EV R: 110283 D AknIconSrv.exe:101f84b9.dll
+EV R: 111840 D !MsvServer:smsdetailsplugin.dll
+EV R: 116870 D !MsvServer:smsdetailsplugin.dll
+EV R: 121904 D !MsvServer:smsdetailsplugin.dll
+EV R: 138931 D EwSrv.exe:BmpAnSrv.dll
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 0128 7701 1c67 7701 1c67 0b19 0b14 7701
+MD R: requests (res<<8|msg): 1c67 0b19 0b14 7701 1c67 7701 1c67 7701
+MD R: requests (res<<8|msg): 1c67 7701 1c67 0b19 0b14 7701 1c67 0b19
+MD R: requests (res<<8|msg): 0b14 7701 1c67 0b19 0b14 7701 0b19 1c67
+MD A: 79 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 64: ms res len xN: [9..]
+MD A: 37657 0b 16 x1: 19010601000000
+MD A: 37658 0b 16 x1: 1901040c000000
+MD A: 37658 0b 24 x1: 140102000000010308010300000000
+MD A: 37658 0b 24 x1: 1401020000000103080104df420000
+MD A: 37736 0b 24 x1: 1401060000000103080100000d0000
+MD A: 37736 0b 24 x1: 1401040000000103080c0000030000
+MD A: 37736 0b 24 x1: 140102000000010308010300000000
+MD A: 37736 0b 24 x1: 1401020000000103080104df420000
+MD A: 37737 77 52 x5: 010002000000140000000000ff000000800003fe000000
+MD A: 39420 0b 16 x1: 19010601000000
+MD A: 39420 0b 16 x1: 1901040c000000
+MD A: 39420 0b 24 x1: 140102000000010308010300000000
+MD A: 39420 0b 24 x1: 1401020000000103080104df420000
+MD A: 110482 0b 24 x1: 140105000000010308050000800000
+MD A: 110483 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 110998 0b 16 x1: 19010505000000
+MD A: 129468 0b 24 x1: 1401060000000103080100000d0000
+MD A: 129469 0b 24 x1: 1401040000000103080c0000030000
+MD A: 129469 0b 24 x1: 140102000000010308010300000000
+MD A: 129469 0b 24 x1: 1401020000000103080104df420000
+MD A: 129469 77 52 x4: 010002000000140000000000ff000000800003fe000000
+MD A: 131114 0b 16 x1: 19010601000000
+MD A: 131114 0b 16 x1: 1901040c000000
+MD A: 131114 0b 24 x1: 140102000000010308010300000000
+MD A: 131114 0b 24 x1: 1401020000000103080104df420000
+MD A: 133407 0b 24 x1: 1401060000000103080100000d0000
+MD A: 133407 0b 24 x1: 1401040000000103080c0000030000
+MD A: 133407 0b 24 x1: 140102000000010308010300000000
+MD A: 133408 0b 24 x1: 1401020000000103080104df420000
+MD A: 133408 77 52 x1: 010002000000140000000000ff000000800003fe000000
+MD A: 133910 0b 16 x1: 19010601000000
+MD A: 133910 0b 16 x1: 1901040c000000
+MD A: 133910 0b 24 x1: 140102000000010308010300000000
+MD A: 133910 0b 24 x1: 1401020000000103080104df420000
+MD A: 133997 0b 24 x1: 1401060000000103080100000d0000
+MD A: 133998 0b 24 x1: 1401040000000103080c0000030000
+MD A: 133998 0b 24 x1: 140102000000010308010300000000
+MD A: 133998 0b 24 x1: 1401020000000103080104df420000
+MD A: 133998 77 52 x4: 010002000000140000000000ff000000800003fe000000
+MD A: 135518 0b 16 x1: 19010601000000
+MD A: 135518 0b 16 x1: 1901040c000000
+MD A: 135518 0b 24 x1: 140102000000010308010300000000
+MD A: 135518 0b 24 x1: 1401020000000103080104df420000
+MD A: 138167 0b 24 x1: 1401060000000103080100000d0000
+MD A: 138167 0b 24 x1: 1401040000000103080c0000030000
+MD A: 138168 0b 24 x1: 140102000000010308010300000000
+MD A: 138168 0b 24 x1: 1401020000000103080104df420000
+MD A: 138168 77 52 x1: 010002000000140000000000ff000000800003fe000000
+MD A: 138672 0b 16 x1: 19010601000000
+MD A: 138672 0b 16 x1: 1901040c000000
+MD A: 138672 0b 24 x1: 140102000000010308010300000000
+MD A: 138672 0b 24 x1: 1401020000000103080104df420000
+MD A: 138767 0b 24 x1: 1401060000000103080100000d0000
+MD A: 138767 0b 24 x1: 1401040000000103080c0000030000
+MD A: 138767 0b 24 x1: 140102000000010308010300000000
+MD A: 138767 0b 24 x1: 1401020000000103080104df420000
+MD A: 138767 77 52 x1: 010002000000140000000000ff000000800003fe000000
+MD A: 139123 0b 16 x1: 19010601000000
+MD A: 139123 0b 16 x1: 1901040c000000
+MD A: 139123 0b 24 x1: 140102000000010308010300000000
+MD A: 139123 0b 24 x1: 1401020000000103080104df420000
+MD A: 139123 0b 24 x1: 140105000000010308050000800000
+MD A: 139123 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 139125 0b 16 x1: 19010505000000
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 38 s: 0000........................................................
+AU R: loudness from 98 s: ...............................000000000000.................
+BL R: 3 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 21, display 1, ignored 0
+BL R: 27 D1 | 16040 R80 | 16041 A21 | 0 -0
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

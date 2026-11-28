@@ -441,6 +441,74 @@ const TPhysAddr KWfStagePhys = 0x81780000;
 const TUint32 KWfStageMagic = 0x31504657;		// "WFP1"
 const TUint32 KWfFwOff = 0x40, KWfNvOff = 0x6C000, KWfNvMax = 0x4000, KWfStageSize = 0x70000;
 const TUint32 KWfFwMax = 0x6C000 - 0x40;
+const TUint32 KWfMacMagic = 0x31434D57;			// "WMC1": header words 5/6 written (WLANMAC.TXT staged or absent)
+const TUint32 KWfMacOff = 0x20, KWfMacMax = 0x20;
+
+// The phone's own MAC (WLANMAC.TXT = Android's /data/misc/wifi/.nvmac.info, "02:00:00:00:00:5A"), in normal
+// order. Read once from the staging header; usable before the chip is up (the fake modem answers wlanhwinit's
+// MAC read with it while S60 starts, before the 25 s bring-up).
+static TUint8 WfStagedMac[6];
+static TInt WfStagedMacState;				// 0 not read yet, 1 valid, -1 none
+static TUint32 WfStagedMacLen;
+
+static TInt WfHex(TUint8 c)
+	{
+	if (c >= '0' && c <= '9') return c - '0';
+	c |= 0x20;
+	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+	return -1;
+	}
+
+TBool TotoroWifiStagedMac(TUint8 aMac[6])
+	{
+	if (WfStagedMacState == 0)
+		{
+		WfStagedMacState = -1;
+		DPlatChunkHw* stage = NULL;
+		if (DPlatChunkHw::New(stage, KWfStagePhys, 0x1000, EMapAttrSupRo | EMapAttrCachedMax) == KErrNone)
+			{
+			const TLinAddr sb = stage->LinearAddress();
+			const TUint32* hdr = (const TUint32*)sb;
+			if (hdr[0] == KWfStageMagic && hdr[6] == KWfMacMagic && hdr[5] && hdr[5] <= KWfMacMax)
+				{
+				WfStagedMacLen = hdr[5];
+				const TUint8* t = (const TUint8*)(sb + KWfMacOff);
+				TInt nib = 0;
+				TUint8 m[6] = { 0 };
+				for (TUint32 i = 0; i < hdr[5] && nib < 12; i++)
+					{
+					const TInt d = WfHex(t[i]);
+					if (d >= 0)
+						{
+						m[nib / 2] = (TUint8)((m[nib / 2] << 4) | d);
+						++nib;
+						}
+					}
+				TBool zero = ETrue;
+				for (TInt i = 0; i < 6; i++)
+					zero = zero && !m[i];
+				// all zeros: dhd falls back too (dhd_custom_sec.c); a multicast address is not a station address
+				if (nib == 12 && !zero && !(m[0] & 1))
+					{
+					for (TInt i = 0; i < 6; i++)
+						WfStagedMac[i] = m[i];
+					WfStagedMacState = 1;
+					}
+				}
+			stage->Close(NULL);
+			}
+		if (WfStagedMacState > 0)
+			Kern::Printf("totoro WF: WLANMAC.TXT %02x:%02x:%02x:%02x:%02x:%02x", WfStagedMac[0], WfStagedMac[1],
+						 WfStagedMac[2], WfStagedMac[3], WfStagedMac[4], WfStagedMac[5]);
+		else
+			Kern::Printf("totoro WF: no WLANMAC.TXT staged (%d bytes): the chip keeps its default MAC", WfStagedMacLen);
+		}
+	if (WfStagedMacState <= 0)
+		return EFalse;
+	for (TInt i = 0; i < 6; i++)
+		aMac[i] = WfStagedMac[i];
+	return ETrue;
+	}
 // backplane (aiutils.c, aidmp.h, hndsoc.h, sbsdpcmdev.h, sbsocram.h)
 const TUint32 KEromPtr = 0xFC, KEromLimit = 0xE00, KEromEnd = 0x0000000F;
 const TUint32 KCoreCc = 0x800, KCoreSocram = 0x80E, KCoreSdiod = 0x829, KCoreArmCm3 = 0x82A;
@@ -934,7 +1002,7 @@ const TUint32 KF2Fifo = 0x8000;
 const TUint32 KIntFrameInd = 0x40, KIntHostMail = 0x80;
 const TUint32 KF1FrameCtrl = 0x1000D;
 const TUint8 KSfcRfTerm = 0x01;
-const TUint32 KWlcGetVar = 262, KCdcIocError = 0x01, KCdcIocSet = 0x02;
+const TUint32 KWlcGetVar = 262, KWlcSetVar = 263, KCdcIocError = 0x01, KCdcIocSet = 0x02;
 const TInt KSdpcmHdr = 12, KCdcHdr = 16;
 const TInt KIoctlMax = 1502;					// CDC_MAX_MSG_SIZE (1518) less the CDC header
 const TInt KFrameMax = 2048;
@@ -949,6 +1017,7 @@ static TUint32 WfFrameLog[8];				// the first frames: chan << 28 | seq << 16 | l
 static char WfVer[128];
 static TUint8 WfMac[6];
 static TBool WfMacOk;
+static TInt WfMacSetErr = 1;				// cur_etheraddr set from WLANMAC.TXT: 1 not tried, else the ioctl result
 static TBool WfUp, WfOpen;					// chip brought up / transport opened by wlanldd.ldd
 
 // One frame from the F2 FIFO into WfFrame (32 bytes first, then the rest rounded up to 32, in reads of up to
@@ -1266,6 +1335,22 @@ static TInt Phase2b()
 	for (; i < n && i < (TInt)sizeof(WfVer) - 1 && WfTmp[i]; i++)
 		WfVer[i] = (WfTmp[i] >= 0x20 && WfTmp[i] < 0x7F) ? (char)WfTmp[i] : ' ';
 	WfVer[i] = 0;
+	// The phone's own MAC before the interface goes up (dhd_preinit_ioctls does the same with
+	// .nvmac.info); wifi.mac=0 keeps the firmware's default 00:90:4c:c5:12:38
+	TUint8 mac[6];
+	WfMacSetErr = 1;
+	if (BoardConfigIntValue("wifi.mac", 1) && TotoroWifiStagedMac(mac))
+		{
+		static const char KName[] = "cur_etheraddr";	// name, NUL, then the 6 bytes
+		TUint8 buf[sizeof(KName) + 6];
+		for (TInt k = 0; k < (TInt)sizeof(KName); k++)
+			buf[k] = (TUint8)KName[k];
+		for (TInt k = 0; k < 6; k++)
+			buf[sizeof(KName) + k] = mac[k];
+		WfMacSetErr = Ioctl(KWlcSetVar, ETrue, buf, sizeof(buf), NULL, 0);
+		if (WfMacSetErr > 0)
+			WfMacSetErr = KErrNone;
+		}
 	n = GetVar("cur_etheraddr", WfTmp, 32);
 	WfMacOk = n >= 6;
 	for (TInt k = 0; WfMacOk && k < 6; k++)
@@ -1273,12 +1358,61 @@ static TInt Phase2b()
 	WfVerMs = (TotoroPerfUs() - t0) / 1000;
 	WfStage = EWfVer;
 	WfErr = EWfOk;
-	Kern::Printf("totoro WF: ver: \"%s\", MAC %02x:%02x:%02x:%02x:%02x:%02x (%d frames, tx_max %d, %d ms)",
-				 WfVer, WfMac[0], WfMac[1], WfMac[2], WfMac[3], WfMac[4], WfMac[5], WfFrames, WfTxMax, WfVerMs);
+	Kern::Printf("totoro WF: ver: \"%s\", MAC %02x:%02x:%02x:%02x:%02x:%02x (set %d) (%d frames, tx_max %d, %d ms)",
+				 WfVer, WfMac[0], WfMac[1], WfMac[2], WfMac[3], WfMac[4], WfMac[5], WfMacSetErr, WfFrames, WfTxMax,
+				 WfVerMs);
 	return EWfOk;
 	}
 
 static void WlanReport();
+extern "C" EXPORT_C STotoroWlanStats* TotoroWlanStats();
+
+static void HexLines(const char* aTag, const TUint8* aB, TInt aLen)
+	{
+	for (TInt o = 0; o < aLen; o += 32)
+		{
+		char t[72];
+		TInt k = 0;
+		static const char KHex[] = "0123456789abcdef";
+		for (TInt i = o; i < aLen && i < o + 32; i++)
+			{
+			t[k++] = KHex[aB[i] >> 4];
+			t[k++] = KHex[aB[i] & 15];
+			}
+		t[k] = 0;
+		Kern::Printf("WF H: %s +%d: %s", aTag, o, t);
+		}
+	}
+
+// The last connect's 4-way handshake, printed after everything else so the 8 KB ring keeps it. Message 1 and 2
+// are whole Ethernet frames (no key material: the PMK never leaves Eapol.dll); with the passphrase,
+// tools/totoro/eapol_check.py recomputes message 2's MIC offline.
+static void WlanHandshakeReport()
+	{
+	const STotoroWlanStats& s = *TotoroWlanStats();
+	if (!s.iConnects)
+		{
+		Kern::Printf("WF H: no connect");
+		return;
+		}
+	Kern::Printf("WF H: conn %d (st %d info %08x) disc %d link %d keys %d (err %d) eapol tx/rx %d/%d; wpaie %d assoc ie %d",
+				 s.iConnects, s.iConnectStatus, s.iConnInfo, s.iDisconnects, s.iLinkUp, s.iKeysAdded, s.iKeyErr,
+				 s.iEapolTx, s.iEapolRx, s.iWpaIeErr, s.iAssocIeErr);
+	const TUint32 ne = s.iEvLogPos < 8 ? s.iEvLogPos : 8;
+	TUint32 ev[8];
+	for (TUint32 j = 0; j < 8; j++)
+		ev[j] = j < ne ? s.iEvLog[(s.iEvLogPos - ne + j) % 8] : 0;
+	Kern::Printf("WF H: ev (t<<24|f<<20|s<<12|r): %08x %08x %08x %08x %08x %08x %08x %08x",
+				 ev[0], ev[1], ev[2], ev[3], ev[4], ev[5], ev[6], ev[7]);
+	Kern::Printf("WF H: link: data tx/rx %d/%d, tx fail %d; RSSI last %d min %d max %d dBm (%d reads)",
+				 s.iDataTx, s.iDataRx, s.iTxFail, s.iRssiLast, s.iRssiMin, s.iRssiMax, s.iRssiReads);
+	HexLines("ssid", s.iConnSsid, s.iConnSsidLen);
+	HexLines("ie engine", s.iConnIe, s.iConnIeCopied);
+	HexLines("ie assoc", s.iAssocIe, s.iAssocIeLen);
+	Kern::Printf("WF H: m1 %d bytes, m2 %d bytes", s.iEapolM1Len, s.iEapolM2Len);
+	HexLines("m1", s.iEapolM1, s.iEapolM1Len < sizeof(s.iEapolM1) ? s.iEapolM1Len : sizeof(s.iEapolM1));
+	HexLines("m2", s.iEapolM2, s.iEapolM2Len < sizeof(s.iEapolM2) ? s.iEapolM2Len : sizeof(s.iEapolM2));
+	}
 
 extern "C" EXPORT_C void TotoroWifiReport()
 	{
@@ -1292,6 +1426,8 @@ extern "C" EXPORT_C void TotoroWifiReport()
 		TotoroEvReport();
 		TotoroAudioReport();
 		TotoroBacklightReport();
+		TotoroCpReport();
+		WlanHandshakeReport();
 		return;
 		}
 	Kern::Printf("WF R: %s at stage %d, error %d (step %x, status %08x), %d s after boot, %d ms, WL_REG_ON %s, BT_VREG was %s",
@@ -1323,8 +1459,9 @@ extern "C" EXPORT_C void TotoroWifiReport()
 					 WfFrameLog[0], WfFrameLog[1], WfFrameLog[2], WfFrameLog[3], WfFrameLog[4], WfFrameLog[5],
 					 WfFrameLog[6], WfFrameLog[7]);
 		Kern::Printf("WF R: ver \"%s\"", WfVer);
-		Kern::Printf("WF R: MAC %02x:%02x:%02x:%02x:%02x:%02x%s; up %d open %d; events %d data %d ioctls %d errors %d timeouts %d",
+		Kern::Printf("WF R: MAC %02x:%02x:%02x:%02x:%02x:%02x%s (WLANMAC.TXT %s, set %d); up %d open %d; events %d data %d ioctls %d errors %d timeouts %d",
 					 WfMac[0], WfMac[1], WfMac[2], WfMac[3], WfMac[4], WfMac[5], WfMacOk ? "" : " (not read)",
+					 WfStagedMacState > 0 ? "used" : "absent", WfMacSetErr,
 					 WfUp, WfOpen, WfEvents, WfData, WfIoctls, WfIoctlErrs, WfIoctlTimeouts);
 		}
 	if (WfDiagTaken)
@@ -1333,8 +1470,10 @@ extern "C" EXPORT_C void TotoroWifiReport()
 	WlanReport();
 	TotoroEvReport();
 	TotoroModemReportRequests();
-	TotoroAudioReport();		// last: right before the restart, so the ring keeps them
+	TotoroAudioReport();
 	TotoroBacklightReport();
+	TotoroCpReport();
+	WlanHandshakeReport();		// last: right before the restart, so the ring keeps it
 	}
 
 // ==== the persistent service (phase 3): bring-up once, keep the chip up for wlanldd.ldd ====

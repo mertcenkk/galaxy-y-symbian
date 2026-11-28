@@ -49,6 +49,10 @@ static inline void PutU32(TUint8* p, TUint32 v)
 	p[3] = (TUint8)(v >> 24);
 	}
 
+// wlanldd_fw.cpp: after a WPA connect's first EAPOL TX, the RSN/WPA IE of the association request the firmware
+// sent ("assoc_req_ies") into STotoroWlanStats::iAssocIe (not under the transport lock)
+void WlanReadAssocIe();
+
 class DWlanChannel : public DLogicalChannel
 	{
 public:

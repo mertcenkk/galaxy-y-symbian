@@ -18,7 +18,7 @@ const TUint32 KWlcScan = 50, KWlcDisassoc = 52, KWlcSetPm = 86, KWlcGetRssi = 12
 const TUint32 KWlcSetWpaAuth = 165, KWlcSetScanChannelTime = 185, KWlcSetScanUnassocTime = 187;
 const TUint32 KWlcSetScanPassiveTime = 258, KWlcGetVar = 262, KWlcSetVar = 263;
 const TUint32 KEventSetSsid = 0, KEventDeauthInd = 6, KEventDisassocInd = 12, KEventLink = 16;
-const TUint32 KEventScanComplete = 26, KEventEscanResult = 69;
+const TUint32 KEventTxFail = 20, KEventScanComplete = 26, KEventEscanResult = 69;
 const TUint32 KEscanPartial = 8, KEscanSuccess = 0, KEscanAbort = 4;
 const TUint16 KEtherTypeBrcm = 0x886C, KEtherTypeEapol = 0x888E;
 // dhd's event mask (dhd_preinit_ioctls) plus SCAN_COMPLETE and ESCAN_RESULT: bytes 0..15, event i = bit i
@@ -56,6 +56,35 @@ static TInt SetVar(const char* aName, const TUint8* aValue, TInt aLen)
 		return KErrArgument;
 	memcpy(buf + n, aValue, aLen);
 	return TotoroWifiIoctl(KWlcSetVar, ETrue, buf, n + aLen, NULL, 0);
+	}
+
+void WlanReadAssocIe()
+	{
+	STotoroWlanStats& s = *TotoroWlanStats();
+	static const char KName[] = "assoc_req_ies";
+	static TUint8 out[256];		// SSID, rates, RSN, HT caps, WMM: ~100 bytes in practice; zero padded
+	memclr(out, sizeof(out));
+	const TInt r = TotoroWifiIoctl(KWlcGetVar, EFalse, (const TUint8*)KName, sizeof(KName), out, sizeof(out));
+	s.iAssocIeErr = r < 0 ? r : 0;
+	s.iAssocIeLen = 0;
+	if (r < 0)
+		return;
+	for (TInt pos = 0; pos + 2 <= (TInt)sizeof(out); )
+		{
+		const TInt el = out[pos + 1];
+		if (pos + 2 + el > (TInt)sizeof(out) || (out[pos] == 0 && el == 0 && pos > 0))
+			break;
+		const TUint8* p = out + pos;
+		if (p[0] == 0x30 || (p[0] == 0xDD && el >= 4 && p[2] == 0x00 && p[3] == 0x50 && p[4] == 0xF2 && p[5] == 0x01))
+			{
+			const TInt n = 2 + el < (TInt)sizeof(s.iAssocIe) ? 2 + el : (TInt)sizeof(s.iAssocIe);
+			memcpy(s.iAssocIe, p, n);
+			s.iAssocIeLen = (TUint8)n;
+			return;
+			}
+		pos += 2 + el;
+		}
+	s.iAssocIeErr = -100;		// no RSN/WPA element found in the request
 	}
 
 static TInt SetVarInt(const char* aName, TUint32 aValue)
@@ -318,18 +347,30 @@ TInt DWlanChannel::Connect()
 	const TUint16 ieLen = GetU16(iCmd + 0x48);
 
 	TUint32 wsec = 0, wpaAuth = 0;
+	TUint8 ieBuf[128];
+	TInt ieN = 0;
 	if (iePtr && ieLen > 0)
 		{
-		TUint8 ieBuf[128];
 		const TInt n = ieLen < (TInt)sizeof(ieBuf) ? (TInt)ieLen : (TInt)sizeof(ieBuf);
 		if (Kern::ThreadRawRead(iClient, (const TAny*)iePtr, ieBuf, n) == KErrNone)
+			{
+			ieN = n;
 			ParseSecurityIe(ieBuf, n, wsec, wpaAuth);
+			}
 		}
 	if (!wpaAuth && encStatus != 0)
 		wsec = 1;												// WEP
 	STotoroWlanStats& cs = *TotoroWlanStats();
 	cs.iConnInfo = ((authAlgo & 0xFF) << 24) | ((encStatus & 0xFF) << 16) | ((wsec & 0xFF) << 8) | (wpaAuth & 0xFF);
 	cs.iConnIeLen = ieLen;
+	cs.iConnSsidLen = (TUint8)ssidLen;
+	memcpy(cs.iConnSsid, ssid, ssidLen);
+	cs.iConnIeCopied = (TUint8)(ieN < (TInt)sizeof(cs.iConnIe) ? ieN : (TInt)sizeof(cs.iConnIe));
+	memcpy(cs.iConnIe, ieBuf, cs.iConnIeCopied);
+	cs.iEapolM1Len = cs.iEapolM2Len = 0;
+	cs.iAssocIeLen = 0;
+	cs.iAssocIeErr = 1;
+	cs.iWpaIeErr = 1;
 
 	iConnected = EFalse;
 	iUserDataEnabled = EFalse;
@@ -337,6 +378,27 @@ TInt DWlanChannel::Connect()
 	SetIoctlInt(KWlcSetAuth, authAlgo == 1 ? 1 : 0);
 	SetIoctlInt(KWlcSetWsec, wsec);
 	SetIoctlInt(KWlcSetWpaAuth, wpaAuth);
+	// The association request must carry the same RSN/WPA IE that Eapol.dll puts in message 2: an AP that
+	// compares them deauths with reason 2 when they differ (hostapd: "WPA IE in msg 2/4 differs from the one in
+	// (Re)AssocReq"). With sup_wpa 0 the firmware builds its own unless the host gives it one, as wpa_supplicant
+	// does through bcmdhd (wl_iw_set_wpaie: iovar "wpaie" = the IE, before the join). The engine's ieData may
+	// hold more than one IE: take the RSN (0x30) or WPA (0xDD 00 50 F2 01) element.
+	if (wpaAuth && BoardConfigIntValue("wifi.wpaie", 1))
+		{
+		for (TInt pos = 0; pos + 2 <= ieN; )
+			{
+			const TInt el = ieBuf[pos + 1];
+			if (pos + 2 + el > ieN)
+				break;
+			const TUint8* p = ieBuf + pos;
+			if (p[0] == 0x30 || (p[0] == 0xDD && el >= 4 && p[2] == 0x00 && p[3] == 0x50 && p[4] == 0xF2 && p[5] == 0x01))
+				{
+				cs.iWpaIeErr = SetVar("wpaie", p, 2 + el);
+				break;
+				}
+			pos += 2 + el;
+			}
+		}
 
 	// wl_join_params_t: wlc_ssid_t (36) + wl_join_assoc_params_t (bssid[6], pad[2], chanspec_num(4)) = 48
 	TUint8 jp[48];
@@ -345,8 +407,10 @@ TInt DWlanChannel::Connect()
 	memcpy(jp + 4, ssid, ssidLen);
 	memcpy(jp + 36, iBssid, 6);
 	const TInt r = TotoroWifiIoctl(KWlcSetSsid, ETrue, jp, sizeof(jp), NULL, 0);
-	Kern::Printf("WLAN: connect ssid len %d bssid %02x:%02x:%02x:%02x:%02x:%02x wsec %x wpa %x ie %d -> %d",
-				 ssidLen, iBssid[0], iBssid[1], iBssid[2], iBssid[3], iBssid[4], iBssid[5], wsec, wpaAuth, ieLen, r);
+	cs.iAssocPending = wpaAuth ? 1 : 0;		// read back "assoc_req_ies" after the first EAPOL TX
+	Kern::Printf("WLAN: connect ssid len %d bssid %02x:%02x:%02x:%02x:%02x:%02x wsec %x wpa %x ie %d wpaie %d -> %d",
+				 ssidLen, iBssid[0], iBssid[1], iBssid[2], iBssid[3], iBssid[4], iBssid[5], wsec, wpaAuth, ieLen,
+				 cs.iWpaIeErr, r);
 	if (r < 0)
 		{
 		iConnectStatus = r;
@@ -461,6 +525,15 @@ TInt DWlanChannel::GetLastRcpi()
 		if (TotoroWifiIoctl(KWlcGetRssi, EFalse, in, sizeof(in), out, sizeof(out)) >= 4)
 			{
 			const TInt32 rssi = (TInt32)GetU32(out);
+			STotoroWlanStats& s = *TotoroWlanStats();
+			if (rssi < 0)						// 0: no beacon measured yet (right after the join)
+				{
+				if (!s.iRssiReads++ || rssi < s.iRssiMin)
+					s.iRssiMin = rssi;
+				if (s.iRssiReads == 1 || rssi > s.iRssiMax)
+					s.iRssiMax = rssi;
+				s.iRssiLast = rssi;
+				}
 			TInt v = 2 * (rssi + 110);
 			if (v < 0) v = 0;
 			if (v > 220) v = 220;
@@ -496,6 +569,17 @@ void DWlanChannel::DataRx(const TUint8* aData, TInt aLen)
 			memcpy(s.iEapolRx0, eth, n);
 			if (ethLen >= 32)
 				memcpy(s.iEapolRx0Tail, eth + ethLen - 32, 32);
+			}
+		// the connect's first message 1: EAPOL-Key (type 3) with Key Ack (0x0080) and no Key MIC (0x0100)
+		if (!s.iEapolM1Len && ethLen >= 21 && eth[15] == 3)
+			{
+			const TUint16 info = (TUint16)((eth[19] << 8) | eth[20]);
+			if ((info & 0x0080) && !(info & 0x0100))
+				{
+				const TInt n = ethLen < (TInt)sizeof(s.iEapolM1) ? ethLen : (TInt)sizeof(s.iEapolM1);
+				memcpy(s.iEapolM1, eth, n);
+				s.iEapolM1Len = (TUint16)ethLen;
+				}
 			}
 		if (RxQueue(KFrameEthernet, eth, ethLen, up, 0))
 			++s.iEapolRxOk;
@@ -546,6 +630,8 @@ void DWlanChannel::Event(const TUint8* aData, TInt aLen)
 		}
 	else if (type == KEventScanComplete && iScanning)
 		ScanDone(status);
+	else if (type == KEventTxFail)
+		++TotoroWlanStats()->iTxFail;			// a frame the AP never acked: counted, not logged
 	else
 		{
 		STotoroWlanStats& s = *TotoroWlanStats();

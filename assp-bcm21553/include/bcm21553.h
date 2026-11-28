@@ -110,11 +110,16 @@
  * Wi-Fi staging (sd boot): optional BCM4330.BIN (firmware) and NVRAM.TXT from the card's root, for the
  * variant's totoro_wifi.cpp. 0x81780000..0x817EFFFF, after the Bluetooth area, below the vector page
  * (tests/test_wifi.py checks the fit).
- * Header (words): magic, fw bytes, fw sum32, nvram bytes, nvram sum32; fw at +0x40, nvram at +0x6C000
- * (16 KB, ending exactly at the vector page 0x817F0000).
+ * Header (words): magic, fw bytes, fw sum32, nvram bytes, nvram sum32, MAC text bytes, MAC magic; fw at
+ * +0x40, nvram at +0x6C000 (16 KB, ending exactly at the vector page 0x817F0000).
+ * Optional WLANMAC.TXT (the phone's /data/misc/wifi/.nvmac.info, "02:00:00:00:00:5A" form) at +0x20, 32
+ * bytes max; word 6 = BCM_WIFI_MAC_MAGIC marks words 5/6 as written (stubs before it left them alone).
  */
 #define BCM_WIFI_STAGE_ADDR    0x81780000u
 #define BCM_WIFI_STAGE_MAGIC   0x31504657u   /* "WFP1" */
+#define BCM_WIFI_MAC_MAGIC     0x31434D57u   /* "WMC1" */
+#define BCM_WIFI_MAC_OFF       0x20u
+#define BCM_WIFI_MAC_MAX       0x20u
 #define BCM_WIFI_FW_OFF        0x40u
 #define BCM_WIFI_FW_MAX        (0x0006C000u - BCM_WIFI_FW_OFF)
 #define BCM_WIFI_NV_OFF        0x0006C000u

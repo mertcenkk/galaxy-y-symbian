@@ -305,23 +305,33 @@ static void stage_wifi_files(uint32_t lba, const struct fat_info *fat)
     static const uint8_t nv_name[11] = {
         'N', 'V', 'R', 'A', 'M', ' ', ' ', ' ', 'T', 'X', 'T'
     };
+    static const uint8_t mac_name[11] = {
+        'W', 'L', 'A', 'N', 'M', 'A', 'C', ' ', 'T', 'X', 'T'
+    };
     volatile uint32_t *hdr = (volatile uint32_t *)BCM_WIFI_STAGE_ADDR;
-    uint32_t fw_sum = 0u, nv_sum = 0u, fw_len, nv_len;
+    uint32_t fw_sum = 0u, nv_sum = 0u, mac_sum, fw_len, nv_len, mac_len;
 
     hdr[0] = 0u;    /* invalid until the lengths are final */
+    hdr[6] = 0u;
     fw_len = stage_one(lba, fat, fw_name, (uint8_t *)(BCM_WIFI_STAGE_ADDR + BCM_WIFI_FW_OFF),
                        BCM_WIFI_FW_MAX, &fw_sum);
     nv_len = stage_one(lba, fat, nv_name, (uint8_t *)(BCM_WIFI_STAGE_ADDR + BCM_WIFI_NV_OFF),
                        BCM_WIFI_NV_MAX, &nv_sum);
+    mac_len = stage_one(lba, fat, mac_name, (uint8_t *)(BCM_WIFI_STAGE_ADDR + BCM_WIFI_MAC_OFF),
+                        BCM_WIFI_MAC_MAX, &mac_sum);
     hdr[1] = fw_len;
     hdr[2] = fw_sum;
     hdr[3] = nv_len;
     hdr[4] = nv_sum;
+    hdr[5] = mac_len;
+    hdr[6] = BCM_WIFI_MAC_MAGIC;
     hdr[0] = BCM_WIFI_STAGE_MAGIC;
     bcm_uart_puts("sd boot: BCM4330.BIN ");
     bcm_uart_puthex(fw_len);
     bcm_uart_puts(", NVRAM.TXT ");
     bcm_uart_puthex(nv_len);
+    bcm_uart_puts(", WLANMAC.TXT ");
+    bcm_uart_puthex(mac_len);
     bcm_uart_puts("\n");
 }
 

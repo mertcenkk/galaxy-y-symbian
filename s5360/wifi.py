@@ -111,6 +111,9 @@ def socram_size(rev: int, coreinfo: int, bankinfo=()) -> int:
 # boot stub staging (assp-bcm21553/include/bcm21553.h BCM_WIFI_*)
 STAGE_ADDR = 0x81780000
 STAGE_MAGIC = 0x31504657  # "WFP1"
+MAC_MAGIC = 0x31434D57  # "WMC1": words 5/6 (WLANMAC.TXT length, this) written by the stub
+MAC_OFF = 0x20
+MAC_MAX = 0x20
 FW_OFF = 0x40
 FW_MAX = 0x0006C000 - FW_OFF
 NV_OFF = 0x0006C000  # nvram ends exactly at the vector page
@@ -118,23 +121,40 @@ NV_MAX = 0x00004000
 VECTOR_PAGE = 0x817F0000
 
 
-def stage_area(fw: bytes = b"", nv: bytes = b"") -> bytes:
+def stage_area(fw: bytes = b"", nv: bytes = b"", mac_text: bytes = b"") -> bytes:
     """What the boot stub writes at STAGE_ADDR (a file over its maximum stages as absent)."""
     fw = fw if len(fw) <= FW_MAX else b""
     nv = nv if len(nv) <= NV_MAX else b""
-    words = (STAGE_MAGIC, len(fw), sum(fw) & 0xFFFFFFFF, len(nv), sum(nv) & 0xFFFFFFFF)
-    hdr = b"".join(w.to_bytes(4, "little") for w in words).ljust(FW_OFF, b"\0")
+    mac_text = mac_text if len(mac_text) <= MAC_MAX else b""
+    words = (STAGE_MAGIC, len(fw), sum(fw) & 0xFFFFFFFF, len(nv), sum(nv) & 0xFFFFFFFF, len(mac_text), MAC_MAGIC)
+    hdr = b"".join(w.to_bytes(4, "little") for w in words).ljust(MAC_OFF, b"\0")
+    hdr = (hdr + mac_text).ljust(FW_OFF, b"\0")
     return (hdr + fw).ljust(NV_OFF, b"\0") + nv
 
 
+def parse_mac(text: bytes):
+    """WLANMAC.TXT ("02:00:00:00:00:5A", separators optional) -> 6 bytes in normal order, or None, as
+    totoro_wifi.cpp TotoroWifiStagedMac: 12 hex digits, not all zero, not multicast."""
+    digits = [c for c in text.decode("latin-1") if c in "0123456789abcdefABCDEF"][:12]
+    if len(digits) != 12:
+        return None
+    mac = bytes.fromhex("".join(digits))
+    if not any(mac) or mac[0] & 1:
+        return None
+    return mac
+
+
 def read_stage_area(area: bytes) -> dict:
-    w = [int.from_bytes(area[i:i + 4], "little") for i in range(0, 20, 4)]
+    w = [int.from_bytes(area[i:i + 4], "little") for i in range(0, 28, 4)]
     if w[0] != STAGE_MAGIC:
         return {"staged": False}
     fw, nv = area[FW_OFF:FW_OFF + w[1]], area[NV_OFF:NV_OFF + w[3]]
     ok = (w[1] <= FW_MAX and len(fw) == w[1] and sum(fw) & 0xFFFFFFFF == w[2]
           and w[3] <= NV_MAX and len(nv) == w[3] and sum(nv) & 0xFFFFFFFF == w[4])
-    return {"staged": True, "ok": ok, "fw": bytes(fw), "nv": bytes(nv)}
+    mac = None
+    if w[6] == MAC_MAGIC and 0 < w[5] <= MAC_MAX:
+        mac = parse_mac(area[MAC_OFF:MAC_OFF + w[5]])
+    return {"staged": True, "ok": ok, "fw": bytes(fw), "nv": bytes(nv), "mac": mac}
 
 
 def power_sequence(vreg_on: bool) -> list:

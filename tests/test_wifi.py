@@ -104,6 +104,21 @@ class TestWifiStaging(unittest.TestCase):
         self.assertFalse(wifi.read_stage_area(bytes(bad))["ok"])
         self.assertFalse(wifi.read_stage_area(bytes(64))["staged"])
 
+    def test_mac_staging(self):
+        # the handset's /data/misc/wifi/.nvmac.info form: 17 chars and a newline
+        area = wifi.stage_area(b"fw", b"nv", b"02:00:00:00:00:5A\n")
+        self.assertEqual(wifi.read_stage_area(area)["mac"], bytes.fromhex("02000000005a"))
+        self.assertTrue(wifi.read_stage_area(area)["ok"])
+        self.assertIsNone(wifi.read_stage_area(wifi.stage_area(b"fw", b"nv"))["mac"])
+        self.assertIsNone(wifi.parse_mac(b"00:00:00:00:00:00"))     # dhd falls back on zeros too
+        self.assertIsNone(wifi.parse_mac(b"01:00:5E:00:00:01"))     # multicast
+        self.assertIsNone(wifi.parse_mac(b"02:00:00"))
+        self.assertLessEqual(wifi.MAC_OFF + wifi.MAC_MAX, wifi.FW_OFF)
+        # an older stub wrote no MAC words: whatever is there without the marker is ignored
+        old = bytearray(area)
+        old[24:28] = bytes(4)
+        self.assertIsNone(wifi.read_stage_area(bytes(old))["mac"])
+
     def test_layout_fits_handset_files_and_memory(self):
         self.assertLessEqual(212209, wifi.FW_MAX)       # bcm4330_sta.bin
         self.assertLessEqual(1229, wifi.NV_MAX)         # nvram.txt
@@ -113,7 +128,8 @@ class TestWifiStaging(unittest.TestCase):
         hdr = (SRC.parents[3] / "assp-bcm21553" / "include" / "bcm21553.h").read_text(encoding="utf-8")
         for name, val in (("BCM_WIFI_STAGE_ADDR", wifi.STAGE_ADDR), ("BCM_WIFI_STAGE_MAGIC", wifi.STAGE_MAGIC),
                           ("BCM_WIFI_FW_OFF", wifi.FW_OFF), ("BCM_WIFI_NV_OFF", wifi.NV_OFF),
-                          ("BCM_WIFI_NV_MAX", wifi.NV_MAX)):
+                          ("BCM_WIFI_NV_MAX", wifi.NV_MAX), ("BCM_WIFI_MAC_MAGIC", wifi.MAC_MAGIC),
+                          ("BCM_WIFI_MAC_OFF", wifi.MAC_OFF), ("BCM_WIFI_MAC_MAX", wifi.MAC_MAX)):
             m = re.search(rf"#define {name}\s+(0x[0-9A-Fa-f]+)u", hdr)
             self.assertIsNotNone(m, name)
             self.assertEqual(int(m.group(1), 16), val, name)
@@ -153,7 +169,9 @@ class TestWifiSourceMatchesModel(unittest.TestCase):
     def test_phase2_constants(self):
         for name, val in (("KCoreCc", 0x800), ("KCoreSocram", 0x80E), ("KCoreSdiod", 0x829), ("KCoreArmCm3", 0x82A),
                           ("KHostIntMask", wifi.HOSTINTMASK), ("KSharedTrap", wifi.SHARED_TRAP),
-                          ("KWfStageMagic", wifi.STAGE_MAGIC), ("KWfNvOff", wifi.NV_OFF), ("KWfNvMax", wifi.NV_MAX)):
+                          ("KWfStageMagic", wifi.STAGE_MAGIC), ("KWfNvOff", wifi.NV_OFF), ("KWfNvMax", wifi.NV_MAX),
+                          ("KWfMacMagic", wifi.MAC_MAGIC), ("KWfMacOff", wifi.MAC_OFF), ("KWfMacMax", wifi.MAC_MAX),
+                          ("KWlcSetVar", 263)):
             self.assertEqual(self.const(name), val, name)
         self.assertIn("WfToken = (~words << 16) | (words & 0xFFFF);", self.src)
         self.assertEqual(self.const("KWlcGetVar"), wifi.WLC_GET_VAR)

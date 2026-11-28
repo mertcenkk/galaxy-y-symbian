@@ -244,6 +244,20 @@ struct STotoroWlanStats
 	SKey iKeyLog[2];
 	TUint8 iDataTx0[32];		// first data frame sent after the port opened: DA, SA, EtherType, payload start
 	TUint16 iDataTx0Len, iDataTx0Up;
+	// 4-way handshake of the last connect (reset by each Connect; "WF H" lines, printed last by the chord):
+	// the SSID and the IE Symbian asked for, the "wpaie" iovar result, the RSN/WPA IE the firmware really put
+	// in the association request ("assoc_req_ies", read after the first EAPOL TX), and the first message 1
+	// (EAPOL RX with ACK, no MIC) and the first EAPOL TX after it (message 2), as Ethernet frames
+	TUint8 iConnSsid[32], iConnSsidLen;
+	TUint8 iConnIe[64], iConnIeCopied;
+	TInt32 iWpaIeErr, iAssocIeErr;
+	TUint8 iAssocIe[64], iAssocIeLen, iAssocPending;
+	TUint8 iEapolM1[160], iEapolM2[160];
+	TUint16 iEapolM1Len, iEapolM2Len;
+	// link quality while connected: WLC_E_TXFAIL events (kept out of iEvLog, they flooded it), and the RSSI
+	// (dBm) the engine's GetLastRcpi reads: last, lowest, highest, number of reads
+	TUint32 iTxFail, iRssiReads;
+	TInt32 iRssiLast, iRssiMin, iRssiMax;
 	};
 const TInt KWlanScanLog = 8;
 IMPORT_C STotoroWlanStats* TotoroWlanStats();

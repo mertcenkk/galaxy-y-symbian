@@ -42,8 +42,14 @@ void TotoroVibraSet(TBool aOn, TInt aMaxMs);
 void TotoroBattInit();		// totoro_pmu.cpp: BCM AUXADC ch3 + MAX8986 ENV1 (batt.enable)
 void TotoroBtInit();		// totoro_bt.cpp: BCM4330 Bluetooth bring-up + UART-B HCI transport (bt.enable)
 void TotoroWifiInit();		// totoro_wifi.cpp: BCM4330 Wi-Fi phase 1 SDIO1 probe (wifi.enable)
+TBool TotoroWifiStagedMac(TUint8 aMac[6]);	// totoro_wifi.cpp: WLANMAC.TXT from the boot stub, normal order
+TBool TotoroPmuSimLdo(TInt aVolt);	// totoro_pmu.cpp: SIM supply, modem PMU_SIMVolt_t (0 3.0 V, 1 2.5 V, 2 off, 3 1.8 V)
+TBool TotoroPmuSimLdoOn();
+void TotoroPmuSimReport(TInt& aOpMod, TInt& aLdoCtrl, TInt& aLastVolt, TInt& aLastOk);
+void TotoroCpInit();		// totoro_cp.cpp: read-only probe of the modem CPU and its IPC shared memory (cp.probe)
+void TotoroCpReport();		// totoro_cp.cpp: "CP R" lines on the reboot chord
 void TotoroModemReportRequests();	// totoro_modem.cpp: "MD R" lines, the last requests to the fake modem
-void TotoroEvTraceInit();	// totoro_evtrace.cpp: kernel event recorder for the WLAN start-up (ev.enable, default 1)
+void TotoroEvTraceInit();	// totoro_evtrace.cpp: kernel event recorder (ev.enable, default 1; ev.wlan=1 WLAN focus, else installs)
 void TotoroEvReport();		// totoro_evtrace.cpp: "EV R" lines
 void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd);
 void TotoroAudioInit();		// totoro_audio.cpp: native AUDVOC syborg-snd backend + audio.test=1

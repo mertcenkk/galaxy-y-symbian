@@ -645,8 +645,24 @@ TInt TotoroModemInit()
 	{
 	const volatile TUint8* cfg = (const volatile TUint8*)(KHwSVPPlatformDevice + 0x400);
 	TInt i = 0;
-	for (; i < (TInt)sizeof(ModemConfig) - 1 && cfg[i]; ++i)
-		ModemConfig[i] = (char)cfg[i];
+	// The phone's own Wi-Fi MAC (WLANMAC.TXT) goes first: the core's modem_config takes the first match, so it
+	// overrides a modem.wlan_mac in the board config, and wlanhwinit gets the address the chip is given
+	TUint8 mac[6];
+	if (TotoroWifiStagedMac(mac))
+		{
+		static const char KKey[] = "modem.wlan_mac=";
+		static const char KHex[] = "0123456789abcdef";
+		for (TInt k = 0; KKey[k]; ++k)
+			ModemConfig[i++] = KKey[k];
+		for (TInt k = 0; k < 6; ++k)
+			{
+			ModemConfig[i++] = KHex[mac[k] >> 4];
+			ModemConfig[i++] = KHex[mac[k] & 15];
+			}
+		ModemConfig[i++] = ';';
+		}
+	for (TInt j = 0; i < (TInt)sizeof(ModemConfig) - 1 && cfg[j]; ++i, ++j)
+		ModemConfig[i] = (char)cfg[j];
 	ModemConfig[i] = 0;
 
 	Modem = (SyborgModemState*)Kern::AllocZ(sizeof(SyborgModemState));

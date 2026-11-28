@@ -184,9 +184,36 @@ Facts for the native driver (Linux `board-totoro.c`, `clock-21553.c`,
 
   `WF R` lines on the reboot chord: scan log (raw scan OIDs and results),
   connect/keys/EAPOL/data counters, firmware events, key layout (never the
-  key), the first data frame. **Open:** the MAC is still the firmware's
-  Broadcom default `00:90:4c:c5:12:38` (two phones with this port would
-  clash); Samsung's `/efs` copy should replace it. Not done: power save
+  key), the first data frame. **The phone's own MAC (2026-11-27, in code):**
+  Samsung's dhd reads `/data/.nvmac.info` (CM11: `/data/misc/wifi/.nvmac.info`,
+  `02:00:00:00:00:5A` on this unit, Samsung OUI, one above the BT address in
+  `.nvmac_bt.info`) and sets it with `cur_etheraddr` before the interface goes
+  up (`dhd_custom_sec.c`). Here: the card's `WLANMAC.TXT` (that file, pulled
+  read-only to `rom/donor/`, never in git) is staged by the boot stub at
+  `0x81780020` (header word 5 = length, word 6 = `WMC1`);
+  `TotoroWifiStagedMac` parses it, Phase2b sets `cur_etheraddr` before
+  reading it back (`wifi.mac=0` keeps the firmware default), and
+  `TotoroModemInit` puts `modem.wlan_mac=<it>` first in the fake modem's config,
+  so wlanhwinit (which asks while S60 starts, before the 25 s bring-up), the
+  NIF and the AP all see one address. Without the file everything stays as
+  before (`modem.wlan_mac` in `profile.toml` = the firmware default
+  `00:90:4c:c5:12:38`). Log: `totoro WF: WLANMAC.TXT ...`, `MAC ... (set 0)`,
+  `WF R: MAC ... (WLANMAC.TXT used, set 0)`. Handset 2026-11-27: the MAC
+  shows correctly in S60.
+  **"Wrong password" with the right one (2026-11-26/27):** the AP deauths
+  after message 2 with reason 2. Lead: the association request's RSN IE was
+  the firmware's own (we parsed the engine's `ieData` only for `wsec` /
+  `wpa_auth`), while Eapol.dll puts the engine's IE in message 2; an AP that
+  compares them (hostapd: "WPA IE in msg 2/4 differs from the one in
+  (Re)AssocReq") deauths with exactly reason 2. Now `Connect` sets iovar
+  `wpaie` to the engine's RSN/WPA element before `WLC_SET_SSID`, as
+  bcmdhd's `wl_iw_set_wpaie` does for wpa_supplicant (`wifi.wpaie=0` turns it
+  off). To prove it either way, the chord prints `WF H` lines **last**: the
+  connect's SSID, the engine IE, the IE the firmware really sent
+  (`assoc_req_ies`, read after the first EAPOL TX), the first message 1 and
+  message 2 frames. `tools/totoro/eapol_check.py LOG` (asks for the
+  passphrase, never stores it) recomputes message 2's MIC and compares the
+  IEs. Not done: power save
   (`SetPowerMode` is accepted and ignored, the chip stays at PM0),
   multicast filters, WEP and TKIP are untested, roaming.
 - **Firmware** (CM11 `/system/etc/firmware/`, pulled read-only to

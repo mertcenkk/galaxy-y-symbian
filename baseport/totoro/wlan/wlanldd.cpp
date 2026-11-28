@@ -344,7 +344,21 @@ void DWlanChannel::TxFrame(TRequestStatus* aStatus, TBool aMgmt)
 			if (aMgmt)
 				{
 				++iEapolTx;
-				++TotoroWlanStats()->iEapolTx;
+				STotoroWlanStats& es = *TotoroWlanStats();
+				++es.iEapolTx;
+				// message 2: the first EAPOL TX after the connect's message 1 (WF H lines)
+				if (es.iEapolM1Len && !es.iEapolM2Len)
+					{
+					const TUint32 n = len < sizeof(es.iEapolM2) ? len : sizeof(es.iEapolM2);
+					memcpy(es.iEapolM2, buf + KBufData, n);
+					es.iEapolM2Len = (TUint16)len;
+					}
+				// after it is on its way: the RSN/WPA IE the firmware really sent in the association request
+				if (es.iAssocPending)
+					{
+					es.iAssocPending = 0;
+					WlanReadAssocIe();
+					}
 				}
 			else
 				{

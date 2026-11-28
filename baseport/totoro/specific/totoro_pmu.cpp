@@ -243,6 +243,48 @@ TInt TotoroRtcWrite(TInt aSecFrom2000)
 
 // ---- MAX8986 AUXLDO1 vibration motor (slave 0x08) -----------------------
 const TUint8 KPmuAddr = 0x08;
+
+// ---- MAX8986 SIMLDO: the SIM card's supply, switched for the modem CPU (totoro_cp.cpp, PMU_ActivateSIM) ----
+// Op mode SIMOPMODCTRL 0x20 (2 bits per PC2/PC1 state: 00 on, 01 low power, 10 off); Linux's board default 0x11
+// (on, low power in deep sleep), found live under CWM. Voltage: A4_SIM_LDOCTRL 0xB8 bits 7:6 (00 3.0 V, 01 2.5 V,
+// 10 3.1 V, 11 1.8 V; bits 5:0 belong to ALDO4); 0xD0 (1.8 V) under CWM.
+const TUint8 KPmuSimOpMod = 0x20, KPmuSimLdoCtrl = 0xB8;
+const TUint8 KSimOpOn = 0x11, KSimOpOff = 0xAA;
+static TInt SimLastVolt = -1, SimLastOk = -1;
+
+// aVolt is the modem's PMU_SIMVolt_t: 0 3.0 V, 1 2.5 V, 2 off, 3 1.8 V. ETrue when the PMU took it.
+TBool TotoroPmuSimLdo(TInt aVolt)
+	{
+	static const TInt KBits[4] = { 0, 1, -1, 3 };
+	TBool ok = EFalse;
+	if (aVolt == 2)
+		ok = TotoroI2c1Write(KPmuAddr, KPmuSimOpMod, KSimOpOff);
+	else if (aVolt >= 0 && aVolt <= 3)
+		{
+		const TInt v = TotoroI2c1Read(KPmuAddr, KPmuSimLdoCtrl);
+		ok = v >= 0 && TotoroI2c1Write(KPmuAddr, KPmuSimLdoCtrl, (TUint8)((v & 0x3F) | (KBits[aVolt] << 6))) &&
+			 TotoroI2c1Write(KPmuAddr, KPmuSimOpMod, KSimOpOn);
+		}
+	SimLastVolt = aVolt;
+	SimLastOk = ok;
+	return ok;
+	}
+
+// ETrue when SIMLDO is on in normal mode (PC2PC1 = 01 field, bits 3:2, is 00)
+TBool TotoroPmuSimLdoOn()
+	{
+	const TInt v = TotoroI2c1Read(KPmuAddr, KPmuSimOpMod);
+	return v >= 0 && ((v >> 2) & 3) == 0;
+	}
+
+// op mode, voltage register, the modem's last request
+void TotoroPmuSimReport(TInt& aOpMod, TInt& aLdoCtrl, TInt& aLastVolt, TInt& aLastOk)
+	{
+	aOpMod = TotoroI2c1Read(KPmuAddr, KPmuSimOpMod);
+	aLdoCtrl = TotoroI2c1Read(KPmuAddr, KPmuSimLdoCtrl);
+	aLastVolt = SimLastVolt;
+	aLastOk = SimLastOk;
+	}
 const TUint8 KPmuAx1OpMod = 0xA6;		// MAX8986_PM_REG_AX1OPMODCTRL
 const TUint8 KPmuAx1LdoCtrl = 0xA8;		// MAX8986_PM_REG_AX1LDOCTRL
 const TUint8 KAx1Volt33 = 0x15;			// 3.3 V (aldo7_vol table: 1.2 + 0x15 * 0.1 V)

@@ -29,7 +29,7 @@ USERINCLUDE		./modem
 USERINCLUDE		../../../../../../../src/qemu-syborg/hw/arm	// qembian's modem core header
 
 SOURCEPATH		./specific
-SOURCE		    syborg.cpp interrupts.cpp assp.cpp totoro_modem.cpp totoro_pointer.cpp totoro_audio.cpp totoro_accel.cpp totoro_backlight.cpp totoro_pmu.cpp totoro_bt.cpp totoro_wifi.cpp totoro_evtrace.cpp
+SOURCE		    syborg.cpp interrupts.cpp assp.cpp totoro_modem.cpp totoro_pointer.cpp totoro_audio.cpp totoro_accel.cpp totoro_backlight.cpp totoro_pmu.cpp totoro_bt.cpp totoro_wifi.cpp totoro_evtrace.cpp totoro_cp.cpp
 SOURCE		    syborg.cia interrupts.cia
 
 // now specified in kern_ext.lib

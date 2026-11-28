@@ -1,0 +1,124 @@
+--- log: 291247 chars written ---
+0001011c 00020030 0003003c 00000000 00000000 00000000 00000000
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+WF R: MAC 02:00:00:00:00:5a (WLANMAC.TXT used, set 0); up 1 open 0; events 1 data 0 ioctls 3 errors 0 timeouts 0
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+EV R: focus install, late mark 45 s; 55 events (40 shown), first matches 2 (2 shown), abnormal exits elsewhere 16
+EV F:   2827 D ApsExe.exe:recjar.dll
+EV F:   3379 D ApsExe.exe:recsisx.dll
+EV R:  17466 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  19089 X SATSERVER.EXE::Main exit 0 -11 Kill
+EV R:  20247 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20262 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20299 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20307 C ALWAYSONLINESTARTER.exe:SWInstCli.dll
+EV R:  20314 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20374 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20376 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20425 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20458 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20848 C SystemAMSCore.EXE:MIDP2InstallationPlugin.dll
+EV R:  21515 X epos_omasupllistener.exe::SUPLListener exit 0 -5 Kill
+EV R:  21694 C MIDP2SilentMIDletInstall.exe:SWInstCli.dll
+EV R:  21695 C MIDP2SilentMIDletInstall.exe:MIDP2SilentMIDletInstal
+EV R:  24529 C Welcome.exe:SWInstCli.dll
+EV R:  25918 C menu3.exe:SWInstCli.dll
+EV R:  26858 C Phonebook2.exe:SWInstCli.dll
+EV R:  27146 C vcommandmanager:SWInstCli.dll
+EV R:  28537 C Mce.exe:SWInstCli.dll
+EV R:  31694 C ClockApp.exe:SWInstCli.dll
+EV R:  33230 C vcommandmanager:SWInstCli.dll
+EV R:  45607 D !MsvServer:smsdetailsplugin.dll
+EV R:  50637 D !MsvServer:smsdetailsplugin.dll
+EV R:  55668 D !MsvServer:smsdetailsplugin.dll
+EV R:  60701 D !MsvServer:smsdetailsplugin.dll
+EV R:  65733 D !MsvServer:smsdetailsplugin.dll
+EV R:  70762 D !MsvServer:smsdetailsplugin.dll
+EV R:  75793 D !MsvServer:smsdetailsplugin.dll
+EV R:  80825 D !MsvServer:smsdetailsplugin.dll
+EV R:  85855 D !MsvServer:smsdetailsplugin.dll
+EV R:  90887 D !MsvServer:smsdetailsplugin.dll
+EV R:  95918 D !MsvServer:smsdetailsplugin.dll
+EV R: 100950 D !MsvServer:smsdetailsplugin.dll
+EV R: 105980 D !MsvServer:smsdetailsplugin.dll
+EV R: 111012 D !MsvServer:smsdetailsplugin.dll
+EV R: 116044 D !MsvServer:smsdetailsplugin.dll
+EV R: 121074 D !MsvServer:smsdetailsplugin.dll
+EV R: 237329 D !SensorServer:orientationssy.dll
+EV R: 237467 D !SensorServer:accssy.dll
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 091d 170a 0923 3111 091d 3106 091d 0867
+MD R: requests (res<<8|msg): 091d 170a 091d 540d 091d 1b29 5473 540d
+MD R: requests (res<<8|msg): 091d 5450 540d 091d 170a 4706 3a20 170a
+MD R: requests (res<<8|msg): 0128 3a20 0128 4706 3a20 4706 3a20 3a28
+MD A: 10 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 10: ms res len xN: [9..]
+MD A: 10332 0b 12 x1: 000100
+MD A: 10335 f3 12 x1: 300000
+MD A: 10377 0b 12 x1: 000100
+MD A: 10378 0b 24 x1: 140105000000010308070000000000
+MD A: 10457 0b 24 x1: 140105000000010308080000000000
+MD A: 10457 0b 24 x1: 140102000000010308010300000000
+MD A: 10458 0b 24 x1: 1401020000000103080104df420000
+MD A: 13135 0b 24 x1: 140105000000010308050000800000
+MD A: 13135 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 13137 0b 16 x1: 19010505000000
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 120 s: ............................................................
+AU R: loudness from 180 s: ............................................................
+BL R: 21 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 1
+BL R: 69162 A3 | 69191 D1 | 69192 R5 | 84270 D0
+BL R: 84272 R5 | 84275 A0 | 84285 D0 | 84285 R0
+BL R: 233096 D1 | 233097 R7 | 233098 A3 | 237202 D1
+BL R: 237213 R30 | 237213 A9 | 237222 D1 | 237225 I7
+CP R: image marker babeface (present); 239 samples; CP sent on 211 of them (first 21038 ms, last 239250 ms); crash changes 0, handshake changes 0; IRQ95 first raised 21038 ms
+CP R: boot at 17 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 0
+CP R: boot fifos r/w/count/hwm: AP->CP 19/19/19/1, CP buf ret 34/34/34/1, CP->AP 34/34/34/4, AP buf ret 19/19/19/2
+CP R: last at 239250 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 1
+CP R: last fifos r/w/count/hwm: AP->CP 3d/3d/3d/2, CP buf ret 3ef/3ef/3ef/2, CP->AP 3ef/3f1/3f1/25, AP buf ret 3d/3d/3d/3
+CP R: ping 1 (1 sent; <0 refused) at 20037 ms, pool 16654 buf 166c0 doorbell 1; consumed 21038 ms, buffer back 21038 ms
+CP R: rx 957 (rpc 217 log 740 other 0 bad 0), AP bufs back 36; ack 21038 ms, response 21038 ms: result 0 ADC 320 (0x140)
+CP R: rpc 235247 ms buf 1a9c68 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 236248 ms buf 1aa4a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 237249 ms buf 1aace8 size 32: 2 1 125 40 3ffe 1 0 0 0 0 0 0
+CP R: rpc 237249 ms buf 1ab528 size 68: 1 1 125 40 4049 1 40 4049 0 0 40 125
+CP R: rpc 238250 ms buf 1abd68 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 239250 ms buf 1ac5a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: capi2 sw version 1 (1 sent) at 26042 ms buf 166c0: ack 27043 ms, response 27043 ms, 76 bytes
+CP R: sw rsp +0: 1 1 101 40 4109 1 40 4109 0 0 40 101
+CP R: sw rsp +48: 80000001 0 101 b 53353336 3058584c 46310000 0 0 0 0 0
+CP R: sw rsp text: @A@A@S5360XXLF1
+CP R: radio on, step 5
+CP R: radio state: sent 30046 ms, response 31047 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power no-RF: sent 31047 ms, response 33049 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio SIM present: sent 36052 ms, response 37053 ms (x1): result 0, w15 1 w16 ffffffff
+CP R: radio PIN status: sent 37053 ms, response 38054 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power up: sent 38054 ms, response 39055 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio RX level: sent 236248 ms, response 237249 ms (x18): result 0, w15 36 w16 ff
+CP R: indications: RSSI 124, reg GSM 5, reg GPRS 4, network name 0, SIM detect 1, other 27 (last 2423)
+CP R: CP requests 6 (answered 5, unknown 1); SIM LDO op 11 ctrl d0, last activate volt 3 ok 1
+CP R: cp req 32048 ms msg 4b02 tid 1 body 0 0 0 12400 -> 4
+CP R: cp req 33049 ms msg 4b08 tid 2 body 0 3 0 0 -> 1
+CP R: cp req 34050 ms msg 4b06 tid 3 body 0 0 0 0 -> 1
+CP R: cp req 35051 ms msg 41dc tid 4 body 41df 0 68 4 -> 0
+CP R: cp req 72087 ms msg 4b02 tid 5 body 1 0 0 12400 -> 0
+CP R: cp req 148162 ms msg 4b36 tid 0 body 6 7 40b 7 -> ffffffff
+CP R: last reg GSM w15..: 1 5 7 134 73f3 62f2 20 0 1 2 1 1 1
+CP R: last RSSI w0..: 1 3d 0 0 204 | w15..: 1 36 ff 0 0
+CP R: last SIM detect w15..: 1 1 1 7472 656e
+CP R: cp log +0: <RTVMS>Event|sim,start_fn,frame_(RFIC_PCH_MON: findex, sim 00000009 00000000 00000000 00000000)|(RFIC_PCH_MON: findex, s
+CP R: cp log +120: im 00000009 00000000 00000000 00000000)|?q(RFIC_PCH_MON: findex, sim 0000000b 00000000 00000000 00000000)|?r(RFIC_PCH_MO
+CP R: cp log +240: N: findex, sim 0000000b 00000000 00000000 00000000)|(<RTVMS>Event|sim,start_fn,frame_cnt,pre|off 00000100 0005e642 00000
+CP R: cp log +360: 004 00000000)|?z(RFIC_PCH_MON: findex,
+WF H: no connect
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

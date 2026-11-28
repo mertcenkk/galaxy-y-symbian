@@ -1,0 +1,125 @@
+--- log: 284061 chars written ---
+f20
+HD A: 8 shown, 555 outstanding
+HD W MmfAudioServer.exe::EAP thread 7CA189B800000297 Local-c850b3b0 st3
+HD W MmfAudioServer.exe::EAP thread 7CA18A7800000297 Local-c850b470 st3
+HD W MmfAudioServer.exe::EAP thread 7CA263D000000297 Local-c850c0d0 st3
+HD W MmfAudioServer.exe::EAP thread 7CA2649000000297 Local-c850c190 st3
+HD W CFServer.exe::Local-c85767c8 Local-c8576d40 st3
+HD W CFServer.exe::Local-c85c8b10 Local-c85c62b0 st3
+HD W CFServer.exe::Local-c85c8f58 Local-c85ca6e0 st3
+HD W CFServer.exe::Local-c85c93a0 Local-c85ca7e8 st3
+HD W CFServer.exe::Local-c85c97e8 Local-c85ca8f0 st3
+HD W CFServer.exe::Local-c85c9d40 Local-c85ca9f8 st3
+HD W CFServer.exe::Local-c85ca188 Local-c85cab00 st3
+HD W: 11 shown, 11 waiting
+HD Q: 0 shown, 555 outstanding
+HD S: 0 shown, 555 outstanding
+BT R: OK at stage 8, error 0, HCI status -1, LSR errors 0, 17 s after boot, chip on
+BT R: patch OK: 52654 bytes, 271/271 records, 7585 ms; ROM sub 4103; BD_ADDR from card set
+BT R: HCI 6 rev 128c, LMP 6 sub 4103, manufacturer 000f
+BT R: BD_ADDR 02:00:00:00:00:59
+BT R: name "Totoro - BCM4330B1 26 MHz Class 1.5 NoExtLNA FCBGA"
+BT R: transport open, opens 1, irqs 0, rx 0 tx 0 bytes, overflow 0, LSR errors 0
+BT R: LDD to client 0, from client 0, vendor answered 0, negotiations 0, alive 0, ACL 0, bad type 0
+WF R: OK at stage 24, error 0 (step 0, status 00000000), 25 s after boot, 373 ms, WL_REG_ON high, BT_VREG was on
+WF R: host caps 69ed34b4 version 8101 base 52 MHz; OCR a0ffff00 RCA 0001 CCCR 32 card caps 02
+WF R: CIS 01070 manf 02d0 card 4330; CLKCSR d0 after 0 polls; chip id 16434330 (chip 4330 rev 3)
+WF R: cores cc 18000000/18100000 sdiod 18002000/18102000 arm 18003000/18103000 socram 18004000/18104000 rev 13
+WF R: RAM 288 KB (coreinfo 00051030); fw 212209 bytes in 97 ms, verify bad 0; nvram 1229 -> 736 at 47d1c token ff4700b8
+WF R: HT polls 8 CSR d0; shared 22774 flags 00000001 trap 00000000; F2 polls 6 IORDY 06; int 208000c0 mailbox 00040008; 196 ms
+WF R: frames 4 (bad 0, other control 0), tx_max 9 credit 6; ver status 0 flags 00010000, 81 ms
+WF R: first frames (chan<<28|seq<<16|len): 1000000c 0001011c 00020030 0003003c 00000000 00000000 00000000 00000000
+WF R: ver "wl0: Jul 25 2011 14:37:52 version 5.90.100.250 (BTAMP WFD) "
+WF R: MAC 02:00:00:00:00:5a (WLANMAC.TXT used, set 0); up 1 open 0; events 1 data 0 ioctls 3 errors 0 timeouts 0
+WF R: wlanldd: pdd loads 0, ldd loads 0, channels 0, management opens 0
+EV R: focus install, late mark 45 s; 53 events (40 shown), first matches 2 (2 shown), abnormal exits elsewhere 16
+EV F:   2748 D ApsExe.exe:recjar.dll
+EV F:   3287 D ApsExe.exe:recsisx.dll
+EV R:  17071 X xnthemeserver.exe::xnthemeserver exit 0 -11 Kill
+EV R:  17312 C Ncnlist.exe:SWInstCli.dll
+EV R:  17324 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  18911 X SATSERVER.EXE::Main exit 0 -11 Kill
+EV R:  20078 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20110 C ALWAYSONLINESTARTER.exe:SWInstCli.dll
+EV R:  20113 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20197 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20204 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20286 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20293 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20386 X usbsvr.exe::!usbman exit 0 -1 Kill
+EV R:  20390 X UsbWatcher.exe::UsbWatcher exit 0 -1 Kill
+EV R:  20646 C SystemAMSCore.EXE:MIDP2InstallationPlugin.dll
+EV R:  21444 C MIDP2SilentMIDletInstall.exe:SWInstCli.dll
+EV R:  21444 C MIDP2SilentMIDletInstall.exe:MIDP2SilentMIDletInstal
+EV R:  21496 X epos_omasupllistener.exe::SUPLListener exit 0 -5 Kill
+EV R:  24337 C Welcome.exe:SWInstCli.dll
+EV R:  25717 C menu3.exe:SWInstCli.dll
+EV R:  26669 C Phonebook2.exe:SWInstCli.dll
+EV R:  26943 C vcommandmanager:SWInstCli.dll
+EV R:  28314 C Mce.exe:SWInstCli.dll
+EV R:  31301 C ClockApp.exe:SWInstCli.dll
+EV R:  33003 C vcommandmanager:SWInstCli.dll
+EV R:  45370 D !MsvServer:smsdetailsplugin.dll
+EV R:  50403 D !MsvServer:smsdetailsplugin.dll
+EV R:  55434 D !MsvServer:smsdetailsplugin.dll
+EV R:  60466 D !MsvServer:smsdetailsplugin.dll
+EV R:  65497 D !MsvServer:smsdetailsplugin.dll
+EV R:  70527 D !MsvServer:smsdetailsplugin.dll
+EV R:  75559 D !MsvServer:smsdetailsplugin.dll
+EV R:  80590 D !MsvServer:smsdetailsplugin.dll
+EV R:  85621 D !MsvServer:smsdetailsplugin.dll
+EV R:  90652 D !MsvServer:smsdetailsplugin.dll
+EV R:  95684 D !MsvServer:smsdetailsplugin.dll
+EV R: 100715 D !MsvServer:smsdetailsplugin.dll
+EV R: 105746 D !MsvServer:smsdetailsplugin.dll
+EV R: 110783 D !MsvServer:smsdetailsplugin.dll
+EV R: 115808 D !MsvServer:smsdetailsplugin.dll
+EV R: 120840 D !MsvServer:smsdetailsplugin.dll
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 0a36 1b02 0909 0913 0801 091d 0923 3111
+MD R: requests (res<<8|msg): 091d 3106 091d 0867 091d 540d 091d 1b29
+MD R: requests (res<<8|msg): 5473 540d 091d 5450 540d 091d 4706 3a20
+MD R: requests (res<<8|msg): 0128 3a20 0128 4706 3a20 4706 3a20 3a28
+MD A: 10 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 10: ms res len xN: [9..]
+MD A: 10276 0b 12 x1: 000100
+MD A: 10280 f3 12 x1: 300000
+MD A: 10330 0b 12 x1: 000100
+MD A: 10331 0b 24 x1: 140105000000010308070000000000
+MD A: 10409 0b 24 x1: 140105000000010308080000000000
+MD A: 10410 0b 24 x1: 140102000000010308010300000000
+MD A: 10410 0b 24 x1: 1401020000000103080104df420000
+MD A: 13072 0b 24 x1: 140105000000010308050000800000
+MD A: 13073 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 13074 0b 16 x1: 19010505000000
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 2 s: ............................................................
+AU R: loudness from 62 s: ............................................................
+BL R: 21 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 1
+BL R: 68974 A3 | 69003 D1 | 69003 R5 | 84082 D0
+BL R: 84084 R5 | 84086 A0 | 84096 D0 | 84098 R0
+BL R: 114261 D1 | 114262 R7 | 114263 A3 | 117019 D1
+BL R: 117030 R30 | 117031 A9 | 117037 D1 | 117037 I7
+CP R: image marker babeface (present); 120 samples; CP sent on 1 of them (first 21038 ms, last 21038 ms); crash changes 0, handshake changes 0; IRQ95 first raised 21038 ms
+CP R: boot at 17 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 0
+CP R: boot fifos r/w/count/hwm: AP->CP 19/19/19/1, CP buf ret 34/34/34/1, CP->AP 34/34/34/4, AP buf ret 19/19/19/2
+CP R: last at 120134 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 0
+CP R: last fifos r/w/count/hwm: AP->CP 1a/1a/1a/1, CP buf ret 37/37/37/2, CP->AP 37/37/37/4, AP buf ret 1a/1a/1a/2
+CP R: ping 1 (1 sent; <0 refused) at 20037 ms, pool 16654 buf 166c0 doorbell 1; consumed 21038 ms, buffer back 21038 ms
+CP R: rx 3 (rpc 2 log 1 other 0 bad 0), AP bufs back 1; ack 21038 ms, response 21038 ms: result 0 ADC 318 (0x13e)
+CP R: rpc 21038 ms buf 1b07a8 size 32: 2 2 100 0 3ffe 1 0 0 0 0 0 0
+CP R: rpc 21038 ms buf 1b0fe8 size 64: 1 ee 100 0 4b33 1 0 0 0 1 13e 0
+CP R: cp log: ([CP][RPC DE] msgid=0x4b32 str=MSG_HAL_ADC_CTRL_REQ tid 6 cid 0 |([CP][RPC EN] msgid=0x3ffe str=MSG_CAPI2_ACK_RSP tid 6 cid 0 |(HandleSysReqMsg msg=0x4b32 clientID=0 ret=0|([CP][RPC EN] msgid=0x4b33
+WF H: no connect
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
