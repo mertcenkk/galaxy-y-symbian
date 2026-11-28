@@ -183,10 +183,17 @@ Found on the way (each with a regression test in `tests/test_cp_live_net.py`):
 - operator name: `MSG_MS_PLMN_NAME_REQ` 0x4042 {raw mcc, raw mnc, lac, 0} once per registered PLMN; response
   w15 coding, w16 length, name from w17 (here "Vodafone", coding 0, type 4 = the CP's table); numeric fallback.
 
-Handset (cp-1128-run13.log): S60 shows Vodafone and live bars, stays responsive. Open: lag after switching on
-"cell info display" (cell broadcast / cell info requests the fake does not answer: not yet traced, the chord
-report has outgrown the 8 KB ring), USSD (`*123#`: PN_SS to CAPI2 SS bridge needed), calls, SMS, packet data.
+Handset (cp-1128-run13.log): S60 shows Vodafone and live bars, stays responsive.
 
-Next steps, in order: IPC re-attach (our own code from this spec), RPC/XDR,
-and a minimal CAPI2 (radio on, registration, RSSI, operator name) logged on the chord; then the mapping into
-the fake modem's ISI replies so S60 shows bars and the operator.
+## Settings exit fix, RF-on online status, and USSD bridge (2026-11-28)
+
+- **Settings → Connectivity → Mobile network exit freeze**:
+  - `SatSystemState.dll+0xaac` (`0x81c0c254`, `tools/totoro/totoro-5800/sat-regstatus.txt`): `CbsServer` queries `SatServer`, which waited in a nested `CActiveSchedulerWait` on ETel `20092` (`NotifyNetworkRegistrationStatusChange`); `COMMONTSY` (`0x821fe19c`) drops unchanged `0A 02` indications (`cmp r1, r0; beq`), so a late-starting `SatServer` hung forever. Returning `RegisteredOnHomeNetwork` (`5`) unblocks `SatServer` without touching `COMMONTSY`.
+  - Unanswered Mobile network requests (`qembian-patches/modem-net-settings.patch`): `GSNetworkPlugin` sends `15 0E` (`MTC_RAT_INFO_QUERY` → `15 71 {02, 00}` GSM-only, completing `ECustomGetCurrentSystemNetworkModesIPC` at `nokiatsy 0x809a9398`), `09 21` (SIM SPN → `09 22 {svc, 24}`), and `09 BE` (SIM CustomAPI read → `09 BF {svc, 24, 0..}`, 32 bytes zero-padded for `nokiatsy 0x809a8c1e`). With these answered, Settings → Connectivity → Mobile network exits cleanly on hardware.
+- **Dialer "phone is in offline mode"**: `replies-bb5.txt` answered `15 16` (`MTC_RF_STATUS_QUERY_REQ`) with `79 {00, 00}`; `nokiatsy 0x809936c2` maps byte `[10] == 0` to `4` (RF off / offline) and `!= 0` to `3` (RF on / online). `modem-net-settings.patch` now answers `15 16` with `79 {01, 00}` when `sim_present` and `mtc_state == 0x01`.
+- **USSD bridge (`PN_SS` ↔ Broadcom CAPI2 SS)**:
+  - `syborg_modem_core.c` (`zz-modem-live-net.patch`): `06 04`/`06 14` (`SS_GSM_USSD_SEND_REQ` / `NO_FDN`, `nokiatsy 0x809a5f92`) replies `06 05 {dcs, type, 00}` and calls `s->ussd_send`; `sybmodem_net_fire` polls `s->ussd_take` and sends `06 06` (`SS_GSM_USSD_RECEIVE_IND`, `nokiatsy 0x809a6040`).
+  - `totoro_cp.cpp` + `totoro_modem.cpp`: GSM 7-bit unpack/pack (`UssdUnpack7`/`UssdPack7`) bridging to `MSG_SS_SENDUSSDCONNECTREQ_REQ` (`0x3B22`, resp `0x0B01`), `MSG_SS_SENDUSSDDATA_REQ` (`0x3B24`), `MSG_SS_ENDUSSDCONNECTREQ_REQ` (`0x3B28`), and decoding `MSG_USSD_CALLINDEX_IND` (`0x0B03`), `MSG_USSD_DATA_IND/RSP` (`0x0B00`/`0x0B01`), and `MSG_USSD_SESSION_END_IND` (`0x0B02`).
+  - Handset: dialing `*123#` on Vodafone TR no longer rejects as offline and completes ("Done").
+
+Next milestones: voice calls, SMS, and packet data over the CP bridge.

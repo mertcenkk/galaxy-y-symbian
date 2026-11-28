@@ -113,6 +113,14 @@ static TUint32 NetRegUpdates, NetRssiUpdates;
 const TUint32 KMsgPlmnName = 0x4042, KNameTid = 0x1F0;
 static TUint32 NetRawMcc, NetRawMnc, NameAskedFor = 0xFFFFFFFF, NameSentMs, NameRspMs, NameCoding, NameType;
 static char NetName[16];
+// USSD (PN_SS 06 04/05/06 <-> CAPI2 SS): MSG_SS_SENDUSSDCONNECTREQ_REQ 0x3B22 / SENDUSSDDATA 0x3B24 -> 0x0B01/0x0B00
+const TUint32 KMsgUssdConnect = 0x3B22, KMsgUssdData = 0x3B24, KMsgUssdEnd = 0x3B28, KMsgUssdEndRsp = 0x3B29;
+const TUint32 KMsgUssdDataInd = 0x0B00, KMsgUssdDataRsp = 0x0B01, KMsgUssdEndInd = 0x0B02, KMsgUssdCallIdxInd = 0x0B03;
+static TUint8 UssdCallIndex = 0xFF;
+static TUint32 UssdTid = 0x200, UssdTxCount, UssdRxCount, UssdLastSvc, UssdLastErr;
+static TBool UssdTxPending, UssdRxReady;
+static TUint8 UssdTxType, UssdTxLen, UssdTxStr[161];
+static TUint8 UssdRxDcs, UssdRxType, UssdRxLen, UssdRxBuf[160];
 static TUint8 NetNameLen;
 // requests from the CP and what we answered
 struct SCpReq { TUint32 iMs, iMsg, iTid, iB0, iB1, iB2, iB3, iAnswer; };
@@ -377,6 +385,8 @@ static void ServeCpRequest(TUint32 aData, TUint32 aSize, TUint32 aNow)
 	r.iAnswer = answer;
 	}
 
+static void UssdHandleRsp(TUint32 aMsg, TUint32 aData, TUint32 aSize);
+
 // what the CP sent us: decode, then hand every CP buffer straight back (free FIFO 0x1048)
 static void DrainToAp(TUint32 aNow)
 	{
@@ -461,6 +471,9 @@ static void DrainToAp(TUint32 aNow)
 			// w17.. 60 bytes, w32 name type (0 invalid .. 4 table); short name w34.., w53 found
 			if (x.iW[0] == 1 && x.iW[2] == KNameTid && x.iW[4] == KMsgPlmnName + 1 && size >= 4 * 33)
 				NameResponse(data, size, aNow);
+			if (x.iW[0] == 1 && (x.iW[4] == KMsgUssdDataInd || x.iW[4] == KMsgUssdDataRsp ||
+				x.iW[4] == KMsgUssdEndInd || x.iW[4] == KMsgUssdCallIdxInd))
+				UssdHandleRsp(x.iW[4], data, size);
 			if (x.iW[2] == KSwTid && x.iW[4] == KMsgAck && !SwAckMs)
 				SwAckMs = aNow;
 			if (x.iW[2] == KSwTid && x.iW[4] == KMsgSwVerRsp && !SwRspMs)
@@ -571,20 +584,224 @@ static TBool SendRequest(const TUint32* aWords, TInt aN, TUint32& aBuf, TUint32&
 	return ETrue;
 	}
 
-// a CAPI2 request: RPC header, CAPI2 header {client, msg, response msg (= msg + 1), result}, ClientInfo {client,
+// a CAPI2 request: RPC header, CAPI2 header {client, msg, response msg, result}, ClientInfo {client,
 // ref = tid, dialog 0x80000000 | n, SIM 0, reserved = tid}, then the message's own XDR body (aN words, may be 0)
-static TBool SendCapi2(TUint32 aMsg, TUint32 aTid, const TUint32* aBody, TInt aN, TUint32& aBuf)
+static TBool SendCapi2Ex(TUint32 aMsg, TUint32 aRespId, TUint32 aTid, const TUint32* aBody, TInt aN, TUint32& aBuf)
 	{
-	TUint32 req[15 + 8] = {
+	TUint32 req[15 + 48] = {
 		0, 1, aTid, KCapi2Client, aMsg, 1,
-		KCapi2Client, aMsg, aMsg + 1, 0,
+		KCapi2Client, aMsg, aRespId, 0,
 		KCapi2Client, aTid, 0x80000000u | Dialog++, 0, aTid };
-	if (aN > 8)
+	if (aN > 48)
 		return EFalse;
 	for (TInt i = 0; i < aN; i++)
 		req[15 + i] = aBody[i];
 	TUint32 bell = 0;
 	return SendRequest(req, 15 + aN, aBuf, bell);
+	}
+
+static TBool SendCapi2(TUint32 aMsg, TUint32 aTid, const TUint32* aBody, TInt aN, TUint32& aBuf)
+	{
+	return SendCapi2Ex(aMsg, aMsg + 1, aTid, aBody, aN, aBuf);
+	}
+
+// ---- USSD (PN_SS 06 04/05/06 <-> Broadcom CAPI2 SS)
+
+static TInt UssdUnpack7(const TUint8* aIn, TInt aInLen, TUint8* aOut, TInt aMaxOut)
+	{
+	TInt n = (aInLen * 8) / 7;
+	if (n > aMaxOut)
+		n = aMaxOut;
+	for (TInt i = 0; i < n; i++)
+		{
+		const TInt bit = i * 7, b = bit >> 3, sh = bit & 7;
+		TUint8 v = (TUint8)((aIn[b] >> sh) & 0x7F);
+		if (sh > 1 && b + 1 < aInLen)
+			v |= (TUint8)((aIn[b + 1] << (8 - sh)) & 0x7F);
+		if (v == 0x00)
+			v = '@';
+		else if (v == 0x11)
+			v = '_';
+		aOut[i] = v;
+		}
+	if (n > 0 && (n & 7) == 0 && (aOut[n - 1] == 0x0D || aOut[n - 1] == '@'))
+		--n;
+	return n;
+	}
+
+static TInt UssdPack7(const TUint8* aIn, TInt aInLen, TUint8* aOut, TInt aMaxOut)
+	{
+	if (aInLen <= 0)
+		return 0;
+	TInt outLen = (aInLen * 7 + 7) / 8;
+	if (outLen > aMaxOut)
+		{
+		outLen = aMaxOut;
+		aInLen = (outLen * 8) / 7;
+		}
+	for (TInt i = 0; i < outLen; i++)
+		aOut[i] = 0;
+	for (TInt i = 0; i < aInLen; i++)
+		{
+		TUint8 v = aIn[i] & 0x7F;
+		if (v == '@')
+			v = 0x00;
+		else if (v == '_')
+			v = 0x11;
+		const TInt bit = i * 7, b = bit >> 3, sh = bit & 7;
+		aOut[b] |= (TUint8)(v << sh);
+		if (sh > 1 && b + 1 < outLen)
+			aOut[b + 1] |= (TUint8)(v >> (8 - sh));
+		}
+	if ((aInLen & 7) == 7 && outLen > 0)
+		aOut[outLen - 1] |= (TUint8)(0x0D << 1);		// 3GPP 23.038 7-bit <CR> padding
+	return outLen;
+	}
+
+void TotoroCpUssdSend(TUint8 aDcs, TUint8 aType, const TUint8* aData, TInt aLen)
+	{
+	UssdTxType = aType;
+	TInt n = 0;
+	if (aType != 5 && aData && aLen > 0)
+		{
+		if (aDcs == 0x0F || (aDcs & 0xF0) == 0x00)
+			n = UssdUnpack7(aData, aLen, UssdTxStr, 160);
+		else
+			{
+			n = aLen > 160 ? 160 : aLen;
+			for (TInt i = 0; i < n; i++)
+				UssdTxStr[i] = aData[i];
+			}
+		}
+	UssdTxStr[n] = 0;
+	UssdTxLen = (TUint8)n;
+	UssdTxPending = ETrue;
+	}
+
+TBool TotoroCpUssdTake(TUint8& aDcs, TUint8& aType, TUint8* aData, TUint8& aLen)
+	{
+	if (!UssdRxReady)
+		return EFalse;
+	aDcs = UssdRxDcs;
+	aType = UssdRxType;
+	aLen = UssdRxLen;
+	for (TInt i = 0; i < aLen; i++)
+		aData[i] = UssdRxBuf[i];
+	UssdRxReady = EFalse;
+	return ETrue;
+	}
+
+static void UssdTick()
+	{
+	if (!UssdTxPending)
+		return;
+	UssdTxPending = EFalse;
+	++UssdTxCount;
+	TUint32 buf = 0;
+	const TUint32 tid = UssdTid++;
+	if (UssdTxType == 5)
+		{
+		if (UssdCallIndex != 0xFF)
+			{
+			const TUint32 body[1] = { UssdCallIndex };
+			SendCapi2Ex(KMsgUssdEnd, KMsgUssdEndRsp, tid, body, 1, buf);
+			UssdCallIndex = 0xFF;
+			}
+		return;
+		}
+	if (UssdCallIndex == 0xFF)
+		{
+		// MSG_SS_SENDUSSDCONNECTREQ_REQ: xdr_pointer(1), used_size, xdr_opaque(161 -> 41 words), dcs
+		TUint32 body[44];
+		for (TInt i = 0; i < 44; i++)
+			body[i] = 0;
+		body[0] = 1;
+		body[1] = UssdTxLen;
+		for (TInt i = 0; i < UssdTxLen && i < 161; i++)
+			body[2 + (i >> 2)] |= (TUint32)UssdTxStr[i] << (24 - 8 * (i & 3));
+		body[43] = 0x0F;
+		SendCapi2Ex(KMsgUssdConnect, KMsgUssdDataRsp, tid, body, 44, buf);
+		}
+	else
+		{
+		// MSG_SS_SENDUSSDDATA_REQ: ussd_id, dcs, dlen, xdr_bytes(dlen + 1)
+		TUint32 body[4 + 41];
+		const TInt blen = UssdTxLen + 1;
+		const TInt words = (blen + 3) >> 2;
+		for (TInt i = 0; i < 4 + words; i++)
+			body[i] = 0;
+		body[0] = UssdCallIndex;
+		body[1] = 0x0F;
+		body[2] = UssdTxLen;
+		body[3] = (TUint32)blen;
+		for (TInt i = 0; i < UssdTxLen && i < 160; i++)
+			body[4 + (i >> 2)] |= (TUint32)UssdTxStr[i] << (24 - 8 * (i & 3));
+		SendCapi2Ex(KMsgUssdData, KMsgUssdDataRsp, tid, body, 4 + words, buf);
+		}
+	}
+
+static void UssdHandleRsp(TUint32 aMsg, TUint32 aData, TUint32 aSize)
+	{
+	if (aMsg == KMsgUssdCallIdxInd)
+		{
+		if (aSize >= 68 && Be(aData + 4 * 15) == 1)
+			UssdCallIndex = (TUint8)Be(aData + 4 * 16);
+		return;
+		}
+	if (aMsg == KMsgUssdEndInd)
+		{
+		UssdCallIndex = 0xFF;
+		return;
+		}
+	// MSG_USSD_DATA_IND (0x0B00) / MSG_USSD_DATA_RSP (0x0B01): pointer w15, call_index w16,
+	// service_type w17, err_code w22, code_type w23, dcs w24, used_size w25, string @ w26
+	if (aSize < 4 * 26 || Be(aData + 4 * 15) != 1)
+		return;
+	++UssdRxCount;
+	const TUint32 idx = Be(aData + 4 * 16);
+	const TUint32 svc = Be(aData + 4 * 17);
+	const TUint32 err = Be(aData + 4 * 22);
+	const TUint32 ctype = Be(aData + 4 * 23);
+	const TUint32 ulen = Be(aData + 4 * 25);
+	UssdLastSvc = svc;
+	UssdLastErr = err;
+	if (svc == 0 || svc == 9)			// USSD_REQUEST / USSD_REGISTRATION (interactive)
+		{
+		UssdCallIndex = (TUint8)idx;
+		UssdRxType = 2;					// SS_GSM_USSD_COMMAND (Reply + Cancel)
+		}
+	else if (svc == 1 || svc == 2 || svc == 5)	// NOTIFICATION / RETURN_RESULT
+		{
+		if (svc == 5)
+			UssdCallIndex = 0xFF;
+		UssdRxType = 3;					// SS_GSM_USSD_NOTIFY (OK dialog)
+		}
+	else
+		{
+		UssdCallIndex = 0xFF;
+		UssdRxType = 5;					// SS_GSM_USSD_END (release)
+		}
+	TInt n = (TInt)ulen;
+	if (n < 0) n = 0;
+	if (n > 160) n = 160;
+	if ((TUint32)(4 * 26 + n) > aSize)
+		n = aSize > 4 * 26 ? (TInt)(aSize - 4 * 26) : 0;
+	TUint8 raw[160];
+	for (TInt i = 0; i < n; i++)
+		raw[i] = *(volatile const TUint8*)(IpcBase + aData + 4 * 26 + i);
+	if (ctype == 0x80 || ctype == 0xF0)		// UCS-2
+		{
+		UssdRxDcs = 0x48;
+		UssdRxLen = (TUint8)n;
+		for (TInt i = 0; i < n; i++)
+			UssdRxBuf[i] = raw[i];
+		}
+	else
+		{
+		UssdRxDcs = 0x0F;
+		UssdRxLen = (TUint8)UssdPack7(raw, n, UssdRxBuf, 160);
+		}
+	UssdRxReady = ETrue;
 	}
 
 static TBool SendCapi2Empty(TUint32 aMsg, TUint32 aTid, TUint32& aBuf)
@@ -735,6 +952,7 @@ static void CpTimerFn(TAny*)		// timer IDFC: uncached memory and INTC accesses o
 			{
 			RadioTick(s.iMs);
 			NameTick(s.iMs);
+			UssdTick();
 			}
 		}
 	Last = s;
@@ -856,6 +1074,9 @@ void TotoroCpReport()
 	nm[i] = 0;
 	Kern::Printf("CP R: live net: reg %02x RXLEV %d, operator \"%s\" (name asked %d ms, answered %d ms, coding %x type %d)",
 				 NetReg, NetRxLev, nm, NameSentMs, NameRspMs, NameCoding, NameType);
+	if (UssdTxCount || UssdRxCount)
+		Kern::Printf("CP R: ussd tx %d rx %d idx %x svc %x err %x", UssdTxCount, UssdRxCount, UssdCallIndex, UssdLastSvc,
+					 UssdLastErr);
 	}
 	{
 	TInt op, ldo, lastVolt, lastOk;

@@ -203,6 +203,23 @@ static bool HostLiveNet(void*, SybModemLiveNet* aNet)
 	return true;
 	}
 
+static void HostUssdSend(void*, uint8_t aDcs, uint8_t aType, const uint8_t* aData, int aLen)
+	{
+	if (LiveNetOn)
+		TotoroCpUssdSend(aDcs, aType, aData, aLen);
+	}
+
+static bool HostUssdTake(void*, uint8_t* aDcs, uint8_t* aType, uint8_t* aData, uint8_t* aLen)
+	{
+	TUint8 dcs = 0, type = 0, len = 0;
+	if (!LiveNetOn || !TotoroCpUssdTake(dcs, type, aData, len))
+		return false;
+	*aDcs = dcs;
+	*aType = type;
+	*aLen = len;
+	return true;
+	}
+
 static const SybModemHost ModemHost =
 	{
 	HostSetIrq, HostTimerMod, HostTimerDel, HostGuestError, HostPower,
@@ -841,6 +858,8 @@ TInt TotoroModemInit()
 	AudioReport = ConfigInt("md.audio", 0) != 0;
 	LiveNetOn = ConfigInt("cp.live", 1) != 0;
 	Modem->live_net = HostLiveNet;
+	Modem->ussd_send = HostUssdSend;
+	Modem->ussd_take = HostUssdTake;
 	if (LiveNetOn)
 		{
 		Modem->net_timer = new SybModemTimer(&sybmodem_net_fire, Modem);

@@ -137,6 +137,17 @@ class TestPatch(unittest.TestCase):
         self.assertGreaterEqual(l00, 8 + 2 * n)
         self.assertEqual(msg[sb + l00], 0x09)
 
+    def test_registration_is_refreshed_for_late_notify_requests(self):
+        # Regression (2026-11-28, cp-1128-run13/15.log; QEMU 5800 with the virtual SIM): Settings froze on exit and
+        # "cell info display" lagged: CbsServer waited on SatServer, which waits for ETel 20092
+        # (NotifyNetworkRegistrationStatusChange) to complete with Home/Roaming. nokiatsy completes it on every
+        # 0A 01/02 with sub-block 00, but only for a notify already pending; the fake sent 0A 02 only on a change,
+        # before SatServer armed its notify. The registration now goes out every 15th net_fire (30 s).
+        text = PATCH.read_text(encoding="utf-8")
+        self.assertIn("+    bool refresh = (++s->net_ticks % 15) == 0;", text)
+        self.assertRegex(text, r"\+    bool reg = !s->net_sent_valid \|\| refresh \|\|")
+        self.assertIn("+    uint32_t net_ticks;", text)
+
     def test_live_hook_stays_out_of_dtmf_context(self):
         # Regression (2026-11-28): live_net first went at the tail of SybModemHost, right after the snd_beep line that
         # modem-dtmf.patch adds; that changed dtmf's context, hybrid.py's reverse dry run no longer saw dtmf as
@@ -150,6 +161,22 @@ class TestPatch(unittest.TestCase):
         for line in hunk.splitlines()[3:]:             # dtmf's header context must survive our patch unchanged
             if line.startswith(" ") and line.strip():
                 self.assertNotIn("-" + line[1:] + "\n", text)
+
+    def test_net_settings_and_rf_on_patch(self):
+        mns = (PATCH.parent / "modem-net-settings.patch").read_text(encoding="utf-8")
+        self.assertIn("case 0x21:", mns)
+        self.assertIn("case 0xbe:", mns)
+        self.assertIn("case 0x0e:", mns)
+        self.assertIn("case 0x16:", mns)
+
+    def test_ussd_hooks_in_patch_and_cp(self):
+        text = PATCH.read_text(encoding="utf-8")
+        self.assertIn("s->ussd_send", text)
+        self.assertIn("s->ussd_take", text)
+        src = SRC.read_text(encoding="utf-8")
+        self.assertIn("KMsgUssdConnect = 0x3B22", src)
+        self.assertIn("TotoroCpUssdSend", src)
+        self.assertIn("TotoroCpUssdTake", src)
 
 
 if __name__ == "__main__":

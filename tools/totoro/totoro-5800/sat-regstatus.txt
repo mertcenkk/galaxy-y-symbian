@@ -1,0 +1,8 @@
+# CSatSNetworkRegistrationStatus::GetNetworkRegistrationStatus (SatSystemState.dll):
+# When CbsServer (opened by Settings -> Connectivity -> Mobile network) queries SatServer,
+# SatSystemState waits in a nested CActiveSchedulerWait on ETel 20092
+# (NotifyNetworkRegistrationStatusChange) until status transitions to Home (5) or Roaming (7).
+# Because COMMONTSY (0x821fe19c) ignores unchanged 0A 02 indications, a late-starting
+# SatServer hangs forever (deadlocking CbsServer -> Settings exit).
+# Return RegisteredOnHomeNetwork (5) immediately without blocking.
+SatSystemState.dll+0xaac  10b50400  05207047

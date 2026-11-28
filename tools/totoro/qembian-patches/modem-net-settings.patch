@@ -1,0 +1,39 @@
+--- a/src/qemu-syborg/hw/arm/syborg_modem_core.c
++++ b/src/qemu-syborg/hw/arm/syborg_modem_core.c
+@@ -427,6 +427,16 @@
+             return true;
+         }
+         return false;
++    case 0x21: {                    /* SIM SPN read {2C 00} -> 22 {svc, 24 not available} */
++        const uint8_t d[6] = { svc, 0x24, 0, 0, 0, 0 };
++        modem_reply(s, ch, RES_SIM, tid, 0x22, d, sizeof(d));
++        return true;
++    }
++    case 0xbe: {                    /* SIM CustomAPI read -> BF {svc, 24 not available, 0..} (nokiatsy 0x809a8c1e) */
++        uint8_t d[32] = { svc, 0x24 };
++        modem_reply(s, ch, RES_SIM, tid, 0xbf, d, sizeof(d));
++        return true;
++    }
+     case 0xbc: {                    /* SMS parameters (SMSP) read {svc, 0} for ETel 22028 GetSmspListPhase1 ->
+                                        BD {svc, 24 not available}: nokiatsy 0x80e903da completes the request with
+                                        -2 and reads nothing past [11]; {01 01 00} would start a service-52 read
+@@ -1158,9 +1168,19 @@
+         case 0x04:
+             modem_reply(s, ch, res, tid, 0x67, z, 2);
+             return;
++        case 0x0e: {                /* MTC_RAT_INFO_QUERY -> 71 {2 = GSM only, 0} (nokiatsy 0x809a9398, Settings -> Mobile network) */
++            const uint8_t d[2] = { 0x02, 0x00 };
++            modem_reply(s, ch, res, tid, 0x71, d, 2);
++            return;
++        }
+         case 0x12:
+             modem_reply(s, ch, res, tid, 0x75, z, 2);
+             return;
++        case 0x16: {                /* MTC_RF_STATUS_QUERY_REQ -> 79 {1 = RF on, 0 = RF off} (nokiatsy 0x809936c2) */
++            const uint8_t d[2] = { (sim_present(s) && s->mtc_state == 0x01) ? 0x01 : 0x00, 0x00 };
++            modem_reply(s, ch, res, tid, 0x79, d, 2);
++            return;
++        }
+         }
+     } else if (res == RES_SIM) {
+         if (sim_present(s) && sim_request(s, ch, m, len, tid, id)) {

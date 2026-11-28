@@ -19,7 +19,7 @@
  /* what the core needs from its host */
  typedef struct SybModemHost {
      void (*set_irq)(void *ctx, int port, int level);
-@@ -133,6 +145,18 @@
+@@ -133,6 +145,23 @@
      uint32_t df_drops;
      ModemReply *replies;
      unsigned nreplies;
@@ -30,15 +30,20 @@
 +    SybModemLiveNet net_sent;       /* what the phone was last told */
 +    uint8_t net_sent_valid;
 +    uint32_t net_key;               /* the channel that last asked PN_NETWORK for registration or RSSI */
++    uint32_t net_ticks;             /* net_fire calls: the registration is re-sent every 15th (30 s) */
 +    /* the last 16 messages delivered to channel 7 (the TSY), for a host's crash report: the host stamps now_ms
 +       before each call into the core */
 +    uint32_t now_ms;
 +    struct { uint32_t ms; uint8_t ch, res, id, len; uint8_t d[12]; } dlog[16];
 +    uint32_t dlog_n;
++    /* USSD bridge (PN_SS 06 04/14 -> 05 + 06 IND) */
++    void (*ussd_send)(void *ctx, uint8_t dcs, uint8_t type, const uint8_t *data, int len);
++    bool (*ussd_take)(void *ctx, uint8_t *dcs, uint8_t *type, uint8_t *data, uint8_t *len);
++    uint32_t ussd_key;
  } SyborgModemState;
  
  /* set-up: host and config first, then the host creates the timers (late[i].timer with sybmodem_late_fire
-@@ -149,6 +173,7 @@
+@@ -149,6 +178,7 @@
  void sybmodem_late_fire(void *late);
  void sybmodem_power_fire(void *s);
  void sybmodem_sms_fire(void *s);
@@ -127,7 +132,7 @@
  }
  
  /* PN_SIM with a SIM: true when answered */
-@@ -1010,7 +1052,7 @@
+@@ -1020,7 +1062,7 @@
  /* PN_MODEM_NETWORK with a SIM: registered on the home network */
  static bool net_request(SyborgModemState *s, uint32_t ch, uint8_t tid, uint8_t id)
  {
@@ -136,7 +141,7 @@
      switch (id) {
      case 0x00:                      /* NET_MODEM_REG_STATUS_GET -> RESP 02 */
          modem_reply(s, ch, 0xc8, tid, 0x02, d, net_reg_payload(s, d));
-@@ -1051,7 +1093,7 @@
+@@ -1061,7 +1103,7 @@
                                         the N8 TSY does not subscribe to C8 01 but handles it */
          return;
      }
@@ -145,10 +150,29 @@
      c->ind_sent |= 1u << 31;
      modem_reply(s, ch, 0xc8, 0x00, 0x01, d, net_reg_payload(s, d));
      modem_log(s, ch, "ch %u SIM: registration indication", CH_NUM(ch));
-@@ -1359,12 +1401,22 @@
-     if (res == 0xc8 && sim_present(s) && net_request(s, ch, tid, id)) {
+@@ -1376,15 +1418,41 @@
+         modem_reply(s, ch, res, tid, 0x0d, d, 6);
          return;
      }
++    if (res == 0x06 && sim_present(s) && (id == 0x04 || id == 0x14)) {
++        /* PN_SS SS_GSM_USSD_SEND_REQ (04) / NO_FDN (14) -> 05 {dcs, type, 0} + host bridge (nokiatsy 0x809a5f92) */
++        uint8_t dcs = len > 10 ? m[10] : 0x0f;
++        uint8_t utype = len > 11 ? m[11] : 1;
++        int ulen = len > 12 ? m[12] : 0;
++        if (13 + ulen > len) {
++            ulen = len > 13 ? len - 13 : 0;
++        }
++        s->ussd_key = ch;
++        const uint8_t r[3] = { dcs, utype, 0x00 };
++        modem_reply(s, ch, 0x06, tid, 0x05, r, 3);
++        if (s->ussd_send) {
++            s->ussd_send(s->host_ctx, dcs, utype, len > 13 ? m + 13 : NULL, ulen);
++        }
++        return;
++    }
+     if (res == 0xc8 && sim_present(s) && net_request(s, ch, tid, id)) {
++        return;
++    }
 +    SybModemLiveNet ln;
 +    if (res == 0x0a && sim_present(s) && id == 0x0b && modem_live_net(s, &ln)) {
 +        /* NET_RSSI_GET -> 0C {OK, 1 sb: 04 RSSI_CURRENT {percent, dBm}} with a real modem's signal (N95 nokiatsy
@@ -156,8 +180,8 @@
 +        const uint8_t r[6] = { 0x00, 0x01, 0x04, 0x04, ln.rssi_pct, ln.rssi_dbm };
 +        s->net_key = ch;
 +        modem_reply(s, ch, res, tid, 0x0c, r, 6);
-+        return;
-+    }
+         return;
+     }
      if (res == 0x0a && sim_present(s) && (id == 0x00 || id == 0x36)) {
          /* PN_NETWORK (S60 3rd/5th, N95): the same registration as PN_MODEM_NETWORK, in the old numbering:
             REG_STATUS_GET 00 -> 01 + REG_STATUS_IND 02 (the N95's NOKIATSY 0x808dd3c0 reads the same sub-blocks
@@ -169,10 +193,33 @@
              int n = net_reg_payload(s, d);
              modem_reply(s, ch, res, tid, 0x01, d, n);
              modem_reply(s, ch, res, 0x00, 0x02, d, n);
-@@ -1544,6 +1596,52 @@
-     modem_sms_flush(opaque);
+@@ -1574,6 +1642,21 @@
+     if (s->net_timer) {
+         modem_timer_mod(s, s->net_timer, 2000);
+     }
++    if (sim_present(s) && s->ussd_take) {
++        uint8_t dcs = 0x0f, utype = 3, ulen = 0, udata[160];
++        if (s->ussd_take(s->host_ctx, &dcs, &utype, udata, &ulen)) {
++            uint32_t uch = s->ussd_key ? s->ussd_key : s->net_key;
++            if (uch) {
++                uint8_t umsg[3 + 160];
++                umsg[0] = dcs;
++                umsg[1] = utype;
++                umsg[2] = ulen;
++                if (ulen > 160) ulen = 160;
++                memcpy(umsg + 3, udata, ulen);
++                modem_reply(s, uch, 0x06, 0x00, 0x06, umsg, 3 + ulen);
++            }
++        }
++    }
+     if (!sim_present(s) || !modem_live_net(s, &n)) {
+         return;
+     }
+@@ -1616,6 +1699,58 @@
+     s->net_sent_valid = 1;
  }
  
++
 +/* Live network (s->live_net): every 2 s, on a change, PN_NETWORK NET_REG_STATUS_IND 02 (the GET response's
 + * layout, as 0A 00 is answered) and NET_RSSI_IND 1E {percent, dBm} to every channel subscribed to them and to the
 + * channel that asked for registration or RSSI (a TSY may handle an indication it did not subscribe to) */
@@ -186,8 +233,14 @@
 +    if (!sim_present(s) || !modem_live_net(s, &n)) {
 +        return;
 +    }
-+    bool reg = !s->net_sent_valid || n.reg != s->net_sent.reg || n.lac != s->net_sent.lac || n.ci != s->net_sent.ci ||
-+               memcmp(n.plmn, s->net_sent.plmn, 3) || n.name_len != s->net_sent.name_len ||
++    /* the registration also goes out every 30 s unchanged: nokiatsy completes ETel 20092
++       (EMobilePhoneNotifyNetworkRegistrationStatusChange) on every 0A 01/02 with sub-block 00 (0x80998544, literal
++       0x80998894), but only for a notify already pending; SatServer (SatSystemState.dll 0x81c0c254) arms one late
++       and waits in a nested scheduler for Home/Roaming, and CbsServer waits on SatServer: sent only on a change,
++       nothing ever completed it ("cell info display" lag, Settings frozen on exit, 2026-11-28) */
++    bool refresh = (++s->net_ticks % 15) == 0;
++    bool reg = !s->net_sent_valid || refresh || n.reg != s->net_sent.reg || n.lac != s->net_sent.lac ||
++               n.ci != s->net_sent.ci || memcmp(n.plmn, s->net_sent.plmn, 3) || n.name_len != s->net_sent.name_len ||
 +               memcmp(n.name, s->net_sent.name, sizeof(n.name));
 +    bool rssi = !s->net_sent_valid || n.rssi_pct != s->net_sent.rssi_pct || n.rssi_dbm != s->net_sent.rssi_dbm;
 +    if (!reg && !rssi) {
@@ -218,7 +271,6 @@
 +    s->net_sent = n;
 +    s->net_sent_valid = 1;
 +}
-+
+ 
  static void modem_deliver_sms(SyborgModemState *s, const uint8_t *tpdu, int n)
  {
-     if (modem_sms_pp(s)) {

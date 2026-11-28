@@ -55,6 +55,8 @@ void TotoroModemReportHistogram();	// totoro_modem.cpp: "MD H" requests since bo
 // EFalse until the radio is on
 TBool TotoroCpNetState(TUint8& aReg, TUint8* aPlmn, TUint16& aLac, TUint32& aCi, TUint8& aPct, TUint8& aDbm,
 					   char* aName, TUint8& aNameLen);	// aName: 16 characters		// totoro_cp.cpp: "CP R" lines on the reboot chord
+void TotoroCpUssdSend(TUint8 aDcs, TUint8 aType, const TUint8* aData, TInt aLen);
+TBool TotoroCpUssdTake(TUint8& aDcs, TUint8& aType, TUint8* aData, TUint8& aLen);
 void TotoroModemReportRequests();	// totoro_modem.cpp: "MD R" lines, the last requests to the fake modem
 void TotoroEvTraceInit();	// totoro_evtrace.cpp: kernel event recorder (ev.enable, default 1; ev.wlan=1 WLAN focus, else installs)
 void TotoroEvReport();		// totoro_evtrace.cpp: "EV R" lines

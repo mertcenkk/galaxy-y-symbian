@@ -14,6 +14,7 @@ baseport = "totoro"
 variant = "urel"                    # optimised kernel side (2026-11-17: udeb is -O0 everywhere; "udeb" for debugging, with tools/totoro/build.sh udeb)
 
 [rom]
+code_patches = ["sat-regstatus.txt"]
 files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]
 
 # A SIM: the phone's real SIM is driven by the BCM21553's own modem CPU (specific/totoro_cp.cpp), so S60 must take
