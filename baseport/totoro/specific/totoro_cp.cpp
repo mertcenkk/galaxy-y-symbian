@@ -103,6 +103,17 @@ static TBool RadioWaiting;
 // indications
 static TUint32 IndRssi, IndRegGsm, IndRegGprs, IndName, IndSimDet, IndOther, IndLastOther, CpRequests;
 static TUint32 RegGsmW[28], RssiW[20], SimDetW[20];
+// the live network for the fake modem's PN_NETWORK replies (TotoroCpNetState; totoro_modem.cpp HostLiveNet)
+static TUint8 NetReg = 0x04;				// ISI NET_REG_STATUS: searching until the first registration
+static TUint8 NetPlmn[3];
+static TUint16 NetLac;
+static TUint32 NetCi, NetRxLev = 0xFF;		// RXLEV 0..63, 0xFF unknown (a later 0xFF keeps the last level)
+static TUint32 NetRegUpdates, NetRssiUpdates;
+// operator name: MSG_MS_PLMN_NAME_REQ 0x4042 {raw mcc, raw mnc, lac, ucs2 0} once per registered PLMN
+const TUint32 KMsgPlmnName = 0x4042, KNameTid = 0x1F0;
+static TUint32 NetRawMcc, NetRawMnc, NameAskedFor = 0xFFFFFFFF, NameSentMs, NameRspMs, NameCoding, NameType;
+static char NetName[16];
+static TUint8 NetNameLen;
 // requests from the CP and what we answered
 struct SCpReq { TUint32 iMs, iMsg, iTid, iB0, iB1, iB2, iB3, iAnswer; };
 const TInt KCpReqKeep = 10;
@@ -199,6 +210,108 @@ static void KeepLogText(TUint32 aData, TUint32 aSize)
 	}
 
 static TBool SendRequest(const TUint32* aWords, TInt aN, TUint32& aBuf, TUint32& aDoorbell);
+
+static TBool SendCapi2(TUint32 aMsg, TUint32 aTid, const TUint32* aBody, TInt aN, TUint32& aBuf);
+
+// MSG_REG_GSM_IND -> ISI registration (0 none, 1 home, 2 searching, 3 limited, 5 roaming; 6 = no change)
+static void NetRegUpdate(TUint32 aState, TUint32 aLac, TUint32 aCell, TUint32 aMcc, TUint32 aMnc)
+	{
+	switch (aState)
+		{
+		case 1: NetReg = 0x00; break;			// HOME
+		case 5: NetReg = 0x01; break;			// ROAM
+		case 2: NetReg = 0x04; break;			// NOSERV_SEARCHING
+		case 6: return;							// no change
+		default: NetReg = 0x03; break;			// NOSERV (none, limited)
+		}
+	if (aState == 1 || aState == 5)
+		{
+		NetLac = (TUint16)aLac;
+		NetCi = aCell;
+		NetRawMcc = aMcc;
+		NetRawMnc = aMnc;
+		NetPlmn[0] = (TUint8)(aMcc >> 8);		// MCC digits 1, 2
+		NetPlmn[1] = (TUint8)aMcc;				// MNC digit 3 (F: two digits), MCC digit 3
+		NetPlmn[2] = (TUint8)aMnc;				// MNC digits 1, 2
+		}
+	++NetRegUpdates;
+	}
+
+// The numeric operator ("262 02") when the CP has no name: MCC = nibbles n2 n3 n0 of the raw mcc, n1 = MNC digit 3
+// (F: two digits), MNC digits 1/2 = low/high nibble of the raw mnc (KRIL network_handler.c; s5360/cp.py)
+static void NumericName()
+	{
+	const TUint32 m = NetRawMcc, k = NetRawMnc;
+	TInt i = 0;
+	NetName[i++] = (char)('0' + ((m >> 8) & 0xF));
+	NetName[i++] = (char)('0' + ((m >> 12) & 0xF));
+	NetName[i++] = (char)('0' + (m & 0xF));
+	NetName[i++] = ' ';
+	NetName[i++] = (char)('0' + (k & 0xF));
+	NetName[i++] = (char)('0' + ((k >> 4) & 0xF));
+	if (((m >> 4) & 0xF) != 0xF)
+		NetName[i++] = (char)('0' + ((m >> 4) & 0xF));
+	NetNameLen = (TUint8)i;
+	}
+
+static void NameResponse(TUint32 aData, TUint32 aSize, TUint32 aNow)
+	{
+	NameRspMs = aNow;
+	NameCoding = Be(aData + 4 * 15);
+	TUint32 used = Be(aData + 4 * 16);
+	NameType = aSize >= 4 * 33 ? Be(aData + 4 * 32) : 0;
+	const TBool ucs2 = NameCoding >= 0x80 && NameCoding <= 0x82;
+	if (used > 60)
+		used = 60;
+	TInt k = 0;
+	for (TUint32 i = ucs2 ? 1 : 0; i < used && k < (TInt)sizeof(NetName); i += ucs2 ? 2 : 1)
+		{
+		const TUint8 c = *(const volatile TUint8*)(IpcBase + aData + 4 * 17 + i);
+		if (c >= 0x20 && c < 0x7F)
+			NetName[k++] = (char)c;
+		}
+	NetNameLen = (TUint8)k;
+	if (!k)
+		NumericName();
+	}
+
+// once per registered PLMN, from the 1 s timer
+static void NameTick(TUint32 aNow)
+	{
+	if ((NetReg != 0x00 && NetReg != 0x01) || !NetRawMcc)
+		return;
+	const TUint32 key = (NetRawMcc << 8) | (NetRawMnc & 0xFF);
+	if (key == NameAskedFor)
+		return;
+	NameAskedFor = key;
+	NumericName();							// until the CP answers (or if it never does)
+	const TUint32 body[4] = { NetRawMcc, NetRawMnc, NetLac, 0 };
+	TUint32 buf;
+	NameSentMs = SendCapi2(KMsgPlmnName, KNameTid, body, 4, buf) ? aNow : 0;
+	}
+
+// For the fake modem (totoro_modem.cpp HostLiveNet): EFalse until the radio is on (the fake's configured network
+// stays in place); a crashed CP reports no service
+TBool TotoroCpNetState(TUint8& aReg, TUint8* aPlmn, TUint16& aLac, TUint32& aCi, TUint8& aPct, TUint8& aDbm,
+					   char* aName, TUint8& aNameLen)
+	{
+	aNameLen = (NetReg == 0x00 || NetReg == 0x01) ? NetNameLen : 0;
+	for (TInt i = 0; i < aNameLen; i++)
+		aName[i] = NetName[i];
+	if (!CpRan || !(Steps[ERsPowerUp].iCount || (Steps[ERsState].iCount && Steps[ERsState].iW15 == 1)))
+		return EFalse;
+	const TBool crashed = Last.iCrash != 0;
+	aReg = crashed ? 0x03 : NetReg;
+	aPlmn[0] = NetPlmn[0];
+	aPlmn[1] = NetPlmn[1];
+	aPlmn[2] = NetPlmn[2];
+	aLac = NetLac;
+	aCi = NetCi;
+	const TBool known = !crashed && NetRxLev <= 63;
+	aPct = known ? (TUint8)(NetRxLev * 100 / 63) : 0;
+	aDbm = known ? (TUint8)(110 - NetRxLev) : 0;
+	return ETrue;
+	}
 
 // A SYS RPC request from the CP: {0, client index, tid, client id, msg, 1, response id, result, body...}. Every
 // request is acked at once, as the CP acks ours; the ones whose response layout is known get their response
@@ -312,6 +425,8 @@ static void DrainToAp(TUint32 aNow)
 				st.iW16 = size >= 68 ? Be(data + 4 * 16) : 0xFFFFFFFF;
 				++st.iCount;
 				RadioWaiting = EFalse;
+				if (RadioStep == ERsRxLevel && st.iW15 <= 63)
+					NetRxLev = st.iW15;					// SYS_GET_RX_LEVEL: w15 RXLEV (0xFF: keep the last level)
 				}
 			// unsolicited indications
 			if (x.iW[0] == 1 && x.iW[2] == 0 && x.iW[3] == 0)
@@ -320,8 +435,20 @@ static void DrainToAp(TUint32 aNow)
 				TInt keepN = 0;
 				switch (x.iW[4])
 					{
-					case KIndRssi: ++IndRssi; keep = RssiW; keepN = 20; break;
-					case KIndRegGsm: ++IndRegGsm; keep = RegGsmW; keepN = 28; break;
+					case KIndRssi:		// w15 present, w16 RXLEV, w17 quality
+						++IndRssi; keep = RssiW; keepN = 20;
+						if (size >= 68 && Be(data + 4 * 16) <= 63)	// 0xFF (not measured now): keep the last level
+							{
+							NetRxLev = Be(data + 4 * 16);
+							++NetRssiUpdates;
+							}
+						break;
+					case KIndRegGsm:	// w16 state, w18 LAC, w19 cell, w20/w21 raw MCC/MNC (3GPP BCD already)
+						++IndRegGsm; keep = RegGsmW; keepN = 28;
+						if (size >= 88)
+							NetRegUpdate(Be(data + 4 * 16), Be(data + 4 * 18), Be(data + 4 * 19), Be(data + 4 * 20),
+										 Be(data + 4 * 21));
+						break;
 					case KIndRegGprs: ++IndRegGprs; break;
 					case KIndNetName: ++IndName; break;
 					case KIndSimDet: ++IndSimDet; keep = SimDetW; keepN = 20; break;
@@ -330,6 +457,10 @@ static void DrainToAp(TUint32 aNow)
 				for (TInt i = 0; keep && i < keepN; i++)
 					keep[i] = (TUint32)(4 * i + 4) <= size ? Be(data + 4 * i) : 0;
 				}
+			// MSG_MS_PLMN_NAME_RSP: w15 long name coding (0 GSM alphabet, 0x80..0x82 UCS-2), w16 bytes used,
+			// w17.. 60 bytes, w32 name type (0 invalid .. 4 table); short name w34.., w53 found
+			if (x.iW[0] == 1 && x.iW[2] == KNameTid && x.iW[4] == KMsgPlmnName + 1 && size >= 4 * 33)
+				NameResponse(data, size, aNow);
 			if (x.iW[2] == KSwTid && x.iW[4] == KMsgAck && !SwAckMs)
 				SwAckMs = aNow;
 			if (x.iW[2] == KSwTid && x.iW[4] == KMsgSwVerRsp && !SwRspMs)
@@ -440,16 +571,25 @@ static TBool SendRequest(const TUint32* aWords, TInt aN, TUint32& aBuf, TUint32&
 	return ETrue;
 	}
 
-// a CAPI2 request with an empty body: RPC header, CAPI2 header {client, msg, response msg (= msg + 1), result},
-// ClientInfo {client, ref = tid, dialog 0x80000000 | n, SIM 0, reserved = tid}
-static TBool SendCapi2Empty(TUint32 aMsg, TUint32 aTid, TUint32& aBuf)
+// a CAPI2 request: RPC header, CAPI2 header {client, msg, response msg (= msg + 1), result}, ClientInfo {client,
+// ref = tid, dialog 0x80000000 | n, SIM 0, reserved = tid}, then the message's own XDR body (aN words, may be 0)
+static TBool SendCapi2(TUint32 aMsg, TUint32 aTid, const TUint32* aBody, TInt aN, TUint32& aBuf)
 	{
-	const TUint32 req[15] = {
+	TUint32 req[15 + 8] = {
 		0, 1, aTid, KCapi2Client, aMsg, 1,
 		KCapi2Client, aMsg, aMsg + 1, 0,
 		KCapi2Client, aTid, 0x80000000u | Dialog++, 0, aTid };
+	if (aN > 8)
+		return EFalse;
+	for (TInt i = 0; i < aN; i++)
+		req[15 + i] = aBody[i];
 	TUint32 bell = 0;
-	return SendRequest(req, 15, aBuf, bell);
+	return SendRequest(req, 15 + aN, aBuf, bell);
+	}
+
+static TBool SendCapi2Empty(TUint32 aMsg, TUint32 aTid, TUint32& aBuf)
+	{
+	return SendCapi2(aMsg, aTid, NULL, 0, aBuf);
 	}
 
 // CAPI2 MSG_SYSPARAM_GET_SW_VERSION_REQ (no payload; dialog 1)
@@ -592,7 +732,10 @@ static void CpTimerFn(TAny*)		// timer IDFC: uncached memory and INTC accesses o
 		if (!SwErr && Capi2On && RxRspMs && AdcResult == 0 && s.iMs - RxRspMs >= 5000)
 			SwErr = SendSwVersion(s.iMs);
 		else if (SwRspMs && s.iMs - SwRspMs >= 3000)
+			{
 			RadioTick(s.iMs);
+			NameTick(s.iMs);
+			}
 		}
 	Last = s;
 	CpTimer->OneShot(NKern::TimerTicks(1000));
@@ -705,6 +848,15 @@ void TotoroCpReport()
 						 Steps[i].iW16);
 	Kern::Printf("CP R: indications: RSSI %d, reg GSM %d, reg GPRS %d, network name %d, SIM detect %d, other %d (last %x)",
 				 IndRssi, IndRegGsm, IndRegGprs, IndName, IndSimDet, IndOther, IndLastOther);
+	{
+	char nm[17];
+	TInt i = 0;
+	for (; i < NetNameLen && i < 16; i++)
+		nm[i] = NetName[i];
+	nm[i] = 0;
+	Kern::Printf("CP R: live net: reg %02x RXLEV %d, operator \"%s\" (name asked %d ms, answered %d ms, coding %x type %d)",
+				 NetReg, NetRxLev, nm, NameSentMs, NameRspMs, NameCoding, NameType);
+	}
 	{
 	TInt op, ldo, lastVolt, lastOk;
 	TotoroPmuSimReport(op, ldo, lastVolt, lastOk);

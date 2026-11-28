@@ -16,6 +16,23 @@ variant = "urel"                    # optimised kernel side (2026-11-17: udeb is
 [rom]
 files = [{ rom = "Sys/Data/ESTARTCOMP.TXT", local = "ESTARTCOMP.TXT" }]
 
+# A SIM: the phone's real SIM is driven by the BCM21553's own modem CPU (specific/totoro_cp.cpp), so S60 must take
+# its SIM-present start-up. The fake modem's virtual SIM answers the SIM requests (test identity, IMSI 001-01, SPN
+# "qembian"); registration, cell, operator code and signal come live from the modem CPU
+# (qembian-patches/zz-modem-live-net.patch). Without it the fake says "no SIM" and S60 shows "Offline"
+# (cp-1128-run7.log, 2026-11-28).
+[sim]
+present = true
+rat = 1                             # NET_RAT GSM: the modem CPU registers on GSM (REG_GSM_IND w23 = 1); the default 2 showed "3G"
+
+[modem]
+# SIM-present indications, as on the N8 (same SAStartupService: the 5800's no-SIM {05 06} on channel 35 after 09 C0
+# is identical): SAServer {05 4A} (SIM usable), the TSY (channel 7 on the 5800 too: it sends 09 1D, read IMSI)
+# {0D 0B 08 00 00} (SIM init OK) (qembian models/nokia-n8-rm596/model.toml, docs/research/n8-sim-present-mock.md)
+indications = [{ res = 0x09, msg = 0xEF, data = "05 06", channel = 35, after = "09 C0", sim = false },
+               { res = 0x09, msg = 0xEF, data = "05 4A", channel = 35, after = "09 C0", sim = true },
+               { res = 0x09, msg = 0xEF, data = "0D 0B 08 00 00", channel = 7, after = "09 C0", sim = true }]
+
 # Screen: the 5800's 360x640, stretched over the 240x320 panel by LCD.DLL (lcd.stretch). For the native
 # 240x320 build: tools/totoro/hybrid.py --native (native-240x320.toml).
 

@@ -90,6 +90,8 @@ static void OpFn(void* aOp)
 static void Run(SOp& aOp)
 	{
 	TInt irq = NKern::DisableAllInterrupts();
+	if (Modem)
+		Modem->now_ms = (uint32_t)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);	// delivery log stamps
 	if (InModem)
 		OpFn(&aOp);			// cannot happen (nothing re-enters the core); never share the stack
 	else
@@ -177,6 +179,26 @@ static bool HostSndRingWritten(void*, int aSlot, uint32_t aPos, uint64_t* aTarge
 static uint32_t HostSndPending(void*, int aSlot, uint64_t aTarget) { return TotoroSndPending(aSlot, aTarget); }
 static uint32_t HostSndRingSize(void*, int aSlot) { return TotoroSndRingSize(aSlot); }
 static void HostSndBeep(void*, uint32_t aHz, uint32_t aMs, uint32_t aGain) { TotoroSndBeep(aHz, aMs, aGain); }
+
+// the real modem CPU's network (totoro_cp.cpp), for PN_NETWORK registration and RSSI (zz-modem-live-net.patch)
+static TBool LiveNetOn;						// cp.live (default 1)
+
+static bool HostLiveNet(void*, SybModemLiveNet* aNet)
+	{
+	TUint8 reg, pct, dbm;
+	TUint16 lac;
+	TUint32 ci;
+	TUint8 nameLen;
+	if (!LiveNetOn || !TotoroCpNetState(reg, aNet->plmn, lac, ci, pct, dbm, aNet->name, nameLen))
+		return false;
+	aNet->name_len = nameLen;
+	aNet->reg = reg;
+	aNet->lac = lac;
+	aNet->ci = ci;
+	aNet->rssi_pct = pct;
+	aNet->rssi_dbm = dbm;
+	return true;
+	}
 
 static const SybModemHost ModemHost =
 	{
@@ -331,6 +353,71 @@ void TotoroModemReportRequests()
 					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 		}
 	ReportAudioRequests();
+	}
+
+// The last 16 messages the fake modem delivered to channel 7 (the TSY), oldest first: when the TSY dies on a short
+// message ("IsiMessage OFFSET Invalid"), the culprit is the last one or close (zz-modem-live-net.patch)
+// A copy of the ring taken when c32exe (the TSY's process) dies abnormally (totoro_evtrace.cpp EvKill): its channel
+// stays open and keeps getting indications, which would push the culprit out before the reboot chord
+struct SDlog { TUint32 iMs; TUint8 iCh, iRes, iId, iLen; TUint8 iD[12]; };
+static SDlog DlogSnap[16];
+static TUint32 DlogSnapN, DlogSnapMs;
+
+static void DlogCopy(SDlog* aOut, TUint32& aN)
+	{
+	for (TInt k = 0; k < 16; k++)
+		{
+		aOut[k].iMs = Modem->dlog[k].ms;
+		aOut[k].iCh = Modem->dlog[k].ch;
+		aOut[k].iRes = Modem->dlog[k].res;
+		aOut[k].iId = Modem->dlog[k].id;
+		aOut[k].iLen = Modem->dlog[k].len;
+		for (TInt i = 0; i < 12; i++)
+			aOut[k].iD[i] = Modem->dlog[k].d[i];
+		}
+	aN = Modem->dlog_n;
+	}
+
+void TotoroModemSnapshotDeliveries(TUint32 aMs)
+	{
+	if (!Modem || DlogSnapMs)
+		return;								// the first death only
+	const TInt irq = NKern::DisableAllInterrupts();
+	DlogCopy(DlogSnap, DlogSnapN);
+	NKern::RestoreInterrupts(irq);
+	DlogSnapMs = aMs ? aMs : 1;
+	}
+
+static void ReportDlog(const SDlog* aL, TUint32 aTotal, const char* aWhat)
+	{
+	const TUint32 n = aTotal < 16 ? aTotal : 16;
+	Kern::Printf("MD L: %s: %d messages delivered to channel 7 (TSY), last %d:", aWhat, aTotal, n);
+	for (TUint32 i = 0; i < n; i++)
+		{
+		const SDlog& e = aL[(aTotal - n + i) % 16];
+		const TUint8* d = e.iD;
+		Kern::Printf("MD L: %d ms ch %d %02x %02x len %d: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x",
+					 e.iMs, e.iCh, e.iRes, e.iId, e.iLen, d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9],
+					 d[10], d[11]);
+		}
+	}
+
+void TotoroModemReportDeliveries()
+	{
+	if (!Modem)
+		return;
+	if (DlogSnapMs)
+		{
+		Kern::Printf("MD L: c32exe died at %d ms; the ring as it was then:", DlogSnapMs);
+		ReportDlog(DlogSnap, DlogSnapN, "at the TSY's death");
+		}
+	else
+		{
+		static SDlog now[16];
+		TUint32 total;
+		DlogCopy(now, total);
+		ReportDlog(now, total, "now");
+		}
 	}
 
 static void SniffVibra(TUint aPort)
@@ -679,6 +766,15 @@ TInt TotoroModemInit()
 			return KErrNoMemory;
 	if (!Modem->power_timer || !Modem->sms_timer)
 		return KErrNoMemory;
+	// live network indications (cp.live, default 1): first check 30 s after boot, then every 2 s
+	LiveNetOn = ConfigInt("cp.live", 1) != 0;
+	Modem->live_net = HostLiveNet;
+	if (LiveNetOn)
+		{
+		Modem->net_timer = new SybModemTimer(&sybmodem_net_fire, Modem);
+		if (Modem->net_timer)
+			HostTimerMod(NULL, Modem->net_timer, 30000);
+		}
 
 	TInt replies = 0;
 	TInt len = sizeof(KModemReplies);

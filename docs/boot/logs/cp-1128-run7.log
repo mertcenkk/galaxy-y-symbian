@@ -1,0 +1,131 @@
+--- log: 339541 chars written ---
+F:   2856 D ApsExe.exe:recjar.dll
+EV F:   3396 D ApsExe.exe:recsisx.dll
+EV F: 117793 D Settings:AppMngrGSPlugin.dll
+EV F: 117802 D Settings:appmngrinstfilesplugin.dll
+EV F: 117808 D Settings:appmngrinstalledplugin.dll
+EV F: 131950 D Settings:AppMngrGSPlugin.dll
+EV F: 131957 D Settings:appmngrinstfilesplugin.dll
+EV F: 131962 D Settings:appmngrinstalledplugin.dll
+EV F: 181819 D Settings:AppMngrGSPlugin.dll
+EV F: 181843 D Settings:appmngrinstfilesplugin.dll
+EV F: 181849 D Settings:appmngrinstalledplugin.dll
+EV R: 181519 D Settings:mussettingsui.dll
+EV R: 181528 N sipprofilesrv.exe
+EV R: 181662 D Settings:GSNetworkPlugin.dll
+EV R: 181683 D Settings:GSSynchronisationPlugin.dll
+EV R: 181692 D Settings:GSAdminPlugin.dll
+EV R: 181701 D Settings:GSStandbyPlugin.dll
+EV R: 181710 D Settings:pslngsplugin.dll
+EV R: 181715 D Settings:GSProfilesPlugin.dll
+EV R: 181819 C Settings:AppMngrGSPlugin.dll
+EV R: 181819 D Settings:AppMngrGSPlugin.dll
+EV R: 181843 C Settings:appmngrinstfilesplugin.dll
+EV R: 181843 D Settings:appmngrinstfilesplugin.dll
+EV R: 181848 C Settings:appmngrinstalledplugin.dll
+EV R: 181849 D Settings:appmngrinstalledplugin.dll
+EV R: 181854 D Settings:GSSecurityPlugin.dll
+EV R: 181864 D Settings:GSRFSPlugin.dll
+EV R: 181869 D Settings:aboutgsplugin.dll
+EV R: 181875 D Settings:OmaDmCPPlugin.dll
+EV R: 181880 D Settings:GSAutoKeyguardPlugin.dll
+EV R: 181891 D Settings:breathingsettingplugin.dll
+EV R: 181903 D Settings:blinkinglightplugin.dll
+EV R: 181909 D Settings:OmaDsAppUiPlugin.dll
+EV R: 181918 D Settings:D2dGSSwitchPlugin.dll
+EV R: 181924 D Settings:GSOperatorLogoPlugin.dll
+EV R: 181931 D Settings:pslnactiveidleplugin.dll
+EV R: 181956 D Settings:pslnxnclientloader.dll
+EV R: 182138 D Settings:aiscutsettings.dll
+EV R: 182214 D Settings:aicontentsettings.dll
+EV R: 182240 D Settings:EmailGSPlugin.dll
+EV R: 182268 D Settings:CertManUi.dll
+EV R: 182288 D Settings:SecModUI.dll
+EV R: 182305 D Settings:filekeystore.dll
+EV R: 182308 N fstokenserver.exe
+EV R: 182341 D Settings:WIMPLUGIN.DLL
+EV R: 182349 D Settings:DevKeyStore.DLL
+EV R: 182353 N DevTokenServer.exe
+EV R: 182376 D Settings:GSSimSecPlugin.dll
+EV R: 182407 D Settings:drmsettingsplugin.dll
+EV R: 554630 D !SensorServer:orientationssy.dll
+EV R: 554766 D !SensorServer:accssy.dll
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 3a20 3a28 1c67 4706 3a20 1c67 0929 1c67
+MD R: requests (res<<8|msg): 0929 1c67 0929 1c67 4706 3a20 3a28 3a20
+MD R: requests (res<<8|msg): 0128 3a20 0128 3a20 4706 3a20 0128 4706
+MD R: requests (res<<8|msg): 3a20 0128 4706 3a20 4706 3a20 1c67 3a28
+MD A: 10 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 10: ms res len xN: [9..]
+MD A: 10419 0b 12 x1: 000100
+MD A: 10423 f3 12 x1: 300000
+MD A: 10465 0b 12 x1: 000100
+MD A: 10466 0b 24 x1: 140105000000010308070000000000
+MD A: 10544 0b 24 x1: 140105000000010308080000000000
+MD A: 10545 0b 24 x1: 140102000000010308010300000000
+MD A: 10545 0b 24 x1: 1401020000000103080104df420000
+MD A: 13153 0b 24 x1: 140105000000010308050000800000
+MD A: 13154 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 13155 0b 16 x1: 19010505000000
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 439 s: ............................................................
+AU R: loudness from 499 s: ............................................................
+BL R: 44 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 2
+BL R: 357312 R7 | 357312 A3 | 362307 R0 | 362312 A0
+BL R: 362312 D0 | 549148 D1 | 549149 R30 | 549149 A9
+BL R: 552862 D1 | 552864 R7 | 552864 A3 | 554368 D1
+BL R: 554373 R30 | 554374 A9 | 554380 D1 | 554392 I7
+CP R: image marker babeface (present); 557 samples; CP sent on 528 of them (first 21038 ms, last 557561 ms); crash changes 0, handshake changes 0; IRQ95 first raised 21038 ms
+CP R: boot at 17 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 0
+CP R: boot fifos r/w/count/hwm: AP->CP 12/12/12/1, CP buf ret 25/25/25/1, CP->AP 25/25/25/4, AP buf ret 12/12/12/2
+CP R: last at 557561 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 1
+CP R: last fifos r/w/count/hwm: AP->CP 56/56/56/2, CP buf ret 357/357/757/2, CP->AP 357/359/759/25, AP buf ret 56/56/56/3
+CP R: ping 1 (1 sent; <0 refused) at 20037 ms, pool 16654 buf 166c0 doorbell 1; consumed 21038 ms, buffer back 21038 ms
+CP R: rx 1844 (rpc 501 log 1343 other 0 bad 0), AP bufs back 68; ack 21038 ms, response 21038 ms: result 0 ADC 314 (0x13a)
+CP R: rpc 553557 ms buf 1b07a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 554558 ms buf 1b0fe8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 556560 ms buf 1b1828 size 32: 2 1 1f5 40 3ffe 1 0 0 0 0 0 0
+CP R: rpc 556560 ms buf 1b2068 size 68: 1 1 1f5 40 4049 1 40 4049 0 0 40 1f5
+CP R: rpc 556560 ms buf 1b28a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 557561 ms buf 1b30e8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: capi2 sw version 1 (1 sent) at 26042 ms buf 166c0: ack 27043 ms, response 27043 ms, 76 bytes
+CP R: sw rsp +0: 1 1 101 40 4109 1 40 4109 0 0 40 101
+CP R: sw rsp +48: 80000001 0 101 b 53353336 3058584c 46310000 0 0 0 0 0
+CP R: sw rsp text: @A@A@S5360XXLF1
+CP R: radio on, step 5
+CP R: radio state: sent 30046 ms, response 31047 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power no-RF: sent 31047 ms, response 33049 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio SIM present: sent 36052 ms, response 37053 ms (x1): result 0, w15 1 w16 ffffffff
+CP R: radio PIN status: sent 37053 ms, response 38054 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power up: sent 38054 ms, response 39055 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio RX level: sent 555559 ms, response 556560 ms (x47): result 0, w15 38 w16 ff
+CP R: indications: RSSI 347, reg GSM 5, reg GPRS 4, network name 0, SIM detect 1, other 27 (last 2423)
+CP R: CP requests 9 (answered 5, unknown 4); SIM LDO op 11 ctrl d0, last activate volt 3 ok 1
+CP R: cp req 32048 ms msg 4b02 tid 1 body 0 0 0 12400 -> 4
+CP R: cp req 33049 ms msg 4b08 tid 2 body 0 3 0 0 -> 1
+CP R: cp req 34050 ms msg 4b06 tid 3 body 0 0 0 0 -> 1
+CP R: cp req 35051 ms msg 41dc tid 4 body 41df 0 68 4 -> 0
+CP R: cp req 85100 ms msg 4b02 tid 5 body 1 0 0 12400 -> 0
+CP R: cp req 148162 ms msg 4b36 tid 0 body 6 7 40b 7 -> ffffffff
+CP R: cp req 265276 ms msg 4b36 tid 0 body 6 7 40b 7 -> ffffffff
+CP R: cp req 381389 ms msg 4b36 tid 0 body 6 7 40b 7 -> ffffffff
+CP R: cp req 497502 ms msg 4b36 tid 0 body 6 7 40b 7 -> ffffffff
+CP R: last reg GSM w15..: 1 5 7 134 73f3 62f2 20 0 1 2 1 1 1
+CP R: last RSSI w0..: 1 3d 0 0 204 | w15..: 1 3d ff 0 0
+CP R: last SIM detect w15..: 1 1 1 7472 656e
+CP R: cp log +0:  findex, sim 0000001d 00000000 00000000 00000000)|(<RTVMS>Event|sim,start_fn,frame_cnt,pre|off 00000100 000ab99d 0000000
+CP R: cp log +120: 4 00000000)|(RFIC_PCH_MON: findex, sim 0(RFIC_PCH_MON: findex, sim 00000023 00000000 00000000 00000000)|(RFIC_PCH_MON: f
+CP R: cp log +240: index, sim 00000023 00000000 00000000 00000000)|(BKG run)|(CcApi_IsThereVoiceCall()  ClientId = 0000000f)|(CcApi_GetAllC
+CP R: cp log +360: allIndex()  ClientId = 0000000f)|(SYSP
+WF H: no connect
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

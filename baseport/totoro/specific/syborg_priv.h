@@ -47,7 +47,13 @@ TBool TotoroPmuSimLdo(TInt aVolt);	// totoro_pmu.cpp: SIM supply, modem PMU_SIMV
 TBool TotoroPmuSimLdoOn();
 void TotoroPmuSimReport(TInt& aOpMod, TInt& aLdoCtrl, TInt& aLastVolt, TInt& aLastOk);
 void TotoroCpInit();		// totoro_cp.cpp: read-only probe of the modem CPU and its IPC shared memory (cp.probe)
-void TotoroCpReport();		// totoro_cp.cpp: "CP R" lines on the reboot chord
+void TotoroCpReport();
+void TotoroModemReportDeliveries();	// totoro_modem.cpp: "MD L" lines, the last 16 messages the fake modem delivered
+void TotoroModemSnapshotDeliveries(TUint32 aMs);	// totoro_modem.cpp: freeze a copy at a TSY (c32exe) death
+// totoro_cp.cpp: the real network for the fake modem (ISI NET_REG_STATUS, 3GPP BCD PLMN, LAC, CI, RSSI %, -dBm);
+// EFalse until the radio is on
+TBool TotoroCpNetState(TUint8& aReg, TUint8* aPlmn, TUint16& aLac, TUint32& aCi, TUint8& aPct, TUint8& aDbm,
+					   char* aName, TUint8& aNameLen);	// aName: 16 characters		// totoro_cp.cpp: "CP R" lines on the reboot chord
 void TotoroModemReportRequests();	// totoro_modem.cpp: "MD R" lines, the last requests to the fake modem
 void TotoroEvTraceInit();	// totoro_evtrace.cpp: kernel event recorder (ev.enable, default 1; ev.wlan=1 WLAN focus, else installs)
 void TotoroEvReport();		// totoro_evtrace.cpp: "EV R" lines

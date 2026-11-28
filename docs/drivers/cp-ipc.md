@@ -160,6 +160,33 @@ indications about once a second (124): `1 36 ff`, RXLEV 0x36 = 54 (about -56 dBm
 query agrees. New CP request: `MSG_HAL_EM_BATTMGR_NOTIFICATION_REQ` 0x4B36 with tid 0 (event 6, level 7,
 ADC 0x40B, 7 levels): acked only, harmless. CP log: paging channel monitoring (`RFIC_PCH_MON`).
 
+## Into S60: the fake modem's PN_NETWORK replies from the real network (2026-11-28)
+
+`qembian-patches/zz-modem-live-net.patch` (applied last): the core asks the host (`s->live_net`, set by
+`totoro_modem.cpp` HostLiveNet <- `TotoroCpNetState`) for the live registration (ISI status, LAC, CI, PLMN BCD =
+the CP's raw words), signal (RXLEV -> percent `rxlev*100/63`, -dBm `110-rxlev`) and operator name, uses them in
+`0A 00`/`01`/`02` and `0A 0B`, and every 2 s sends `0A 02` / `0A 1E` to channel 7 (the TSY) when they change. The
+fake's virtual SIM is on (`[sim] present`, `rat = 1`, the N8's SIM-present indications), else S60 boots "Offline".
+`cp.live=0` turns the live values off.
+
+Found on the way (each with a regression test in `tests/test_cp_live_net.py`):
+- the hook first sat at the tail of `SybModemHost`, inside `modem-dtmf.patch`'s context: hybrid.py saw dtmf as
+  unapplied and the image was silently not rebuilt; it lives in `SyborgModemState` now (and the build script uses
+  `pipefail`);
+- **CTelServer died ("IsiMessage OFFSET Invalid") on the first registered `0A 02`**: for status 00/01 the 5800's
+  nokiatsy reads `NET_REG_INFO_COMMON` (sub-block 00) `sb+4` and `sb+7` = operator name length n, then
+  `GetData(sb+8, 2n)` unchecked (0x80998708..24, objdump of nokiatsy 31.0.101). With the 4-byte sub-block, `sb+7`
+  was the LAC's low byte (0x34). Sub-block 00 is now `8 + 2n + 4` bytes (rounded to 4) with the name in UCS-2 BE;
+  sub-block 09 follows (0x24 bytes; read up to `sb+0x14`). Found with a frozen delivery log (`MD L`: the last 16
+  messages to channel 7, copied when c32exe dies, `totoro_evtrace.cpp`);
+- bars flickering: a momentary RXLEV 0xFF became 0 %; 0xFF now keeps the last level;
+- operator name: `MSG_MS_PLMN_NAME_REQ` 0x4042 {raw mcc, raw mnc, lac, 0} once per registered PLMN; response
+  w15 coding, w16 length, name from w17 (here "Vodafone", coding 0, type 4 = the CP's table); numeric fallback.
+
+Handset (cp-1128-run13.log): S60 shows Vodafone and live bars, stays responsive. Open: lag after switching on
+"cell info display" (cell broadcast / cell info requests the fake does not answer: not yet traced, the chord
+report has outgrown the 8 KB ring), USSD (`*123#`: PN_SS to CAPI2 SS bridge needed), calls, SMS, packet data.
+
 Next steps, in order: IPC re-attach (our own code from this spec), RPC/XDR,
 and a minimal CAPI2 (radio on, registration, RSSI, operator name) logged on the chord; then the mapping into
 the fake modem's ISI replies so S60 shows bars and the operator.

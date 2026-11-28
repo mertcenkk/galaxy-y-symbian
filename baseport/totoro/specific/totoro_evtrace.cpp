@@ -108,6 +108,12 @@ static void EvKill(DThread* aThread)
 	e.iExitType = aThread->iExitType;
 	e.iReason = aThread->iExitReason;
 	e.iCat.Copy(aThread->iExitCategory.Left(e.iCat.MaxLength()));
+	if (ours)
+		EvKeepFirst(e);
+	// the TSY lives in c32exe: keep what the fake modem had just delivered to it (MD L), before later traffic to its
+	// still-open channel overwrites the ring
+	if (abnormal && name.Length() >= 6 && name.Left(6) == _L8("c32exe"))
+		TotoroModemSnapshotDeliveries(e.iMs);
 	}
 
 // Hardware exceptions (KERN-EXEC 3 and friends): where, with the registers. WLAN processes first.

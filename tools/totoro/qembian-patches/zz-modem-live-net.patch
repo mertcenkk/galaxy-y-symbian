@@ -1,0 +1,224 @@
+--- a/src/qemu-syborg/hw/arm/syborg_modem_core.h
++++ b/src/qemu-syborg/hw/arm/syborg_modem_core.h
+@@ -88,6 +88,18 @@
+     uint8_t data[64];
+ } ModemReply;
+ 
++/* the network as a real modem sees it (symbian-s5360 totoro: the BCM21553's own modem CPU) */
++typedef struct SybModemLiveNet {
++    uint8_t reg;                    /* NET_REG_STATUS: 00 home, 01 roaming, 03 no service, 04 searching */
++    uint8_t plmn[3];                /* operator code, 3GPP BCD (the sim_plmn layout) */
++    uint16_t lac;
++    uint32_t ci;
++    uint8_t rssi_pct;               /* NET_RSSI_CURRENT: percent, 0 = unknown */
++    uint8_t rssi_dbm;               /* minus dBm, 0 = unknown */
++    uint8_t name_len;               /* operator name for a registered status, 0..16 characters (Latin-1) */
++    char name[16];
++} SybModemLiveNet;
++
+ /* what the core needs from its host */
+ typedef struct SybModemHost {
+     void (*set_irq)(void *ctx, int port, int level);
+@@ -133,6 +145,18 @@
+     uint32_t df_drops;
+     ModemReply *replies;
+     unsigned nreplies;
++    /* live network values, set by the host after sybmodem_init (NULL, or false = the configured ones): registration
++       and signal for PN_NETWORK. Here rather than in SybModemHost, whose tail modem-dtmf.patch owns */
++    bool (*live_net)(void *ctx, SybModemLiveNet *n);
++    SybModemTimer *net_timer;       /* live network: every 2 s, indications on a change (host-created, may be NULL) */
++    SybModemLiveNet net_sent;       /* what the phone was last told */
++    uint8_t net_sent_valid;
++    uint32_t net_key;               /* the channel that last asked PN_NETWORK for registration or RSSI */
++    /* the last 16 messages delivered to channel 7 (the TSY), for a host's crash report: the host stamps now_ms
++       before each call into the core */
++    uint32_t now_ms;
++    struct { uint32_t ms; uint8_t ch, res, id, len; uint8_t d[12]; } dlog[16];
++    uint32_t dlog_n;
+ } SyborgModemState;
+ 
+ /* set-up: host and config first, then the host creates the timers (late[i].timer with sybmodem_late_fire
+@@ -149,6 +173,7 @@
+ void sybmodem_late_fire(void *late);
+ void sybmodem_power_fire(void *s);
+ void sybmodem_sms_fire(void *s);
++void sybmodem_net_fire(void *s);   /* net_timer, with s: live registration/RSSI indications */
+ /* packet data from the host network (Ethernet frames); receive returns 0 to have the frame kept and retried */
+ bool sybmodem_net_can_receive(SyborgModemState *s);
+ size_t sybmodem_net_receive(SyborgModemState *s, const uint8_t *buf, size_t size);
+--- a/src/qemu-syborg/hw/arm/syborg_modem_core.c
++++ b/src/qemu-syborg/hw/arm/syborg_modem_core.c
+@@ -186,6 +186,15 @@
+     m[8] = tid;
+     m[9] = id;
+     memcpy(m + 10, data, len);
++    if (CH_NUM(ch) == 7) {          /* delivery log of channel 7, the 5800's TSY (it reads the IMSI, 09 1D): what it got
++                                       last when it dies on a message; a dead TSY gets nothing more, so the culprit stays */
++        uint32_t k = s->dlog_n++ % 16;
++        s->dlog[k].ms = s->now_ms;
++        s->dlog[k].ch = CH_NUM(ch); s->dlog[k].res = res; s->dlog[k].id = id;
++        s->dlog[k].len = len > 255 ? 255 : len;
++        memset(s->dlog[k].d, 0, sizeof(s->dlog[k].d));
++        memcpy(s->dlog[k].d, data, len < sizeof(s->dlog[k].d) ? len : sizeof(s->dlog[k].d));
++    }
+     modem_push(s, RX_DELIVER, ch, m, n);
+ }
+ 
+@@ -359,6 +368,11 @@
+  * registration info (sub-block 0x09, 24 bytes: u16 LAC @2, u32 CI @4, PLMN @8, then fields up to @0x16 that
+  * nokiatsy reads (0x80e97ffc: @0x0d..0x12, 0x80e83820: @0x0c, 0x14..0x16); a 12-byte block panicked the TSY with
+  * "IsiMessage OFFSET Invalid -9") [V reads, I the meaning of those fields, left 0] */
++static bool modem_live_net(SyborgModemState *s, SybModemLiveNet *n)
++{
++    return s->live_net && s->live_net(s->host_ctx, n);
++}
++
+ static int net_reg_payload(SyborgModemState *s, uint8_t *d)
+ {
+     int lac = modem_config_int(s, "sim.lac", 1), ci = modem_config_int(s, "sim.ci", 1);
+@@ -368,14 +382,42 @@
+        sub-block 0x09 @0x0d = 1, @0x0e = 1, @0x0f = 1: the cell has packet service (nokiatsy 0x80e97ec2 turned 0/0
+        into capability 5: MPM saw no packet data for destinations, the browser failed, "Network unavailable") [V
+        reads, I meanings] */
+-    uint8_t b[30] = { 0x00, 0x02, 0x00, 0x04, 0x00, 0x02,
+-                      0x09, 0x18, lac >> 8, lac & 0xff, ci >> 24, (ci >> 16) & 0xff, (ci >> 8) & 0xff, ci & 0xff,
+-                      p[0], p[1], p[2] };
+-    b[6 + 0x0d] = 1;
+-    b[6 + 0x0e] = 1;
+-    b[6 + 0x0f] = 1;
+-    memcpy(d, b, sizeof(b));
+-    return sizeof(b);
++    /* NET_REG_INFO_COMMON is 12 bytes {status, mode, [sb+4], .., [sb+7] operator name length n (UCS-2 chars), name
++       from sb+8}: for a registered status (00/01) the 5800's nokiatsy reads sb+4 and sb+7 and then GetData(sb+8, 2n)
++       with no check against the sub-block (0x80998708..0x80998724). With the old 4-byte block sb+7 was the LAC's low
++       byte in sub-block 09 (0x34 -> 104 bytes asked of a 52-byte message): "IsiMessage OFFSET Invalid", CTelServer
++       dead 36 ms after the first registered 0A 02 (cp-1128-run10/11.log). The name (a live one, else none) is UCS-2
++       big-endian, the block 8 + 2n + 4 bytes rounded up to 4 [I byte order]; sb+4 stays 0 (non-zero adds more names
++       for Chinese UI languages). Status SEARCHING reads only sb+2/sb+3. NET_GSM_REG_INFO (09): read up to sb+0x14
++       (all handlers), 0x24 bytes, the tail zero. [V reads in the 5800 nokiatsy 31.0.101 by objdump; N95 0x808dd3c0
++       reads the same first bytes] */
++    SybModemLiveNet n;
++    const bool live = modem_live_net(s, &n);
++    const int nl = live && n.name_len <= 16 ? n.name_len : 0;
++    const int l00 = (8 + 2 * nl + 4 + 3) & ~3;
++    uint8_t b[2 + 48 + 0x24] = { 0x00, 0x02, 0x00, (uint8_t)l00, 0x00, 0x02 };
++    b[2 + 7] = nl;
++    for (int i = 0; i < nl; i++) {
++        b[2 + 8 + 2 * i] = 0x00;
++        b[2 + 9 + 2 * i] = (uint8_t)n.name[i];
++    }
++    uint8_t *g = b + 2 + l00;
++    g[0] = 0x09; g[1] = 0x24;
++    g[2] = lac >> 8; g[3] = lac & 0xff;
++    g[4] = ci >> 24; g[5] = (ci >> 16) & 0xff; g[6] = (ci >> 8) & 0xff; g[7] = ci & 0xff;
++    g[8] = p[0]; g[9] = p[1]; g[10] = p[2];
++    g[0x0d] = 1;
++    g[0x0e] = 1;
++    g[0x0f] = 1;
++    if (live) {                     /* a real modem's registration: status, LAC, cell id, operator */
++        b[4] = n.reg;
++        g[2] = n.lac >> 8; g[3] = n.lac & 0xff;
++        g[4] = n.ci >> 24; g[5] = (n.ci >> 16) & 0xff; g[6] = (n.ci >> 8) & 0xff; g[7] = n.ci & 0xff;
++        g[8] = n.plmn[0]; g[9] = n.plmn[1]; g[10] = n.plmn[2];
++    }
++    const int total = 2 + l00 + 0x24;
++    memcpy(d, b, total);
++    return total;
+ }
+ 
+ /* PN_SIM with a SIM: true when answered */
+@@ -1010,7 +1052,7 @@
+ /* PN_MODEM_NETWORK with a SIM: registered on the home network */
+ static bool net_request(SyborgModemState *s, uint32_t ch, uint8_t tid, uint8_t id)
+ {
+-    uint8_t d[32];
++    uint8_t d[96];
+     switch (id) {
+     case 0x00:                      /* NET_MODEM_REG_STATUS_GET -> RESP 02 */
+         modem_reply(s, ch, 0xc8, tid, 0x02, d, net_reg_payload(s, d));
+@@ -1051,7 +1093,7 @@
+                                        the N8 TSY does not subscribe to C8 01 but handles it */
+         return;
+     }
+-    uint8_t d[32];
++    uint8_t d[96];
+     c->ind_sent |= 1u << 31;
+     modem_reply(s, ch, 0xc8, 0x00, 0x01, d, net_reg_payload(s, d));
+     modem_log(s, ch, "ch %u SIM: registration indication", CH_NUM(ch));
+@@ -1359,12 +1401,22 @@
+     if (res == 0xc8 && sim_present(s) && net_request(s, ch, tid, id)) {
+         return;
+     }
++    SybModemLiveNet ln;
++    if (res == 0x0a && sim_present(s) && id == 0x0b && modem_live_net(s, &ln)) {
++        /* NET_RSSI_GET -> 0C {OK, 1 sb: 04 RSSI_CURRENT {percent, dBm}} with a real modem's signal (N95 nokiatsy
++           0x808cbf22: bars = (pct * 8 - 1) / 100) [V layout; dBm as a positive magnitude: I] */
++        const uint8_t r[6] = { 0x00, 0x01, 0x04, 0x04, ln.rssi_pct, ln.rssi_dbm };
++        s->net_key = ch;
++        modem_reply(s, ch, res, tid, 0x0c, r, 6);
++        return;
++    }
+     if (res == 0x0a && sim_present(s) && (id == 0x00 || id == 0x36)) {
+         /* PN_NETWORK (S60 3rd/5th, N95): the same registration as PN_MODEM_NETWORK, in the old numbering:
+            REG_STATUS_GET 00 -> 01 + REG_STATUS_IND 02 (the N95's NOKIATSY 0x808dd3c0 reads the same sub-blocks
+            and offsets as the N8's); NET_RAT 36 -> 37 */
+-        uint8_t d[32];
++        uint8_t d[96];
+         if (id == 0x00) {
++            s->net_key = ch;
+             int n = net_reg_payload(s, d);
+             modem_reply(s, ch, res, tid, 0x01, d, n);
+             modem_reply(s, ch, res, 0x00, 0x02, d, n);
+@@ -1544,6 +1596,52 @@
+     modem_sms_flush(opaque);
+ }
+ 
++/* Live network (s->live_net): every 2 s, on a change, PN_NETWORK NET_REG_STATUS_IND 02 (the GET response's
++ * layout, as 0A 00 is answered) and NET_RSSI_IND 1E {percent, dBm} to every channel subscribed to them and to the
++ * channel that asked for registration or RSSI (a TSY may handle an indication it did not subscribe to) */
++void sybmodem_net_fire(void *opaque)
++{
++    SyborgModemState *s = opaque;
++    SybModemLiveNet n;
++    if (s->net_timer) {
++        modem_timer_mod(s, s->net_timer, 2000);
++    }
++    if (!sim_present(s) || !modem_live_net(s, &n)) {
++        return;
++    }
++    bool reg = !s->net_sent_valid || n.reg != s->net_sent.reg || n.lac != s->net_sent.lac || n.ci != s->net_sent.ci ||
++               memcmp(n.plmn, s->net_sent.plmn, 3) || n.name_len != s->net_sent.name_len ||
++               memcmp(n.name, s->net_sent.name, sizeof(n.name));
++    bool rssi = !s->net_sent_valid || n.rssi_pct != s->net_sent.rssi_pct || n.rssi_dbm != s->net_sent.rssi_dbm;
++    if (!reg && !rssi) {
++        return;
++    }
++    for (int p = 0; p < MODEM_PORTS; p++) {
++        for (int k = 0; k < MODEM_CHANNELS; k++) {
++            uint32_t key = s->chan_key[p][k];
++            if (!key) {
++                continue;
++            }
++            ModemChannel *c = modem_chan(s, key);
++            bool asked = key == s->net_key;
++            if (reg && c && (asked || modem_subscribed(c, 0x0a, 0x02))) {
++                uint8_t d[96];
++                modem_reply(s, key, 0x0a, 0x00, 0x02, d, net_reg_payload(s, d));
++            }
++            if (rssi && c && (asked || modem_subscribed(c, 0x0a, 0x1e))) {
++                const uint8_t r[2] = { n.rssi_pct, n.rssi_dbm };
++                modem_reply(s, key, 0x0a, 0x00, 0x1e, r, 2);
++            }
++        }
++    }
++    if (reg) {
++        modem_log(s, s->net_key, "live network: registration %02x, LAC %04x, CI %08x, PLMN %02x%02x%02x", n.reg,
++                  n.lac, n.ci, n.plmn[0], n.plmn[1], n.plmn[2]);
++    }
++    s->net_sent = n;
++    s->net_sent_valid = 1;
++}
++
+ static void modem_deliver_sms(SyborgModemState *s, const uint8_t *tpdu, int n)
+ {
+     if (modem_sms_pp(s)) {
