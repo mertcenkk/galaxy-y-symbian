@@ -1,0 +1,124 @@
+--- log: 371631 chars written ---
+/s, clock mode f
+totoro batt: 4350 mV (adc 926), 7/7 bars, chg 2 (ENV1 0x8a)
+totoro touch: gate on, F760 read on 60 of 1500 polls, missed 0
+totoro LCD: power up, fb lin cd70d000 phys 85b0d000
+totoro BL: display on at 534053 ms (last request 0%)
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 90 06 03 00 
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 90 07 00 00 
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 30
+totoro BL: request 30% at 534054 ms
+totoro BL: level 9 (24 pulses) at 534054 ms
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+totoro LCD: 14 synchronous pushes (total in 591 out 591)
+totoro LCD: 689 WSERV updates, 16 checks, 14 sent, 4 skipped busy in 345991 ms; per check: discard 206 us, read 4547 us; per frame: start 19 us, DMA done within 19269 us, DMA exact 0 us (0 timed)
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 92 20 00 00 00 00 00 00 00 00 00 01 00 06 00 00 
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 92 21 00 00 00 00 00 00 00 00 00 01 00 06 00 00 
+totoro SD: in 220812 ms: 3 reads, 1 blocks (0 multi-block commands), 0 ms, 324 us/block; 0 writes, 0 blocks (0 multi-block), 0 ms, 0 us/block; ROFS cache 2 hits 0 misses; 1 sleeps, 0 timer wakes; bus 26 MHz (high speed)
+SYBSTUB: exyin press 3 events 322 ms, 0 overflows, at 595,146
+totoro touch-key Back (End) down
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+totoro LCD: power up, fb lin cd70d000 phys 85b0d000
+totoro BL: display on at 535950 ms (last request 30%)
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 94 06 03 01 
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 94 07 00 00 
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 7
+totoro BL: request 7% at 535951 ms
+totoro BL: level 3 (30 pulses) at 535951 ms
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 96 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 96 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+ISCPEER: ch 7 send (20): 00 00 00 01 0e 00 00 00 06 28 00 01 03 08 00 00 00 01 00 c5 
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+totoro touch-key Back (End) up
+totoro touch-key Back (End) down
+ISCPEER: ch 7 send (24): 00 00 00 01 12 00 00 00 06 28 00 01 03 0c 00 00 00 02 00 c5 00 c5 00 00 
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+totoro LCD: power up, fb lin cd70d000 phys 85b0d000
+totoro BL: display on at 536099 ms (last request 7%)
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 7
+totoro BL: request 7% at 536100 ms
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c44 completed 0 by SAServer.EXE::SystemAdaptation
+ISCPEER: ch 35 send (28): 00 00 00 3a 16 00 00 00 99 20 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+ISCPEER: ch 35 deliver (28): 00 6c 00 3a 16 00 23 00 99 21 00 00 00 00 00 00 00 00 00 01 00 02 00 01 12 04 02 bc 
+totoro touch-key Back (End) up
+Exc 1 Cpsr=08000130 FAR=00000000 FSR=00000005
+ R0=00000000  R1=00000012  R2=00405f58  R3=00000002
+ R4=00000000  R5=0000000f  R6=006000c4  R7=00000002
+ R8=00000012  R9=00000040 R10=c8520480 R11=00000000
+R12=00689ffc R13=00405f20 R14=8029d197 R15=8029a6cc
+R13Svc=c91aa000 R14Svc=82604b38 SpsrSvc=28000110
+Thread Telephone::Telephone, KernCSLocked=0
+Thread full name=Telephone::Telephone
+Thread ID=151, KernCSLocked=0
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8583c00 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8584e90 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8585f08 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8586350 exited (type 0 reason 0); not faulting
+QQQ destructor
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c8501e68 exited (type 0 reason 0); not faulting
+SYBHACK: system-critical thread MmfAudioServer.exe::Local-c850ef18 exited (type 0 reason 0); not faulting
+ISCPEER: ch 35 send (12): 00 00 00 47 06 00 00 00 9c 06 03 00 
+ISCPEER: ch 35 deliver (12): 00 6c 00 47 06 00 23 00 9c 07 00 00 
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 30
+totoro BL: request 30% at 536585 ms
+totoro BL: level 9 (24 pulses) at 536585 ms
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c9c completed 0 by SAServer.EXE::SystemAdaptation
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 9e 20 00 00 00 00 00 00 00 00 00 03 00 26 00 00 
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 9e 21 00 00 00 00 00 00 00 00 00 03 00 26 00 00 
+totoro key Lock switch down (scan 0xb3)
+totoro key Lock switch up (scan 0xb3)
+ISCPEER: ch 7 send (24): 00 00 00 01 12 00 00 00 06 28 00 01 03 0c 00 00 00 03 00 c5 00 c5 00 b3 
+ISCPEER: ch 7 deliver (12): 00 6c 00 01 06 00 07 00 06 29 00 00 
+totoro LCD: power up, fb lin cd70d000 phys 85b0d000
+totoro BL: display on at 537430 ms (last request 30%)
+SYBSTUB: LightDrv open unit -1 ver 1.0.1816 by SAServer.EXE::SystemAdaptation
+totoro LightDrv: req 0x8 target 0xd intensity 30
+totoro BL: request 30% at 537432 ms
+SYBSTUB: LightDrv u-1 request 0x8 args 0000000d 00403c44 completed 0 by SAServer.EXE::SystemAdaptation
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 a1 20 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 a1 21 00 00 00 00 00 00 00 00 00 01 00 26 00 00 
+ISCPEER: ch 35 send (24): 00 00 00 3a 12 00 00 00 a3 20 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+ISCPEER: ch 35 deliver (24): 00 6c 00 3a 12 00 23 00 a3 21 00 00 00 00 00 00 00 00 00 02 00 26 00 00 
+SYBSTUB: install accelerometerldd (S60 5th, sensor present)
+SYBSTUB: accelerometerldd open unit -1 ver 1.0.1816 by !SensorServer::Ssy@12
+SYBSTUB: accelerometerldd ctl 5 -> 0
+SYBSTUB: accelerometerldd request 7
+SYBSTUB: accelerometerldd ctl 5 -> 0
+SYBSTUB: accelerometerldd ctl 6 -> 0
+SYBSTUB: accelerometerldd request 0
+totoro accel: 645 samples in 364 s, now x 250 y 687 z 781 mg
+SYBSTUB: accelerometerldd publish (250,687,781) mg -> 0
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a5 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a5 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a7 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a7 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (16): 00 00 00 3a 0a 00 00 00 a9 28 03 e9 ff 00 00 00 
+ISCPEER: ch 35 deliver (16): 00 6c 00 3a 0a 00 23 00 a9 29 00 e9 ff 00 00 00 
+ISCPEER: ch 35 send (12): 00 00 00 15 06 00 00 00 aa 06 07 00 
+ISCPEER: ch 35 deliver (12): 00 6c 00 15 06 00 23 00 aa 69 00 00 
+ISCPEER: modem resets the phone in 3000 ms
+totoro touch-key Back (End) down
+SYBSTUB: DisplayDriver open unit -1 ver 1.1.1816 by EwSrv.exe::TfxServer
+SYBSTUB: DisplayDriver u-1 ctl 10 a1=00000000 a2=00000000 [00000000 00000000 00000000 00000000] hook 0
+totoro touch-key Back (End) up
+totoro touch-key Back (End) down
+totoro touch-key Back (End) up
+totoro key Lock switch down (scan 0xb3)
+totoro key Lock switch up (scan 0xb3)
+totoro key Home down (scan 0xb4)
+totoro key Home up (scan 0xb4)
+SYBLCD: fb probe hash de7d071f diff 76604 px(0,1)=ff000000 px(120,160)=ff000000 px(10,300)=ff000000
+totoro prof: 91.3% ekern.exe::Null
+totoro prof: 2.0% EwSrv.exe::Wserv
+totoro prof: 0.6% EwSrv.exe::TfxServer
+totoro perf: idle 90.5%, LCD push 0.5% (29 frames, 5667 us each), log 259 chars/s, clock mode f
+ISCPEER: ch 7 deliver (12): 00 6c 00 0a 06 00 07 00 00 1e 64 2f 
+totoro modem: the modem resets the phone (-> reset into recovery)
+
+--- end ---

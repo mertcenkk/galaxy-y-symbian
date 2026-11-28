@@ -1428,6 +1428,7 @@ extern "C" EXPORT_C void TotoroWifiReport()
 		TotoroBacklightReport();
 		TotoroCpReport();
 		TotoroModemReportDeliveries();
+		TotoroModemReportHistogram();
 		WlanHandshakeReport();
 		return;
 		}
@@ -1475,6 +1476,7 @@ extern "C" EXPORT_C void TotoroWifiReport()
 	TotoroBacklightReport();
 	TotoroCpReport();
 	TotoroModemReportDeliveries();
+	TotoroModemReportHistogram();
 	WlanHandshakeReport();		// last: right before the restart, so the ring keeps it
 	}
 

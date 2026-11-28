@@ -162,6 +162,9 @@ static void PowerDfcFn(TAny*)
 	{
 	Kern::Printf("totoro modem: the modem %s the phone (-> reset into recovery)",
 				 PendingPower == 1 ? "switches off" : "resets");
+	// the same report as the reboot chord, so a reset S60 asks for (a system-critical app died: run14, the phone app)
+	// keeps the evidence: requests by kind (MD H), the TSY's last messages (MD L), the CP state
+	TotoroWifiReport();
 	Kern::Restart(0);
 	}
 
@@ -303,6 +306,71 @@ static void ReportAudioRequests()
 		}
 	}
 
+// Every request since boot by (resource, message): count, first and last time, channel ("MD H", printed near the end
+// of the chord report): a client retrying an unanswered request (2026-11-28: the lag with "cell info display" on)
+// shows up as a high count. F3 (RAPIDO pacing) is left out.
+struct SReqStat { TUint16 iV; TUint8 iCh; TUint8 iPad; TUint32 iCount, iFirstMs, iLastMs; };
+const TInt KReqStats = 48;
+static SReqStat ReqStats[KReqStats];
+static TInt ReqStatsUsed;
+static TUint32 ReqStatsDropped;
+static TBool AudioReport;					// md.audio=1: the MD A audio request lines (parked investigation)
+
+static void CountRequest(TUint16 aV, TUint8 aCh)
+	{
+	const TUint32 now = (TUint32)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);
+	for (TInt i = 0; i < ReqStatsUsed; i++)
+		if (ReqStats[i].iV == aV)
+			{
+			++ReqStats[i].iCount;
+			ReqStats[i].iLastMs = now;
+			ReqStats[i].iCh = aCh;
+			return;
+			}
+	if (ReqStatsUsed == KReqStats)
+		{
+		++ReqStatsDropped;
+		return;
+		}
+	SReqStat& s = ReqStats[ReqStatsUsed++];
+	s.iV = aV;
+	s.iCh = aCh;
+	s.iCount = 1;
+	s.iFirstMs = s.iLastMs = now;
+	}
+
+void TotoroModemReportHistogram()
+	{
+	TInt order[KReqStats];
+	for (TInt i = 0; i < ReqStatsUsed; i++)
+		order[i] = i;
+	for (TInt i = 1; i < ReqStatsUsed; i++)		// by count, highest first (insertion sort, 48 at most)
+		{
+		const TInt k = order[i];
+		TInt j = i - 1;
+		while (j >= 0 && ReqStats[order[j]].iCount < ReqStats[k].iCount)
+			{
+			order[j + 1] = order[j];
+			--j;
+			}
+		order[j + 1] = k;
+		}
+	Kern::Printf("MD H: %d request kinds (F3 left out, %d not counted: table full), busiest first: res/msg count ch first..last ms",
+				 ReqStatsUsed, ReqStatsDropped);
+	for (TInt i = 0; i < ReqStatsUsed && i < 24; i += 2)
+		{
+		const SReqStat& a = ReqStats[order[i]];
+		if (i + 1 < ReqStatsUsed)
+			{
+			const SReqStat& b = ReqStats[order[i + 1]];
+			Kern::Printf("MD H: %04x x%d ch%d %d..%d | %04x x%d ch%d %d..%d", a.iV, a.iCount, a.iCh, a.iFirstMs,
+						 a.iLastMs, b.iV, b.iCount, b.iCh, b.iFirstMs, b.iLastMs);
+			}
+		else
+			Kern::Printf("MD H: %04x x%d ch%d %d..%d", a.iV, a.iCount, a.iCh, a.iFirstMs, a.iLastMs);
+		}
+	}
+
 static void LogRequest(TUint aPort)
 	{
 	if (aPort >= 2 || TxShadowLen[aPort] < 10)
@@ -310,6 +378,8 @@ static void LogRequest(TUint aPort)
 	const TUint8* b = (const TUint8*)TxShadow[aPort];
 	LogAudioRequest(aPort, b);
 	const TUint16 v = (TUint16)((b[3] << 8) | b[9]);
+	if (b[3] != 0xF3)
+		CountRequest(v, b[7]);
 	if (ModemFirstCount < KModemFirstLog)
 		{
 		TInt i = 0;
@@ -352,7 +422,8 @@ void TotoroModemReportRequests()
 		Kern::Printf("MD R: requests (res<<8|msg): %04x %04x %04x %04x %04x %04x %04x %04x",
 					 v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
 		}
-	ReportAudioRequests();
+	if (AudioReport)
+		ReportAudioRequests();
 	}
 
 // The last 16 messages the fake modem delivered to channel 7 (the TSY), oldest first: when the TSY dies on a short
@@ -767,6 +838,7 @@ TInt TotoroModemInit()
 	if (!Modem->power_timer || !Modem->sms_timer)
 		return KErrNoMemory;
 	// live network indications (cp.live, default 1): first check 30 s after boot, then every 2 s
+	AudioReport = ConfigInt("md.audio", 0) != 0;
 	LiveNetOn = ConfigInt("cp.live", 1) != 0;
 	Modem->live_net = HostLiveNet;
 	if (LiveNetOn)

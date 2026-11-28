@@ -1,0 +1,117 @@
+--- log: 369492 chars written ---
+ R: 104284 D Settings:GSRFSPlugin.dll
+EV R: 104297 D Settings:aboutgsplugin.dll
+EV R: 104305 D Settings:OmaDmCPPlugin.dll
+EV R: 104311 D Settings:GSAutoKeyguardPlugin.dll
+EV R: 104325 D Settings:breathingsettingplugin.dll
+EV R: 104345 D Settings:blinkinglightplugin.dll
+EV R: 104352 D Settings:OmaDsAppUiPlugin.dll
+EV R: 104363 D Settings:D2dGSSwitchPlugin.dll
+EV R: 104376 D Settings:GSOperatorLogoPlugin.dll
+EV R: 104400 D Settings:pslnactiveidleplugin.dll
+EV R: 104435 D Settings:pslnxnclientloader.dll
+EV R: 105059 D Settings:aiscutsettings.dll
+EV R: 105124 D Settings:aicontentsettings.dll
+EV R: 105145 D Settings:EmailGSPlugin.dll
+EV R: 105184 D Settings:CertManUi.dll
+EV R: 105195 D Settings:SecModUI.dll
+EV R: 105209 D Settings:filekeystore.dll
+EV R: 105213 N fstokenserver.exe
+EV R: 105228 D Settings:WIMPLUGIN.DLL
+EV E:  24393 Select language::Select language code 1 pc 8028f5ac far 00000000 fsr 005 lr 70589427 sp 004064c8 cpsr 00000110
+EV E:   r0-r7 0060a3bc 00000003 00000000 00000002 00000000 0060a390 0060a340 0000000d
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 0a1a 09bc 09d4 0913
+MD F: first requests: 09e4 0929 092d 092b 1b02 0931 1b00 3119
+MD F: first requests: 3130 190a 091f 1b0b 3a24 1708 1c38 0b00
+MD F: first requests: f330 0b14 3502 3500 5942 091d 0962 09de
+MD F: first requests: 0909 0801 0811 0933 0921 4706 3a20 1b23
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 3130 0a00 0a1a 3130 4706 3a20 0216 0128
+MD R: requests (res<<8|msg): 3a20 0128 4706 3a20 4706 3a20 3a28 1b02
+MD R: requests (res<<8|msg): 1c67 1b02 0929 1b02 1c67 4706 3a20 1c67
+MD R: requests (res<<8|msg): 1b02 1c67 1b02 0929 1b02 1c67 09be 1c67
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 1 s: ............................................................
+AU R: loudness from 61 s: ............................................................
+BL R: 45 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 2
+BL R: 47085 D0 | 77264 D1 | 77265 R30 | 77265 A9
+BL R: 85275 R0 | 85280 A0 | 85280 D0 | 92583 D1
+BL R: 92599 R7 | 92600 A3 | 94849 D1 | 94853 R30
+BL R: 94854 A9 | 94867 D1 | 94870 I7 | 99878 R30
+CP R: image marker babeface (present); 120 samples; CP sent on 92 of them (first 21038 ms, last 120134 ms); crash changes 0, handshake changes 0; IRQ95 first raised 21038 ms
+CP R: boot at 17 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 0
+CP R: boot fifos r/w/count/hwm: AP->CP 19/19/19/1, CP buf ret 34/34/34/1, CP->AP 34/34/34/4, AP buf ret 19/19/19/2
+CP R: last at 120134 ms: init CP 12344321 AP 12344321, crash 0 dump 00000000, alloc 1a72bc/26ec0, bufs 140/20, IRQ95 raw 1
+CP R: last fifos r/w/count/hwm: AP->CP 32/32/32/2, CP buf ret 2fe/2fe/2fe/2, CP->AP 2fe/301/301/25, AP buf ret 32/32/32/3
+CP R: ping 1 (1 sent; <0 refused) at 20037 ms, pool 16654 buf 166c0 doorbell 1; consumed 21038 ms, buffer back 21038 ms
+CP R: rx 717 (rpc 102 log 615 other 0 bad 0), AP bufs back 25; ack 21038 ms, response 21038 ms: result 0 ADC 320 (0x140)
+CP R: rpc 115129 ms buf 1b07a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 116130 ms buf 1b0fe8 size 32: 2 1 175 40 3ffe 1 0 0 0 0 0 0
+CP R: rpc 116130 ms buf 1b1828 size 68: 1 1 175 40 4049 1 40 4049 0 0 40 175
+CP R: rpc 117131 ms buf 1b2068 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 118132 ms buf 1b28a8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: rpc 120134 ms buf 1b30e8 size 72: 1 3d 0 0 204 1 0 204 0 0 0 0
+CP R: capi2 sw version 1 (1 sent) at 26042 ms buf 166c0: ack 27043 ms, response 27043 ms, 76 bytes
+CP R: sw rsp +0: 1 1 101 40 4109 1 40 4109 0 0 40 101
+CP R: sw rsp +48: 80000001 0 101 b 53353336 3058584c 46310000 0 0 0 0 0
+CP R: sw rsp text: @A@A@S5360XXLF1
+CP R: radio on, step 5
+CP R: radio state: sent 30046 ms, response 31047 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power no-RF: sent 31047 ms, response 33049 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio SIM present: sent 36052 ms, response 37053 ms (x1): result 0, w15 1 w16 ffffffff
+CP R: radio PIN status: sent 37053 ms, response 38054 ms (x1): result 0, w15 0 w16 ffffffff
+CP R: radio power up: sent 38054 ms, response 39055 ms (x1): result 0, w15 ffffffff w16 ffffffff
+CP R: radio RX level: sent 115129 ms, response 116130 ms (x7): result 0, w15 3d w16 ff
+CP R: indications: RSSI 30, reg GSM 5, reg GPRS 4, network name 0, SIM detect 1, other 27 (last 2423)
+CP R: live net: reg 01 RXLEV 61, operator "Vodafone" (name asked 82097 ms, answered 83098 ms, coding 0 type 4)
+CP R: CP requests 5 (answered 5, unknown 0); SIM LDO op 11 ctrl d0, last activate volt 3 ok 1
+CP R: cp req 32048 ms msg 4b02 tid 1 body 0 0 0 12400 -> 4
+CP R: cp req 33049 ms msg 4b08 tid 2 body 0 3 0 0 -> 1
+CP R: cp req 34050 ms msg 4b06 tid 3 body 0 0 0 0 -> 1
+CP R: cp req 35051 ms msg 41dc tid 4 body 41df 0 68 4 -> 0
+CP R: cp req 81096 ms msg 4b02 tid 5 body 1 0 0 12400 -> 0
+CP R: last reg GSM w15..: 1 5 7 134 73f3 62f2 20 0 1 2 1 1 1
+CP R: last RSSI w0..: 1 3d 0 0 204 | w15..: 1 40 ff 0 0
+CP R: last SIM detect w15..: 1 1 1 7472 656e
+CP R: cp log +0: MON: findex, sim 0000000a 00000000 00000000 00000000)|Q{(<RTVMS>Event|sim,start_fn,frame_cnt,pre|off 00000100 001ee095 0
+CP R: cp log +120: 0000004 00000000)|?l(RFIC_PCH_MON: finde?h(RFIC_PCH_MON: findex, sim 0000000e 00000000 00000000 00000000)|?i(RFIC_PCH_MO
+CP R: cp log +240: N: findex, sim 0000000e 00000000 00000000 00000000)|(<RTVMS>Event|sim,start_fn,frame_cnt,pre|off 00000100 001ee12e 00000
+CP R: cp log +360: 004 00000000)|?p(RFIC_PCH_MON: findex,
+MD L: now: 453 messages delivered to channel 7 (TSY), last 16:
+MD L: 98846 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 98849 ms ch 7 09 2a len 2: 37 24 00 00 00 00 00 00 00 00 00 00
+MD L: 99000 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 100022 ms ch 7 0a 1e len 2: 64 2f 00 00 00 00 00 00 00 00 00 00
+MD L: 100973 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 103215 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 103221 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 103223 ms ch 7 09 2a len 2: 37 24 00 00 00 00 00 00 00 00 00 00
+MD L: 103317 ms ch 7 1b 03 len 10: 00 01 47 08 00 01 01 00 00 00 00 00
+MD L: 104024 ms ch 7 0a 1e len 2: 62 30 00 00 00 00 00 00 00 00 00 00
+MD L: 106025 ms ch 7 0a 1e len 2: 5f 32 00 00 00 00 00 00 00 00 00 00
+MD L: 110027 ms ch 7 0a 1e len 2: 60 31 00 00 00 00 00 00 00 00 00 00
+MD L: 112028 ms ch 7 0a 1e len 2: 5f 32 00 00 00 00 00 00 00 00 00 00
+MD L: 114029 ms ch 7 0a 1e len 2: 60 31 00 00 00 00 00 00 00 00 00 00
+MD L: 118031 ms ch 7 0a 1e len 2: 62 30 00 00 00 00 00 00 00 00 00 00
+MD L: 120032 ms ch 7 0a 1e len 2: 60 31 00 00 00 00 00 00 00 00 00 00
+MD H: 48 request kinds (F3 left out, 65 not counted: table full), busiest first: res/msg count ch first..last ms
+MD H: 0913 x307 ch0 2015..18802 | 3a20 x27 ch0 16152..99878
+MD H: 1b02 x25 ch0 2016..103317 | 0a1a x22 ch0 2014..84239
+MD H: 0a00 x16 ch0 1997..84238 | 4706 x13 ch0 16150..99877
+MD H: 3130 x10 ch0 2067..84240 | 170a x7 ch0 1959..35196
+MD H: 092d x5 ch0 2015..16458 | 09c0 x4 ch0 1997..12619
+MD H: 0b14 x4 ch0 10437..10523 | 1b29 x3 ch0 1945..28295
+MD H: 0929 x3 ch0 2015..103223 | 0931 x3 ch0 2016..16550
+MD H: 091f x3 ch0 2133..2135 | 0909 x3 ch0 12612..18801
+MD H: 0801 x3 ch0 12613..18802 | 1502 x2 ch0 1959..2098
+MD H: 0a36 x2 ch0 1997..18800 | 1516 x2 ch0 1998..12612
+MD H: 09bc x2 ch0 2015..2016 | 092b x2 ch0 2016..17680
+MD H: 1b00 x2 ch0 2045..18800 | 3a24 x2 ch0 2577..2580
+WF H: no connect
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---

@@ -50,6 +50,7 @@ void TotoroCpInit();		// totoro_cp.cpp: read-only probe of the modem CPU and its
 void TotoroCpReport();
 void TotoroModemReportDeliveries();	// totoro_modem.cpp: "MD L" lines, the last 16 messages the fake modem delivered
 void TotoroModemSnapshotDeliveries(TUint32 aMs);	// totoro_modem.cpp: freeze a copy at a TSY (c32exe) death
+void TotoroModemReportHistogram();	// totoro_modem.cpp: "MD H" requests since boot by kind, busiest first
 // totoro_cp.cpp: the real network for the fake modem (ISI NET_REG_STATUS, 3GPP BCD PLMN, LAC, CI, RSSI %, -dBm);
 // EFalse until the radio is on
 TBool TotoroCpNetState(TUint8& aReg, TUint8* aPlmn, TUint16& aLac, TUint32& aCi, TUint8& aPct, TUint8& aDbm,
