@@ -251,6 +251,7 @@ EXPORT_C TUint32 TotoroModemRead(TUint32 aAddr)
 const TInt KTxShadowWords = 16;
 static TUint32 TxShadow[2][KTxShadowWords];
 static TUint32 TxShadowLen[2];
+static TUint32 TxShadowChannel[2];		// register 0x04: the ISC channel (the frame's own objects are 00 00)
 
 // The last requests the phone sent to the fake modem (resource << 8 | message id, newest last), printed on the
 // reboot chord: an unanswered request (e.g. wlanhwinit's MAC / calibration read) shows up here even after its
@@ -410,8 +411,11 @@ static void LogRequest(TUint aPort)
 	ModemReqLog[ModemReqPos++ % KModemReqLog] = v;
 	}
 
+static void ReportHeadset();	// with the headset state, below
+
 void TotoroModemReportRequests()
 	{
+	ReportHeadset();
 	for (TInt i = 0; i < ModemFirstCount; i += 8)
 		{
 		TUint32 v[8];
@@ -508,12 +512,19 @@ void TotoroModemReportDeliveries()
 		}
 	}
 
+static void HeadsetAsked(TUint aPort, TUint32 aChannel);	// below, with the headset state
+
 static void SniffVibra(TUint aPort)
 	{
 	LogRequest(aPort);
 	if (aPort >= 2 || TxShadowLen[aPort] < 12)
 		return;
 	const TUint8* b = (const TUint8*)TxShadow[aPort];
+	if (b[3] == 0x1C && b[9] == 0x38)
+		{
+		HeadsetAsked(aPort, TxShadowChannel[aPort]);	// the 39 reply is queued by now; the 1C 37 follows it
+		return;
+		}
 	if (b[3] != 0x1C || b[9] != 0x67)
 		return;
 	// 5800 SAServer vibra requests (verified in handset logs):
@@ -539,6 +550,8 @@ EXPORT_C void TotoroModemWrite(TUint32 aAddr, TUint32 aValue)
 			TxShadow[o.iPort][(o.iOff - 0x1000) >> 2] = aValue;
 		else if (o.iOff == 0x08)
 			TxShadowLen[o.iPort] = aValue;
+		else if (o.iOff == 0x04)
+			TxShadowChannel[o.iPort] = aValue;
 		}
 	Run(o);
 	if (o.iPort < 2 && o.iOff == 0x0C && aValue == 1)
@@ -613,6 +626,134 @@ void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd)
 	NKern::RestoreInterrupts(irq);
 	if (aSendInd && sent > 0)
 		Kern::Printf("totoro batt: sent EM_IND 17 21 (bars=%d st=%d chg=%d) to %d ch", aBars, battState, aChg, sent);
+	}
+
+// ---- 3.5 mm headset -> S60's accessory framework (FM Radio refuses to start without one)
+// SAServer's SAAccessoryService.DLL (5800 31.0.101) asks PN_ACCESSORY 1C 38 at start-up and takes 1C 37
+// indications; both carry the same body, parsed at 0x8097527c / 0x8097535c into the call 0x80975106:
+//   [10] type, [11], u32 BE [12..15], [16], [17] must be 1, [19] sub-block count.
+//   u32 1 -> nothing connected (the shared table's answer); u32 2 -> another "nothing" state; any other u32 decodes
+//   [10]: 0 -> code 2, 1 -> 4, 2 -> 3, 3 -> 8, 4 -> 9, 6 -> 5, 0x80 -> 10 (u32 4 / 8 force 7 / 6).
+// AccessoryAdaptation.DLL (the ASY, 0x8097277a, switch on code - 2) turns code 2 into device type 1 = KDTHeadset
+// (code 3 -> 2 car kit, code 10 -> 0x200 AV device). So "headset in" = [10] 0, u32 0; "out" = u32 1.
+// Verified in qembian's 5800 under gdb (2026-11-29): 39 "out" then a tid-0 37 "in" -> ASY 0x80972bc2 (event 0x101),
+// type switch index 0 (KDTHeadset), AccControl #46 (connect). OPEN: the unplug. 0x809748ee drops a 37 whose
+// state is 1 (u32 1), so a 37 "out" probably disconnects nothing; the ASY disconnects on event 0x100
+// (AccControl #10, 0x80972d94); which 37 body makes SA send 0x100 (u32 2 = state 3?) is untested.
+// Only the 1C 37 indication reaches the accessory framework: SAAccessoryService's dispatcher sends a 37 through
+// 0x809748ee, which stores the state and, unless it is 1 (nothing), tells the ASY when the accessory data changed
+// (SAServer event 0x10007, which AccessoryAdaptation 0x80972bc2 turns into a connected accessory). A 39 reply only
+// stores the state (0x809748b0, no event): seen in qembian's 5800 under gdb, the boot-time 1C 38 answered "in"
+// left the ASY with nothing but its init events (0x10006 2 and 8). A real modem follows with an indication when the
+// plug state differs from what was asked, so every 1C 38 here is followed by a 1C 37 with the current state, to the
+// asking channel (SAServer's) as well as to subscribers. FM Radio's start asks 1C 38 again (handset 2026-11-29).
+// [V offsets and branches by objdump and gdb; I the meaning of [11]/[16], left 0]
+static TBool HeadsetWanted;					// last state from totoro_audio.cpp
+static TBool HeadsetApplied;
+static TBool HeadsetAppliedValid;
+static TUint32 HeadsetAsks, HeadsetInds, HeadsetLastSent, HeadsetLastAskMs, HeadsetLastIndMs, HeadsetChanges;
+static TUint8 HeadsetLastObj;
+
+static void HeadsetBody(TUint8* aB, TBool aIn)		// the 10 bytes from [10]
+	{
+	static const TUint8 KOut[10] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00 };
+	memcpy(aB, KOut, 10);
+	if (aIn)
+		aB[5] = 0x00;		// u32 0: decode [10] = 0 -> wired headset
+	}
+
+// aSendInd: 1C 37 to subscribers and, with aAskedPort < MODEM_PORTS, to ISC channel aAskedCh on that port
+static TInt ApplyHeadsetLocked(TBool aIn, TBool aSendInd, TUint aAskedPort = MODEM_PORTS, TUint32 aAskedCh = 0)
+	{
+	// The 39 reply stays the shared table's "nothing connected": SAAccessoryService stores a 39's data, and a 37
+	// with the same data afterwards is no change, so no event (qembian 5800 under gdb, 2026-11-29). Only the 37
+	// carries the live state.
+	TUint8 body[10];
+	HeadsetBody(body, aIn);
+	if (!aSendInd)
+		return 0;
+	TInt sent = 0;
+	for (TUint port = 0; port < MODEM_PORTS; ++port)
+		{
+		ModemPort& p = Modem->port[port];
+		for (TUint ch = 0; ch < MODEM_CHANNELS; ++ch)
+			{
+			TUint32 key = Modem->chan_key[port][ch];
+			if (!key || p.count >= MODEM_FIFO)
+				continue;
+			ModemChannel& c = Modem->ch[port * MODEM_HANDLES + (CH_HANDLE(key) % MODEM_HANDLES)];
+			TBool sub = (port == aAskedPort && (key & 0xFFFFu) == (aAskedCh & 0xFFFFu));
+			for (TUint j = 0; !sub && j + 1 < c.subs_len; j += 2)
+				if (c.subs[j] == 0x1C && c.subs[j + 1] == 0x37)
+					sub = ETrue;
+			if (!sub)
+				continue;
+			ModemFrame& f = p.fifo[(p.head + p.count) % MODEM_FIFO];
+			f.kind = 1;		// RX_DELIVER
+			f.channel = key & 0xFFFFu;
+			f.len = 20;
+			TUint8 m[20] = { 0x00, 0x6C, 0x00, 0x1C, 20 - 6, 0x00, (TUint8)CH_NUM(key), 0x00, 0x00, 0x37 };
+			memcpy(m + 10, body, 10);
+			memcpy(f.data, m, 20);
+			++p.count;
+			if (p.int_enable)
+				SyborgInterrupt::SetVirtual(EIntModem0 + (TInt)port, ETrue);
+			++sent;
+			}
+		}
+	return sent;
+	}
+
+// from totoro_audio.cpp (DFC or set-up); before the core is up the state is kept and applied by TotoroModemInit
+void TotoroModemSetHeadset(TBool aIn)
+	{
+	HeadsetWanted = aIn;
+	if (!Modem || !ModemReady || !Modem->replies)
+		return;
+	if (HeadsetAppliedValid && HeadsetApplied == aIn)
+		return;
+	const TBool ind = HeadsetAppliedValid;
+	const TInt irq = NKern::DisableAllInterrupts();
+	const TInt sent = ApplyHeadsetLocked(aIn, ind);
+	NKern::RestoreInterrupts(irq);
+	HeadsetApplied = aIn;
+	HeadsetAppliedValid = ETrue;
+	if (ind)
+		{
+		++HeadsetChanges;
+		HeadsetInds += sent;
+		HeadsetLastSent = sent;
+		HeadsetLastIndMs = (TUint32)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);
+		}
+	Kern::Printf("totoro acc: headset %s (%s1C 37 to %d ch)", aIn ? "in" : "out",
+				 ind ? "" : "start-up, no ", sent);
+	}
+
+// SniffVibra saw a 1C 38 (its 39 reply already queued): follow it with a 1C 37 carrying the current state
+static void HeadsetAsked(TUint aPort, TUint32 aChannel)
+	{
+	if (!Modem || !ModemReady || !Modem->replies)
+		return;
+	const TBool in = HeadsetAppliedValid ? HeadsetApplied : HeadsetWanted;
+	const TInt irq = NKern::DisableAllInterrupts();
+	const TInt sent = ApplyHeadsetLocked(in, ETrue, aPort, aChannel);
+	NKern::RestoreInterrupts(irq);
+	++HeadsetAsks;
+	HeadsetInds += sent;
+	HeadsetLastSent = sent;
+	HeadsetLastObj = (TUint8)CH_NUM(aChannel);
+	HeadsetLastAskMs = HeadsetLastIndMs = (TUint32)(((TUint64)SyborgInterrupt::TickCount * 1000) >> 10);
+	Kern::Printf("totoro acc: 1C 38 on ch %d port %d -> 1C 37 headset %s to %d ch", CH_NUM(aChannel), aPort,
+				 in ? "in" : "out", sent);
+	}
+
+// reboot chord ("AC R"): survives the 8 KB ring
+static void ReportHeadset()
+	{
+	Kern::Printf("AC R: headset now %s (applied %s), 1C 38 asks %d (last %d ms, ch %d), plug changes %d, 1C 37 sent %d (last %d ms to %d ch)",
+				 HeadsetWanted ? "in" : "out", HeadsetAppliedValid ? (HeadsetApplied ? "in" : "out") : "-",
+				 HeadsetAsks, HeadsetLastAskMs, HeadsetLastObj, HeadsetChanges, HeadsetInds, HeadsetLastIndMs,
+				 HeadsetLastSent);
 	}
 
 // ---- self-test (board config modem.selftest=1): what iscpeer.inl does, from a
@@ -881,6 +1022,7 @@ TInt TotoroModemInit()
 		}
 	sybmodem_reset(Modem);
 	ModemReady = ETrue;
+	TotoroModemSetHeadset(HeadsetWanted);	// the start-up answer to 1C 38 (no indication)
 	Kern::Printf("totoro modem: core up, %d replies, state %d bytes, config %d bytes", replies,
 				 sizeof(SyborgModemState), i);
 	if (ConfigInt("modem.selftest", 0))

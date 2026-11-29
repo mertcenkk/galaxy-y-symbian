@@ -61,6 +61,7 @@ void TotoroModemReportRequests();	// totoro_modem.cpp: "MD R" lines, the last re
 void TotoroEvTraceInit();	// totoro_evtrace.cpp: kernel event recorder (ev.enable, default 1; ev.wlan=1 WLAN focus, else installs)
 void TotoroEvReport();		// totoro_evtrace.cpp: "EV R" lines
 void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd);
+void TotoroModemSetHeadset(TBool aIn);	// totoro_modem.cpp: 3.5 mm headset -> PN_ACCESSORY 1C 37 indications (S60 accessories)
 void TotoroAudioInit();		// totoro_audio.cpp: native AUDVOC syborg-snd backend + audio.test=1
 void TotoroAudioTick();		// totoro_audio.cpp: 1 ms GPT1 ISR feeder for AUDVOC PR FIFO
 void TotoroAudioReport();		// totoro_audio.cpp: "AU R" lines, the last stream starts (reboot chord)

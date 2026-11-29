@@ -1167,3 +1167,68 @@ stream type 4 when its dominant stream's volume is 0. They still appear with the
 volume comes from elsewhere (saaudioserver's mute flag, update-mask bit 5, at 0x809502c2) or these commands are
 not about the Java client. Next: dynamic tracing (qembian's QEMU 5800 with sydb, or a kernel-side watch on the
 audio server's stream volume), not more static reading.
+
+Update 2026-11-29 (owner): Java game sound and the boot animation's beeps play since the modem/RIL work
+(`3c36689`, `8440dcd`, `656329e`), with no audio change; the mute above most likely came from modem state the old
+fake modem reported (RF, registration), not from the audio stack.
+
+## FM Radio and the 3.5 mm headset (2026-11-29): S60 told about the headset, unplug and the tuner open
+
+FM Radio (`TubeFMRadio.exe`) asks for headphones even with them plugged in. The kernel already sees the plug
+(GPIO 33, `totoro_audio.cpp`, route switching), but S60 never learnt of it: the 5800's accessory state comes
+from the modem's PN_ACCESSORY (resource `0x1C`), and the shared reply table answers the start-up query with
+"nothing connected". Owner's handset test with the first attempt (reply rewritten to "in"): still "connect
+headset", no headset icon. The log showed `1C 38` asked twice: at 2.6 s and at 101.6 s, when RadioServer loaded
+`fmpm.dll`, so the radio's check runs through this path.
+
+**The protocol** (5800 31.0.101, objdump of `SAAccessoryService.DLL` 0x80973be0 and `AccessoryAdaptation.DLL`
+0x80972360 (the ASY, in AccServer's ASYThread); `build/research-5800acc/*.dis` in `~/qembian`):
+- SAServer channel 35 subscribes `09 ef 08 10 17 21 1c 37 1c 42 3e 48`; the audio server's channel 36 subscribes
+  `1c 37` too (and sends an unanswered `1C 3A 01 01` at boot, unexplained).
+- Request `1C 38 {01 ff}` -> `1C 39`; indication `1C 37`; the same body from `[10]`: `[10]` type, `[11]`, u32 BE
+  `[12..15]`, `[16]`, `[17]` must be 1, `[19]` sub-block count (parsers 0x8097527c / 0x8097535a, decoder 0x80975106).
+- Decoder: u32 1 -> state 1, code 11 ("nothing"); u32 2 -> state 3, code 11; any other u32 -> state 2 (`[16]` 0)
+  or 4, and `[10]` picks the code: 0 -> 2, 1 -> 4, 2 -> 3, 3 -> 8, 4 -> 9, 6 -> 5, 0x80 -> 10 (u32 4 / 8 force 7 / 6).
+- ASY 0x8097277a, switch on code - 2: code 2 -> device type 1 = KDTHeadset (code 3 -> 2 car kit, code 10 ->
+  0x200 AV device). So a wired headset is `00 00 00 00 00 00 00 01 00 00` (u32 0, `[10]` 0).
+- **Only a `1C 37` reaches the accessory framework.** SAAccessoryService's dispatcher sends a 37 to 0x809748ee,
+  which stores the state and, unless it is 1, compares the data with what it holds and on a change posts
+  SAServer event 0x10007 to the ASY. A `39` reply only stores (0x809748b0): no event. The ASY handles event
+  0x101 (connect: 0x80972bc2 -> 0x80972b34 -> generic ID -> `AccControl` #46), 0x102 (update, `AccControl` #35)
+  and 0x100 (disconnect, `AccControl` #10 at 0x80972d94 / 0x80972e1c).
+
+**Verified in qembian's 5800 under gdb** (`tools/syb_gdb.py brk`, no sydb agent needed; the boot-time `1C 38`
+exercises the path without launching the radio):
+1. `39` "in" alone: the decoder runs with u32 0 / `[10]` 0, the ASY gets only its init events (0x10006: 2, then 8
+   with payload 0) and never connects. This is what the first handset image did.
+2. A 37 that carries the request's transaction id never reaches SAAccessoryService (treated as a stray
+   response); a real indication has tid 0.
+3. `39` "in" followed by a tid-0 `37` "in": 0x809748ee runs (state 2) but sees no change, so no event.
+4. **`39` "nothing" followed by a tid-0 `37` "in": the ASY's connect handler runs, its type switch takes index
+   0 (KDTHeadset) and it calls `AccControl` #46.** No screenshot (syb_run wrote none), so the headset icon and the
+   radio itself are not yet seen.
+
+How the emulator was made to send the indication (temporary, all reverted): QEMU builds its own older copy of the
+core (`build/qemu-modern/qemu-11.1.3/hw/arm/syborg_modem_core.c`, not `src/`), and the tools run
+`build/qemu-modern/install/bin/qemu-system-arm`, not the build output; the reply loop got an extra
+`modem_reply(s, ch, 0x1c, 0x00, 0x37, ...)` after a `1C 38`, and `models/nokia-5800-rm356/isi-replies.txt` a
+`reply 1C 38 39 ...` override. sydb itself needs the S60 3rd FP1 SDK and GCC 14 for its agent, not on this machine.
+
+**Kernel side now** (`totoro_modem.cpp`, built, not yet run on the handset): the `39` reply stays the table's
+"nothing connected"; every `1C 38` (sniffed in `TotoroModemWrite`, channel from TX register 0x04, since the
+frame's own objects are `00 00`) is followed by a tid-0 `1C 37` with the live GPIO 33 state to the asking channel
+and to subscribers; a plug change sends one to subscribers (`totoro_audio.cpp` queues the DFC on every change now,
+not only while audio runs). The reboot chord prints `AC R: headset now .., 1C 38 asks .., 1C 37 sent ..`.
+
+Also fixed on the way: `zz-modem-live-net.patch` (in `656329e`) had been regenerated over a tree that already
+had it, so applying it to a clean qembian added a second `sybmodem_net_fire` and the kernel did not build.
+Regenerated against pristine + the earlier modem patches; all 18 patches reverse-apply.
+
+Open:
+- **Handset test** of the image above: icon, FM Radio past the "connect headset" note.
+- **Unplug**: 0x809748ee drops a 37 with state 1, so a 37 "nothing" (u32 1) probably disconnects nothing. Which
+  body makes SAAccessoryService post event 0x100 (u32 2 = state 3 is the candidate) is untested; next emulator run:
+  37 "in" then 37 with u32 2, break on 0x80972d94 / 0x80972e1c.
+- **The tuner**: on the Galaxy Y the FM receiver is in the BCM4330 (Bluetooth's chip, driven over its HCI); the
+  5800 side is `FmRadioTunerControl.dll` / RadioServer `fmpm.dll`. Not started.
+- The audio server's unanswered `1C 3A 01 01` (channel 36) may matter for headset audio routing.

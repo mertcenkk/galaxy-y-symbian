@@ -171,8 +171,8 @@
 +        return;
 +    }
      if (res == 0xc8 && sim_present(s) && net_request(s, ch, tid, id)) {
-+        return;
-+    }
+         return;
+     }
 +    SybModemLiveNet ln;
 +    if (res == 0x0a && sim_present(s) && id == 0x0b && modem_live_net(s, &ln)) {
 +        /* NET_RSSI_GET -> 0C {OK, 1 sb: 04 RSSI_CURRENT {percent, dBm}} with a real modem's signal (N95 nokiatsy
@@ -180,8 +180,8 @@
 +        const uint8_t r[6] = { 0x00, 0x01, 0x04, 0x04, ln.rssi_pct, ln.rssi_dbm };
 +        s->net_key = ch;
 +        modem_reply(s, ch, res, tid, 0x0c, r, 6);
-         return;
-     }
++        return;
++    }
      if (res == 0x0a && sim_present(s) && (id == 0x00 || id == 0x36)) {
          /* PN_NETWORK (S60 3rd/5th, N95): the same registration as PN_MODEM_NETWORK, in the old numbering:
             REG_STATUS_GET 00 -> 01 + REG_STATUS_IND 02 (the N95's NOKIATSY 0x808dd3c0 reads the same sub-blocks
@@ -193,10 +193,20 @@
              int n = net_reg_payload(s, d);
              modem_reply(s, ch, res, tid, 0x01, d, n);
              modem_reply(s, ch, res, 0x00, 0x02, d, n);
-@@ -1574,6 +1642,21 @@
-     if (s->net_timer) {
-         modem_timer_mod(s, s->net_timer, 2000);
-     }
+@@ -1564,6 +1632,73 @@
+     modem_sms_flush(opaque);
+ }
+ 
++/* Live network (s->live_net): every 2 s, on a change, PN_NETWORK NET_REG_STATUS_IND 02 (the GET response's
++ * layout, as 0A 00 is answered) and NET_RSSI_IND 1E {percent, dBm} to every channel subscribed to them and to the
++ * channel that asked for registration or RSSI (a TSY may handle an indication it did not subscribe to) */
++void sybmodem_net_fire(void *opaque)
++{
++    SyborgModemState *s = opaque;
++    SybModemLiveNet n;
++    if (s->net_timer) {
++        modem_timer_mod(s, s->net_timer, 2000);
++    }
 +    if (sim_present(s) && s->ussd_take) {
 +        uint8_t dcs = 0x0f, utype = 3, ulen = 0, udata[160];
 +        if (s->ussd_take(s->host_ctx, &dcs, &utype, udata, &ulen)) {
@@ -211,24 +221,6 @@
 +                modem_reply(s, uch, 0x06, 0x00, 0x06, umsg, 3 + ulen);
 +            }
 +        }
-+    }
-     if (!sim_present(s) || !modem_live_net(s, &n)) {
-         return;
-     }
-@@ -1616,6 +1699,58 @@
-     s->net_sent_valid = 1;
- }
- 
-+
-+/* Live network (s->live_net): every 2 s, on a change, PN_NETWORK NET_REG_STATUS_IND 02 (the GET response's
-+ * layout, as 0A 00 is answered) and NET_RSSI_IND 1E {percent, dBm} to every channel subscribed to them and to the
-+ * channel that asked for registration or RSSI (a TSY may handle an indication it did not subscribe to) */
-+void sybmodem_net_fire(void *opaque)
-+{
-+    SyborgModemState *s = opaque;
-+    SybModemLiveNet n;
-+    if (s->net_timer) {
-+        modem_timer_mod(s, s->net_timer, 2000);
 +    }
 +    if (!sim_present(s) || !modem_live_net(s, &n)) {
 +        return;
@@ -271,6 +263,7 @@
 +    s->net_sent = n;
 +    s->net_sent_valid = 1;
 +}
- 
++
  static void modem_deliver_sms(SyborgModemState *s, const uint8_t *tpdu, int n)
  {
+     if (modem_sms_pp(s)) {

@@ -597,6 +597,7 @@ static void HwDfcFn(TAny*)
 		HwHeadset = hs;
 		Kern::Printf("totoro audio: switched to %s (amp %s)", hs ? "headset" : "speaker", ok ? "ok" : "I2C ERR");
 		}
+	TotoroModemSetHeadset(HeadsetIn);	// no-op when unchanged
 	}
 
 // ---- 1 ms GPT1 ISR feeder (called from SyborgInterrupt::MsTimerTick)
@@ -609,8 +610,7 @@ void TotoroAudioTick()
 		if (raw == HeadsetLastRaw && raw != HeadsetIn)
 			{
 			HeadsetIn = raw;
-			if (HwActive)
-				HwDfcWanted = ETrue;
+			HwDfcWanted = ETrue;		// route switch (when active) and S60's accessory state (always)
 			}
 		HeadsetLastRaw = raw;
 		}
@@ -1213,6 +1213,7 @@ void TotoroAudioInit()
 	HeadsetEnabled = BoardConfigIntValue("audio.headset", 1) != 0;
 	HeadsetIn = HeadsetEnabled && ReadHeadsetPin();
 	HeadsetLastRaw = HeadsetIn;
+	TotoroModemSetHeadset(HeadsetIn);	// kept until the modem core is up (TotoroModemInit applies it)
 	HwDfc = new TDfc(&HwDfcFn, NULL, Kern::DfcQue0(), 1);	// serialised with EINPUT on I2C1
 	VolKeys = BoardConfigIntValue("audio.volkeys", 2);
 	PeakLog = BoardConfigIntValue("audio.peak", 0) != 0;
