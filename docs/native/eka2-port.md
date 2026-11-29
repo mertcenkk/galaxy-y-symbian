@@ -1172,7 +1172,7 @@ Update 2026-11-29 (owner): Java game sound and the boot animation's beeps play s
 (`3c36689`, `8440dcd`, `656329e`), with no audio change; the mute above most likely came from modem state the old
 fake modem reported (RF, registration), not from the audio stack.
 
-## FM Radio and the 3.5 mm headset (2026-11-29): S60 told about the headset, unplug and the tuner open
+## FM Radio and the 3.5 mm headset (2026-11-29): S60 sees the headset, but audio and the radio don't follow (off by default)
 
 FM Radio (`TubeFMRadio.exe`) asks for headphones even with them plugged in. The kernel already sees the plug
 (GPIO 33, `totoro_audio.cpp`, route switching), but S60 never learnt of it: the 5800's accessory state comes
@@ -1214,7 +1214,8 @@ core (`build/qemu-modern/qemu-11.1.3/hw/arm/syborg_modem_core.c`, not `src/`), a
 `modem_reply(s, ch, 0x1c, 0x00, 0x37, ...)` after a `1C 38`, and `models/nokia-5800-rm356/isi-replies.txt` a
 `reply 1C 38 39 ...` override. sydb itself needs the S60 3rd FP1 SDK and GCC 14 for its agent, not on this machine.
 
-**Kernel side now** (`totoro_modem.cpp`, built, not yet run on the handset): the `39` reply stays the table's
+**Kernel side** (`totoro_modem.cpp`; since the handset tests below, behind board config **`acc.headset`**, default
+**0 = off**): the `39` reply stays the table's
 "nothing connected"; every `1C 38` (sniffed in `TotoroModemWrite`, channel from TX register 0x04, since the
 frame's own objects are `00 00`) is followed by a tid-0 `1C 37` with the live GPIO 33 state to the asking channel
 and to subscribers; a plug change sends one to subscribers (`totoro_audio.cpp` queues the DFC on every change now,
@@ -1224,11 +1225,35 @@ Also fixed on the way: `zz-modem-live-net.patch` (in `656329e`) had been regener
 had it, so applying it to a clean qembian added a second `sybmodem_net_fire` and the kernel did not build.
 Regenerated against pristine + the earlier modem patches; all 18 patches reverse-apply.
 
+**Handset tests (2026-11-29, `acc.headset` on).** A trap first: `hybrid.py --no-standins` keeps the previously
+composed kernel side, so the first test image had none of this code; build with plain `hybrid.py` and
+`grep -a` the image for a new log string before pushing.
+1. S60 sees the headset (owner: "it recognizes the headphones"; `AC R`: 6 plug changes, 10 `1C 37` sent). But
+   music through the headphones went silent, and FM Radio still says "connect headset".
+2. With the headset connected, the audio server sends `1C 3A {01 01}` on channel 36: `Lac.DLL` through
+   `Aamm.DLL` ord 60 (0x807fb8ea: res 1C, id 3A, `[10]`/`[11]` from its arguments) when the output device becomes
+   0x20, the wired accessory, and `{00 01}` when it leaves (Lac 0x809273aa / 0x809273f4). Aamm's PN_ACCESSORY
+   dispatcher (0x807fb9c6) takes `3B` (`[10]` to its observer, vtable +12), `37`/`39` (`[17]` 1, then "u32 bit 0x10"
+   to vtable +0) and `51` (`[10]` to vtable +8). Nothing answered it; the kernel now replies `1C 3B` echoing
+   the request (sniffed like `1C 38`, with the request's tid). Answered (3 asks), no change: Lac does not
+   wait for it.
+3. What stays: with the headset in, one music stream plays ~3 s of real audio and then the audio server
+   writes zeros (`AU R` loudness `0bca00.cdd000000`): the server itself silences the accessory output (a
+   per-output volume or mute nobody sets, like the Java "volume 0" before), not the kernel route (it follows
+   GPIO 33 only; the sybsnd route register is unused). FM Radio's own check at start (`1C 38` on channel 36
+   right after `fmpm.dll` loads) gets a `1C 37` "in" and it still refuses, so it wants more than a connected
+   KDTHeadset (an antenna or audio-out capability in the generic ID, or the audio path above).
+
+So `acc.headset` is off by default: the headphones work as before through the kernel's routing, S60 shows no
+headset. Set `acc.headset=1` in `SYMBIAN.CFG` to continue.
+
 Open:
-- **Handset test** of the image above: icon, FM Radio past the "connect headset" note.
+- **Why the audio server silences the accessory output**, and **what FM Radio checks** beyond the connected
+  headset: needs dynamic tracing (sydb's agent: S60 3rd FP1 SDK + GCC 14, not on this machine), not more
+  static reading.
 - **Unplug**: 0x809748ee drops a 37 with state 1, so a 37 "nothing" (u32 1) probably disconnects nothing. Which
   body makes SAAccessoryService post event 0x100 (u32 2 = state 3 is the candidate) is untested; next emulator run:
   37 "in" then 37 with u32 2, break on 0x80972d94 / 0x80972e1c.
 - **The tuner**: on the Galaxy Y the FM receiver is in the BCM4330 (Bluetooth's chip, driven over its HCI); the
   5800 side is `FmRadioTunerControl.dll` / RadioServer `fmpm.dll`. Not started.
-- The audio server's unanswered `1C 3A 01 01` (channel 36) may matter for headset audio routing.
+- The `1C 3B` body is a guess (an echo); what Aamm's observer expects in `[10]` is not decoded.

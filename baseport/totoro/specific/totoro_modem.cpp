@@ -513,6 +513,7 @@ void TotoroModemReportDeliveries()
 	}
 
 static void HeadsetAsked(TUint aPort, TUint32 aChannel);	// below, with the headset state
+static void AccAudioAsked(TUint aPort, TUint32 aChannel, TUint8 aTid, TUint8 aA, TUint8 aB);
 
 static void SniffVibra(TUint aPort)
 	{
@@ -523,6 +524,11 @@ static void SniffVibra(TUint aPort)
 	if (b[3] == 0x1C && b[9] == 0x38)
 		{
 		HeadsetAsked(aPort, TxShadowChannel[aPort]);	// the 39 reply is queued by now; the 1C 37 follows it
+		return;
+		}
+	if (b[3] == 0x1C && b[9] == 0x3A)
+		{
+		AccAudioAsked(aPort, TxShadowChannel[aPort], b[8], b[10], b[11]);	// no table reply: answered here
 		return;
 		}
 	if (b[3] != 0x1C || b[9] != 0x67)
@@ -648,6 +654,10 @@ void TotoroModemSetBattery(TUint8 aBars, TUint8 aChg, TBool aSendInd)
 // plug state differs from what was asked, so every 1C 38 here is followed by a 1C 37 with the current state, to the
 // asking channel (SAServer's) as well as to subscribers. FM Radio's start asks 1C 38 again (handset 2026-11-29).
 // [V offsets and branches by objdump and gdb; I the meaning of [11]/[16], left 0]
+// Board config acc.headset (default 0, off): with it on, S60 sees the headset (icon), but with the headset in the
+// audio server plays ~3 s and then writes silence, and FM Radio still refuses (handset 2026-11-29). Off: no 1C 37,
+// and the headphones work through the kernel's own GPIO 33 routing as before.
+static TBool AccReport;
 static TBool HeadsetWanted;					// last state from totoro_audio.cpp
 static TBool HeadsetApplied;
 static TBool HeadsetAppliedValid;
@@ -670,7 +680,7 @@ static TInt ApplyHeadsetLocked(TBool aIn, TBool aSendInd, TUint aAskedPort = MOD
 	// carries the live state.
 	TUint8 body[10];
 	HeadsetBody(body, aIn);
-	if (!aSendInd)
+	if (!aSendInd || !AccReport)
 		return 0;
 	TInt sent = 0;
 	for (TUint port = 0; port < MODEM_PORTS; ++port)
@@ -747,9 +757,49 @@ static void HeadsetAsked(TUint aPort, TUint32 aChannel)
 				 in ? "in" : "out", sent);
 	}
 
+// PN_ACCESSORY 1C 3A {a, b} -> 1C 3B {a, b}: the audio path to the accessory. Lac.DLL sends it through Aamm.DLL
+// ord 60 (0x807fb8ea: res 1C, id 3A, [10] a, [11] b) when the output device becomes 0x20, the wired accessory
+// ({1, 1}, handset 2026-11-29), and {0, 1} when it leaves it (Lac 0x809273aa / 0x809273f4). Aamm's 1C dispatcher
+// (0x807fb9c6) hands a 3B's [10] to its observer (vtable +12, 0x807fb994). Unanswered, the music stream stalled
+// whenever the headset was in (AU R loudness: data only while it was out). The answer echoes the request [I].
+static TUint32 AccAudioAsks;
+static TUint8 AccAudioLast[2];
+
+static void AccAudioAsked(TUint aPort, TUint32 aChannel, TUint8 aTid, TUint8 aA, TUint8 aB)
+	{
+	if (!Modem || !ModemReady || aPort >= MODEM_PORTS)
+		return;
+	TInt sent = 0;
+	const TInt irq = NKern::DisableAllInterrupts();
+	ModemPort& p = Modem->port[aPort];
+	for (TUint ch = 0; ch < MODEM_CHANNELS && !sent; ++ch)
+		{
+		const TUint32 key = Modem->chan_key[aPort][ch];
+		if (!key || (key & 0xFFFFu) != (aChannel & 0xFFFFu) || p.count >= MODEM_FIFO)
+			continue;
+		ModemFrame& f = p.fifo[(p.head + p.count) % MODEM_FIFO];
+		f.kind = 1;		// RX_DELIVER
+		f.channel = key & 0xFFFFu;
+		f.len = 12;
+		const TUint8 m[12] = { 0x00, 0x6C, 0x00, 0x1C, 12 - 6, 0x00, (TUint8)CH_NUM(key), 0x00, aTid, 0x3B, aA, aB };
+		memcpy(f.data, m, 12);
+		++p.count;
+		if (p.int_enable)
+			SyborgInterrupt::SetVirtual(EIntModem0 + (TInt)aPort, ETrue);
+		sent = 1;
+		}
+	NKern::RestoreInterrupts(irq);
+	++AccAudioAsks;
+	AccAudioLast[0] = aA;
+	AccAudioLast[1] = aB;
+	Kern::Printf("totoro acc: 1C 3A %02x %02x on ch %d -> 1C 3B %s", aA, aB, CH_NUM(aChannel), sent ? "sent" : "NOT SENT");
+	}
+
 // reboot chord ("AC R"): survives the 8 KB ring
 static void ReportHeadset()
 	{
+	Kern::Printf("AC R: acc.headset %d; 1C 3A asks %d, last %02x %02x (answered 3B, echoed)", AccReport, AccAudioAsks,
+				 AccAudioLast[0], AccAudioLast[1]);
 	Kern::Printf("AC R: headset now %s (applied %s), 1C 38 asks %d (last %d ms, ch %d), plug changes %d, 1C 37 sent %d (last %d ms to %d ch)",
 				 HeadsetWanted ? "in" : "out", HeadsetAppliedValid ? (HeadsetApplied ? "in" : "out") : "-",
 				 HeadsetAsks, HeadsetLastAskMs, HeadsetLastObj, HeadsetChanges, HeadsetInds, HeadsetLastIndMs,
@@ -997,6 +1047,7 @@ TInt TotoroModemInit()
 		return KErrNoMemory;
 	// live network indications (cp.live, default 1): first check 30 s after boot, then every 2 s
 	AudioReport = ConfigInt("md.audio", 0) != 0;
+	AccReport = ConfigInt("acc.headset", 0) != 0;
 	LiveNetOn = ConfigInt("cp.live", 1) != 0;
 	Modem->live_net = HostLiveNet;
 	Modem->ussd_send = HostUssdSend;
