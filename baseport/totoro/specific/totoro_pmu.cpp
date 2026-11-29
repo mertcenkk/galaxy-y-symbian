@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): shared I2C1 bus + MAX8986 RTC & vibration motor.
 //
 // I2C1 controller at 0x088A0020 (Linux i2c-bcm1161.c; same page as WDT2 0x088A0010):

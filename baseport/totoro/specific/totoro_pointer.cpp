@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): the pointer device behind qembian's exyin
 // stand-in (src/standins/exyin/exyin.cpp), in place of QEMU's syborg-pointer v2.
 // exyin reads its registers through ReadReg/WriteReg(KHwBaseKmiPointer, ...), which

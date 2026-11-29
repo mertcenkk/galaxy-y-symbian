@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro_evtrace.cpp: a small kernel event recorder (board config ev.enable, default on).
 //
 // A DKernelEventHandler (the variant is built with __DEBUGGER_SUPPORT__) records kernel events whose names

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): native AUDVOC loudspeaker driver and syborg-snd backend.
 //
 // Part A (hardware output, AP only — no DSP, no modem):

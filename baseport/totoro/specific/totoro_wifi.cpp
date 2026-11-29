@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): BCM4330 Wi-Fi, phase 1 probe over SDIO1.
 //
 // Powers the BCM4330's WLAN core, brings up SDIO1 (the same Arasan SDHCI 2.0 core as SDIO3, polled PIO),

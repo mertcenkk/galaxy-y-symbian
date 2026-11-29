@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): AAT1401 single-wire (S2C) LCD backlight driver.
 // Linux arch/arm/mach-bcm215xx/board-totoro.c + drivers/video/backlight/aat1401_bl.c:
 //   - Control pin: GPIO 17 (active-high S2C pulse train, output mode in IOTR1 bits 3:2, GPOR0 bit 17).

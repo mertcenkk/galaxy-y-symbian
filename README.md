@@ -368,7 +368,8 @@ them. Thank you.
 - Original code and documentation in this repository: MIT (see [LICENSE](LICENSE)), unless a file
   says otherwise.
 - Files derived from the Syborg baseport (in [baseport/totoro](baseport/totoro), marked in their
-  headers) are under the Eclipse Public License 1.0, like the code they come from.
+  headers) are under the Eclipse Public License 1.0 (see [LICENSE-EPL-1.0](LICENSE-EPL-1.0)), like
+  the code they come from.
 - The patches in `tools/totoro/qembian-patches` keep the license of the files they change (EPL-1.0
   for the kernel and stand-ins, GPL-2.0-or-later OR EPL-1.0 for the fake modem core).
 - Linux kernel sources are only referenced, not included.

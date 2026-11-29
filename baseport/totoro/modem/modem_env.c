@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* totoro: a small vsnprintf for qembian's modem core (formats it uses: %d %u %x
  * %s %c %%, with 0-padding and a width, and the l/z length flags ignored). */
 #include "syborg_modem_env.h"

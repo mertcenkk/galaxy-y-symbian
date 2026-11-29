@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): the BMA222 accelerometer, read-only.
 // Linux board-totoro.c: BMA222 at I2C address 0x08 on a bit-banged bus (i2c-gpio, SDA GPIO 15,
 // SCL GPIO 7, udelay 3). Open-drain style as Linux's i2c-gpio: a line is "high" as an input (the

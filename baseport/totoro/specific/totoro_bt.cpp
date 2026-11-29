@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // totoro (Samsung GT-S5360, symbian-s5360): BCM4330 Bluetooth bring-up and HCI transport.
 //
 // Bring-up (polled, thread context): powers the BCM4330's Bluetooth core, brings up UART-B (H4, 115200

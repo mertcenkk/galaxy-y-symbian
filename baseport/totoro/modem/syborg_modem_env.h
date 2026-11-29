@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: MIT */
 /* totoro (Samsung GT-S5360, symbian-s5360): what qembian's shared modem core
  * (src/qemu-syborg/hw/arm/syborg_modem_core.c) needs, inside the EKA2 kernel
  * (GCCE 4.4, no C library). Same role as qembian's hosted-board

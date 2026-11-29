@@ -1,11 +1,16 @@
-This tree mixes original work and references to independently licensed
-projects.
+This tree mixes original work and files derived from or patching independently
+licensed projects.
 
-- Original Python models, documentation, ASSP/variant C, and driver
+- Original code, Python models, documentation, ASSP/variant C/C++, and driver
   stubs in this repository: MIT (see below), unless a file says otherwise.
-- Symbian Foundation kernelhwsrv, when cloned as a submodule: EPL-1.0.
-- Linux kernel sources under linux-ref/: GPL-2.0 (do not copy them in).
-- qembian, when cloned: MIT / EPL-1.0 / GPL-2.0 as marked upstream.
+- Files derived from the Symbian Foundation Syborg baseport (in baseport/totoro/,
+  marked in their headers): Eclipse Public License 1.0 (see LICENSE-EPL-1.0).
+- Patches in tools/totoro/qembian-patches/ keep the license of the upstream files
+  they modify (EPL-1.0 for the kernel and stand-ins, GPL-2.0-or-later OR EPL-1.0
+  for the fake modem core).
+- Linux kernel sources under linux-ref/ are only referenced, not included
+  (upstream is GPL-2.0).
+- qembian, when cloned locally: MIT / EPL-1.0 / GPL-2.0 as marked upstream.
 
 MIT License
 
