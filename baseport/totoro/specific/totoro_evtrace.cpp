@@ -1,20 +1,38 @@
-// totoro_evtrace.cpp: a small kernel event recorder for the WLAN start-up (board config ev.enable, default on).
+// totoro_evtrace.cpp: a small kernel event recorder (board config ev.enable, default on).
 //
-// Why: on the handset S60 never loaded wlanldd.ldd / wlanpdd.pdd (WF R: "pdd loads 0"), and nothing says
-// whether the WLAN engine (WlmServerExe, WlmServerSrv.dll) started, which WLAN DLLs it mapped, or how it
-// ended. A DKernelEventHandler (the variant is built with __DEBUGGER_SUPPORT__) records, from boot:
-//   C  a WLAN code segment (name has "wlan", "wlm" or "hotspot") mapped into a process
-//   D  the same, loaded explicitly (RLibrary::Load, e.g. an ECom plugin)
-//   L/P  every LDD / PDD load (the loader found the file and is about to call its factory)
-//   X  a thread exit: every exit in a WLAN process, and the first KMaxOther abnormal exits elsewhere
-// The reboot chord prints them as "EV R" lines (TotoroEvReport, called by TotoroWifiReport).
+// A DKernelEventHandler (the variant is built with __DEBUGGER_SUPPORT__) records kernel events whose names
+// match the current focus, and the reboot chord prints them as "EV R" lines (TotoroEvReport, called by
+// TotoroWifiReport). Two focuses:
+//
+// ev.wlan=1 (the WLAN bring-up, 2026-11-20): S60 never loaded wlanldd.ldd / wlanpdd.pdd, and nothing said
+//   whether the WLAN engine started. Names with "wlan", "wlm", "hotspot", "eap"; every LDD/PDD load.
+//
+// ev.wlan=0, default (installs, 2026-11-22): opening a .sis/.sisx/.jar/theme from File manager says
+//   "File type is not supported" and Application manager's Installation files lists none of them,
+//   while other file types open. All of them are SWInstSvrUI's data types (SWInstSvrUI_reg.rsc), found by
+//   the recognizers recsisx.dll / recjar.dll / midp2iferecognizer.dll in ApsExe. Recorded: the installer,
+//   recognizer and document-handler code segments (names in KInstallNames) at any time; after ev.late_s
+//   seconds (default 45, the home screen is up) also every explicit DLL load (ECom plugins), every new
+//   process, and every code segment mapped into an installer-path process.
+//
+// Kinds:
+//   C  a matching code segment mapped into a process ("process:segment")
+//   D  a matching DLL loaded explicitly (RLibrary::Load, e.g. an ECom plugin)
+//   N  a process created after the late mark (fully constructed)
+//   L/P  an LDD / PDD load (WLAN focus only)
+//   X  a thread exit: every exit in a matching process, and abnormal exits everywhere
+// Two lists: the first KEvFirst matching explicit loads and exits ("EV F", kept: e.g. which recognizers
+// ApsExe loaded at boot) and a ring of the newest KEvMax events of any kind ("EV R").
 
 #include <kernel/kern_priv.h>
 #include "syborg_priv.h"
 
 const TInt KEvMax = 40;			// ring, newest kept (the reboot chord's lines share the 8 KB log ring)
-const TInt KMaxOther = 16;		// abnormal exits outside the WLAN processes (the rest are only counted)
+const TInt KEvFirst = 16;		// first matching events, never overwritten
 const TInt KEvName = 52;
+
+static TBool EvWlanFocus;
+static TUint32 EvLateMs;
 
 struct SEv
 	{
@@ -28,7 +46,9 @@ struct SEv
 
 static SEv EvRing[KEvMax];
 static volatile TUint32 EvPos;
-static TUint32 EvOther, EvOtherDropped;
+static SEv EvFirstList[KEvFirst];
+static volatile TUint32 EvFirstPos;
+static TUint32 EvOther;
 static DKernelEventHandler* EvHandler;
 
 static TUint32 EvMs()
@@ -36,16 +56,42 @@ static TUint32 EvMs()
 	return (TUint32)((TUint64)NKern::TickCount() * (TUint64)NKern::TickPeriod() / 1000);
 	}
 
-// case-insensitive: "wlan", "wlm", "hotspot", "eap"
-static TBool EvWlanName(const TDesC8& aName)
+static TBool EvLate()
+	{
+	return EvMs() >= EvLateMs;
+	}
+
+static const char* const KWlanNames[] = { "wlan", "wlm", "hotspot", "eap", 0 };
+// the install path: installer server/UI and its plugins, SIS helpers and registry, the recognizers for
+// its data types, the Java installer, Application manager, the document handler File manager opens with
+static const char* const KInstallNames[] = { "swinst", "sisx", "sishelper", "sisregistry", "swis", "recjar",
+	"midp2ife", "midp2install", "midletinst", "javainst", "appmngr", "documenthandler", "apsexe", 0 };
+// processes whose every code segment is recorded after the late mark
+static const char* const KInstallProcs[] = { "swinst", "apsexe", "appmngr", "javainst", "midp2", 0 };
+
+// case-insensitive substring match against a 0-terminated list
+static TBool EvMatch(const TDesC8& aName, const char* const* aList)
 	{
 	TBuf8<KEvName> n;
 	n.Copy(aName.Left(KEvName));
 	for (TInt i = 0; i < n.Length(); i++)
 		if (n[i] >= 'A' && n[i] <= 'Z')
 			n[i] = (TUint8)(n[i] + 0x20);
-	return n.Find(_L8("wlan")) >= 0 || n.Find(_L8("wlm")) >= 0 || n.Find(_L8("hotspot")) >= 0 ||
-		   n.Find(_L8("eap")) >= 0;
+	for (; *aList; ++aList)
+		if (n.Find(TPtrC8((const TUint8*)*aList)) >= 0)
+			return ETrue;
+	return EFalse;
+	}
+
+static TBool EvNameOfInterest(const TDesC8& aName)
+	{
+	return EvMatch(aName, EvWlanFocus ? KWlanNames : KInstallNames);
+	}
+
+// WLAN focus: its own processes; install focus: the installer-path processes
+static TBool EvProcOfInterest(const TDesC8& aName)
+	{
+	return EvMatch(aName, EvWlanFocus ? KWlanNames : KInstallProcs);
 	}
 
 static void EvAppendObj(TDes8& aBuf, DObject* aObj)
@@ -60,30 +106,66 @@ static void EvAppendObj(TDes8& aBuf, DObject* aObj)
 	aBuf.Append(n.Left(aBuf.MaxLength() - aBuf.Length()));
 	}
 
-static SEv& EvNew(TUint8 aKind)
+static void EvClear(SEv& e, TUint8 aKind)
 	{
-	TUint32 i = __e32_atomic_add_ord32(&EvPos, 1);
-	SEv& e = EvRing[i % KEvMax];
 	e.iMs = EvMs();
 	e.iKind = aKind;
 	e.iExitType = 0;
 	e.iReason = 0;
 	e.iName.Zero();
 	e.iCat.Zero();
+	}
+
+static SEv& EvNew(TUint8 aKind)
+	{
+	TUint32 i = __e32_atomic_add_ord32(&EvPos, 1);
+	SEv& e = EvRing[i % KEvMax];
+	EvClear(e, aKind);
 	return e;
+	}
+
+// a matching event is also copied into the first-events list while it has room
+static void EvKeepFirst(const SEv& aEv)
+	{
+	if (EvFirstPos >= (TUint32)KEvFirst)
+		return;
+	TUint32 i = __e32_atomic_add_ord32(&EvFirstPos, 1);
+	if (i < (TUint32)KEvFirst)
+		EvFirstList[i] = aEv;
 	}
 
 static void EvCodeSeg(TUint8 aKind, DCodeSeg* aSeg, DProcess* aProc, TBool aAll)
 	{
 	if (!aSeg)
 		return;
-	if (!aAll && !EvWlanName(aSeg->iRootName))
-		return;
+	const TBool named = EvNameOfInterest(aSeg->iRootName);
+	if (!aAll && !named)
+		{
+		// install focus, after the late mark: every explicit load, and every segment of an installer process
+		if (EvWlanFocus || !EvLate())
+			return;
+		if (EvMatch(aSeg->iRootName, KWlanNames))	// wsfserver reloads its EAP plugins at every WLAN scan
+			return;
+		TBuf8<KEvName> proc;
+		EvAppendObj(proc, aProc);
+		if (aKind != 'D' && !EvProcOfInterest(proc))
+			return;
+		}
 	SEv& e = EvNew(aKind);
 	EvAppendObj(e.iName, aProc);
 	if (aProc && e.iName.Length() < e.iName.MaxLength())
 		e.iName.Append(':');
 	e.iName.Append(aSeg->iRootName.Left(e.iName.MaxLength() - e.iName.Length()));
+	if (named && aKind == 'D')	// explicit loads only: client DLLs (SWInstCli, sisregistryclient) map into many processes
+		EvKeepFirst(e);
+	}
+
+static void EvProcess(DProcess* aProc)
+	{
+	if (!aProc || EvWlanFocus || !EvLate())
+		return;
+	SEv& e = EvNew('N');
+	EvAppendObj(e.iName, aProc);
 	}
 
 static void EvKill(DThread* aThread)
@@ -92,9 +174,9 @@ static void EvKill(DThread* aThread)
 		return;
 	TBuf8<KEvName> name;
 	EvAppendObj(name, aThread->iOwningProcess);
-	const TBool wlan = EvWlanName(name);
+	const TBool ours = EvProcOfInterest(name);
 	const TBool abnormal = aThread->iExitType != EExitKill || aThread->iExitReason != KErrNone;
-	if (!wlan)
+	if (!ours)
 		{
 		if (!abnormal)
 			return;
@@ -135,7 +217,7 @@ static void EvHwExc(const TArmExcInfo* aInfo)
 	DThread* t = &Kern::CurrentThread();
 	TBuf8<KEvName> name;
 	EvAppendObj(name, t->iOwningProcess);
-	const TBool wlan = EvWlanName(name);
+	const TBool wlan = EvProcOfInterest(name);
 	if (!wlan && EvExcOther >= 2 && EvMs() < 60000)	// keep early faults capped, always keep late faults
 		return;
 	const TUint32 i = __e32_atomic_add_ord32(&EvExcCount, 1);
@@ -179,10 +261,15 @@ static TUint EvCallback(TKernelEvent aEvent, TAny* a1, TAny* a2, TAny*)
 		break;
 		}
 	case EEventLoadLdd:
-		EvCodeSeg('L', (DCodeSeg*)a1, NULL, ETrue);
+		if (EvWlanFocus)
+			EvCodeSeg('L', (DCodeSeg*)a1, NULL, ETrue);
 		break;
 	case EEventLoadPdd:
-		EvCodeSeg('P', (DCodeSeg*)a1, NULL, ETrue);
+		if (EvWlanFocus)
+			EvCodeSeg('P', (DCodeSeg*)a1, NULL, ETrue);
+		break;
+	case EEventLoadedProcess:
+		EvProcess((DProcess*)a1);
 		break;
 	case EEventKillThread:
 		EvKill((DThread*)a1);
@@ -208,6 +295,8 @@ void TotoroEvTraceInit()
 	{
 	if (!BoardConfigIntValue("ev.enable", 1))
 		return;
+	EvWlanFocus = BoardConfigIntValue("ev.wlan", 0) != 0;
+	EvLateMs = (TUint32)BoardConfigIntValue("ev.late_s", 45) * 1000;
 	EvStartDfc = new TDfc(EvStart, NULL, Kern::DfcQue0(), 0);	// thread context, before the user side starts
 	if (EvStartDfc)
 		EvStartDfc->Enque();
@@ -230,17 +319,21 @@ void TotoroEvReport()
 		}
 	const TUint32 pos = EvPos;
 	const TUint32 n = pos < (TUint32)KEvMax ? pos : (TUint32)KEvMax;
-	Kern::Printf("EV R: %d events (%d shown), other abnormal exits %d (+%d not kept)", pos, n, EvOther, EvOtherDropped);
-	for (TUint32 i = pos - n; i != pos; ++i)
+	const TUint32 nf = EvFirstPos < (TUint32)KEvFirst ? EvFirstPos : (TUint32)KEvFirst;
+	Kern::Printf("EV R: focus %s, late mark %d s; %d events (%d shown), first matches %d (%d shown), abnormal exits elsewhere %d",
+				 EvWlanFocus ? "wlan" : "install", EvLateMs / 1000, pos, n, EvFirstPos, nf, EvOther);
+	for (TUint32 i = 0; i < nf + n; ++i)
 		{
-		const SEv& e = EvRing[i % KEvMax];
+		const TBool first = i < nf;
+		const SEv& e = first ? EvFirstList[i] : EvRing[(pos - n + (i - nf)) % KEvMax];
+		const char* tag = first ? "EV F" : "EV R";
 		char name[KEvName + 1], cat[17];
 		EvCStr(name, e.iName);
 		EvCStr(cat, e.iCat);
 		if (e.iKind == 'X')
-			Kern::Printf("EV R: %6d X %s exit %d %d %s", e.iMs, name, e.iExitType, e.iReason, cat);
+			Kern::Printf("%s: %6d X %s exit %d %d %s", tag, e.iMs, name, e.iExitType, e.iReason, cat);
 		else
-			Kern::Printf("EV R: %6d %c %s", e.iMs, e.iKind, name);
+			Kern::Printf("%s: %6d %c %s", tag, e.iMs, e.iKind, name);
 		}
 	const TInt ne = EvExcCount < (TUint32)KExcMax ? (TInt)EvExcCount : KExcMax;
 	for (TInt i = 0; i < ne; i++)

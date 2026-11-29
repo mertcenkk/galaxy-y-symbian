@@ -1,0 +1,28 @@
+--- a/build/epocroot/sf/os/kernelhwsrv/kernel/eka/kernel/sipc.cpp	2026-11-23 15:46:42.542222680 +0100
++++ b/build/epocroot/sf/os/kernelhwsrv/kernel/eka/kernel/sipc.cpp	2026-11-23 15:46:42.556751527 +0100
+@@ -2011,16 +2011,22 @@
+ 	else
+ 		{
+ 		TAny* ptr = aMsg->Ptr(aParam);
+-		r = pT->DoDesWrite(ptr, aMsg->Descriptor(aParam), aInfo.iLocalPtr, aInfo.iLocalLen, aOffset, mode, NULL);
++		// symbian-s5360: server writes update the client's descriptor length now, as the 9.x kernels the
++		// phones' user sides were built for do, instead of at completion from the length cached here.
++		// A deferred write-back clobbers a length that a media driver wrote meanwhile through
++		// Kern::ThreadDesWrite: the 5800's own (9.4) file server zeroes the client buffer of
++		// RFs::ReadFileSection with WriteL(KNullDesC8) on a busy pass, the drive thread's direct read then
++		// writes data + length, and completion wrote length 0 back (File manager recognised .sis/.jar from
++		// 0 bytes: "File type is not supported"). The cached copy is still updated for later reads.
++		r = pT->DoDesWrite(ptr, aMsg->Descriptor(aParam), aInfo.iLocalPtr, aInfo.iLocalLen, aOffset, mode & ~KDoNotUpdateDesLength, NULL);
+ 		if (r >= 0)
+ 			{
+-			// Update cached flags + length word for all matching descriptors and set written bit
++			// Update cached flags + length word for all matching descriptors (no written bit: done above)
+ 			TInt descFlags = aMsg->iMsgArgs.AllDescriptorFlags();
+ 			for (TInt i = 0; descFlags != 0; ++i, descFlags >>= TIpcArgs::KBitsPerType)
+ 				if ((descFlags & TIpcArgs::EFlagDes) && aMsg->Ptr(i) == ptr)
+ 					{
+ 					aMsg->Descriptor(i).SetTypeAndLength(r);
+-					aMsg->iMsgArgs.SetDesWritten(i);
+ 					}
+ 			r = KErrNone;
+ 			}

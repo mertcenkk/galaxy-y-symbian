@@ -1,0 +1,135 @@
+--- log: 390386 chars written ---
+rm 10) data 76/46 ud 1
+WF R: ev (t<<24|f<<20|s<<12|r): 14002000 14002000 14002000 14002000 14002000 14002000 14002000 14002000
+WF R: key 0: cipher 1 idx 0 len 16 mac 02:00:00:00:00:01 def 1 -> algo 4 r 0; nonzero(+8..) 0001ff17f777fffe
+WF R: key 1: cipher 0 idx 1 len 32 mac ff:ff:ff:ff:ff:ff def 1 -> algo 2 r 0; nonzero(+8..) 0001ff17ffffffff
+WF R: data tx0 (342 up 0): ffffffffffff 02000000005a 0800 | 45 00 01 48 19 cb 00 00 45 11
+WF R: oids (id<<24|result): 15000000 13000000 02000000 02000000 02000000 11000000 00000000 0c000000
+WF R: oids (id<<24|result): 0c000000 0b000000 06000000 0d000000 0d000000 0d000000 0d000000 05000000
+WF R: oids (id<<24|result): 02000000 09000000 09000000 09000000 09000000 09000000 0c000000 02000000
+WF R: scan 17: mode 0 ssid 9 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+WF R: scan 18: mode 0 ssid 9 nch 13 -> res 0 dup 0 st 0 (ch 0 rcpi 0 cap 0000 ie 0 fl 00 flen 0)
+WF R: scan 19: mode 1 ssid 0 nch 13 -> res 11 dup 20 st 0 (ch 6 rcpi 42 cap 0511 ie 178 fl 0e flen 214)
+WF R: scan 20: mode 1 ssid 0 nch 1 -> res 5 dup 1 st 0 (ch 11 rcpi 38 cap 1431 ie 429 fl 0d flen 465)
+WF R: scan 21: mode 1 ssid 0 nch 12 -> res 11 dup 11 st 0 (ch 1 rcpi 48 cap 1511 ie 358 fl 0d flen 394)
+WF R: scan 22: mode 0 ssid 13 nch 13 -> res 1 dup 3 st 0 (ch 6 rcpi 44 cap 0511 ie 172 fl 0e flen 208)
+WF R: scan 23: mode 0 ssid 0 nch 13 -> res 10 dup 19 st 0 (ch 1 rcpi 38 cap 1511 ie 452 fl 0d flen 488)
+WF R: scan 24: mode 0 ssid 0 nch 13 -> res 12 dup 19 st 0 (ch 1 rcpi 44 cap 1511 ie 452 fl 0d flen 488)
+EV R: focus install, late mark 45 s; 793 events (40 shown), first matches 8 (8 shown), abnormal exits elsewhere 25
+EV F:   2691 D ApsExe.exe:recjar.dll
+EV F:   3225 D ApsExe.exe:recsisx.dll
+EV F:  39072 D Settings:AppMngrGSPlugin.dll
+EV F:  39081 D Settings:appmngrinstfilesplugin.dll
+EV F:  39087 D Settings:appmngrinstalledplugin.dll
+EV F: 203293 D Settings:AppMngrGSPlugin.dll
+EV F: 203301 D Settings:appmngrinstfilesplugin.dll
+EV F: 203307 D Settings:appmngrinstalledplugin.dll
+EV R: 391018 D Web:httpclient.dll
+EV R: 391021 D Web:HttpClientCodec.dll
+EV R: 391023 D Web:tfcorefilters.dll
+EV R: 391039 D Web:HTTPFilterDRM.dll
+EV R: 391046 D Web:httpfilterproxy.dll
+EV R: 391050 D Web:httpfiltercamese.dll
+EV R: 391068 D Web:musicshophttpfilter.dll
+EV R: 391081 D Web:httpfilterauthentication.dll
+EV R: 391088 D Web:httpfilterconnhandler.dll
+EV R: 391102 D Web:uaproffilter.dll
+EV R: 391113 D Web:DeflateFilter.dll
+EV R: 391120 D Web:httpfilterIop.dll
+EV R: 391176 N CookieServer.exe
+EV R: 391192 D Web:CookieFilter.dll
+EV R: 391196 N CookieServer.exe
+EV R: 391596 D EwSrv.exe:BmpAnSrv.dll
+EV R: 391727 N mpmserver.exe
+EV R: 391745 X mpmserver.exe::Main exit 0 -11 Kill
+EV R: 393289 D aknnfysrv:CCONNDLGPLUGIN.DLL
+EV R: 393323 D aknnfysrv:cmpluginpacketdata.dll
+EV R: 393327 D aknnfysrv:cmpluginembdestination.dll
+EV R: 393338 D aknnfysrv:cmplugincsd.dll
+EV R: 393344 D aknnfysrv:cmpluginvpn.dll
+EV R: 393384 N mpmserver.exe
+EV R: 393386 X mpmserver.exe::Main exit 0 -11 Kill
+EV R: 393540 D aknnfysrv:10281F8D.DLL
+EV R: 397653 C DownloadMgrServer.exe:SWInstCli.dll
+EV R: 397654 N DownloadMgrServer.exe
+EV R: 397763 D DownloadMgrServer.exe:httpclient.dll
+EV R: 397766 D DownloadMgrServer.exe:HttpClientCodec.dll
+EV R: 397767 D DownloadMgrServer.exe:tfcorefilters.dll
+EV R: 397769 D DownloadMgrServer.exe:HTTPFilterDRM.dll
+EV R: 397772 D DownloadMgrServer.exe:httpfilterproxy.dll
+EV R: 397775 D DownloadMgrServer.exe:httpfiltercamese.dll
+EV R: 397795 D DownloadMgrServer.exe:musicshophttpfilter.dll
+EV R: 397797 D DownloadMgrServer.exe:httpfilterauthentication.dll
+EV R: 397800 D DownloadMgrServer.exe:uaproffilter.dll
+EV R: 397808 D DownloadMgrServer.exe:CookieFilter.dll
+EV R: 397813 N CookieServer.exe
+EV R: 397890 D Web:httptransporthandler.dll
+MD F: first requests: 1b29 1b2e 0a0b 1502 170a 1700 db01 0a36
+MD F: first requests: 0a00 09c0 1516 db05 1b00 3119 3130 190a
+MD F: first requests: 091f 1b0b 3a24 1708 1c38 0b00 f330 0b14
+MD F: first requests: 3502 3500 5942 091d 0962 09de 0909 0801
+MD F: first requests: 0867 7701 0b19 4706 3a20 1b23 2304 092d
+MD F: first requests: 1b02 0931 0960 0913 01aa 0a40 0206 09ba
+MD P: PP reads 3, last reply (id<<16|value): 0120ffff 0121ffff 00000000 00000000 00000000 00000000
+MD P: read 0 len 36: 02 29 00 01 74 00 00 18 00 00 00 04 01 08 00 00 00 23 00 00 01 35 00
+MD P: read 1 len 24: 05 29 00 01 74 00 00 0c 00 00 00 01 01 26 00 00 00 00 00 00 00 00 00
+MD P: read 2 len 28: 00 29 00 01 74 00 00 10 00 00 00 02 01 20 ff ff 01 21 ff ff 00 00 00
+MD R: requests (res<<8|msg): 1c67 0929 1c67 4706 3a20 0128 4706 3a20
+MD R: requests (res<<8|msg): 4706 3a20 3a28 4706 3a20 1c67 0b14 7701
+MD R: requests (res<<8|msg): 0b19 0b14 7701 0b19 1c67 091d 1c67 170a
+MD R: requests (res<<8|msg): 1c67 0b14 7701 0b19 0b14 7701 0b19 1c67
+MD A: 28 audio requests since boot (0B, 77, F3 but 34; repeats collapsed), last 28: ms res len xN: [9..]
+MD A: 10269 0b 12 x1: 000100
+MD A: 10273 f3 12 x1: 300000
+MD A: 10316 0b 12 x1: 000100
+MD A: 10316 0b 24 x1: 140105000000010308070000000000
+MD A: 10394 0b 24 x1: 140105000000010308080000000000
+MD A: 10395 0b 24 x1: 140102000000010308010300000000
+MD A: 10395 0b 24 x1: 1401020000000103080104df420000
+MD A: 13074 0b 24 x1: 140105000000010308050000800000
+MD A: 13074 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 13075 0b 16 x1: 19010505000000
+MD A: 185138 0b 24 x1: 140105000000010308050000800000
+MD A: 185138 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 185652 0b 16 x1: 19010505000000
+MD A: 188121 0b 24 x1: 140105000000010308050000800000
+MD A: 188121 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 188634 0b 16 x1: 19010505000000
+MD A: 315877 0b 24 x1: 140105000000010308050000800000
+MD A: 315877 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 316390 0b 16 x1: 19010505000000
+MD A: 318933 0b 24 x1: 140105000000010308050000800000
+MD A: 318933 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 319435 0b 16 x1: 19010505000000
+MD A: 366143 0b 24 x1: 140105000000010308050000800000
+MD A: 366144 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 366649 0b 16 x1: 19010505000000
+MD A: 369247 0b 24 x1: 140105000000010308050000800000
+MD A: 369247 77 48 x1: 010002000000140000000000010000fffffffffe010000
+MD A: 369756 0b 16 x1: 19010505000000
+AU R: 0 streams since boot (highest slot -1), master 256, volume 10/10, hw off, route 0
+AU R: loudness from 292 s: ............................................................
+AU R: loudness from 352 s: ............................................................
+BL R: 21 events (R request %, I ignored unlock dim %, D display on/off, A applied level 0..26), now level 9, display 1, ignored 0
+BL R: 269978 A3 | 270007 D1 | 270008 R5 | 286281 D0
+BL R: 286281 R5 | 286286 A0 | 289203 D0 | 289205 R0
+BL R: 290434 D1 | 290446 R30 | 290447 A9 | 290582 D1
+BL R: 290583 R7 | 290583 A3 | 295586 R30 | 295587 A9
+WF H: conn 5 (st 0 info 00030604) disc 4 link 1 keys 7 (err 0) eapol tx/rx 10/10; wpaie 0 assoc ie 0
+WF H: ev (t<<24|f<<20|s<<12|r): 14002000 14002000 14002000 14002000 14002000 14002000 14002000 14002000
+WF H: ssid +0: <redacted: test hotspot name>
+WF H: ie engine +0: dd160050f20101000050f20201000050f20401000050f202
+WF H: ie assoc +0: dd160050f20101000050f20201000050f20401000050f202
+WF H: m1 113 bytes, m2 137 bytes
+WF H: m1 +0: 02000000005a020000000001888e0203005ffe008a0010000000000000000189
+WF H: m1 +32: 0236c2c153607fac24c0bdae00a6fc243d4eae07f169195c82838be16712f100
+WF H: m1 +64: 0000000000000000000000000000000000000000000000000000000000000000
+WF H: m1 +96: 0000000000000000000000000000000000
+WF H: m2 +0: 02000000000102000000005a888e01030077fe010a00000000000000000001b2
+WF H: m2 +32: 41193ac78c425f5333c6a34ffa4b55b22a7710dbc42d8b8eba826c472eb02b00
+WF H: m2 +64: 0000000000000000000000000000000000000000000000000000000000000000
+WF H: m2 +96: 0000000000000000000000000000000018dd160050f20101000050f202010000
+WF H: m2 +128: 50f20401000050f202
+totoro: reboot chord (VolUp+VolDown+Home) -> recovery
+
+--- end ---
